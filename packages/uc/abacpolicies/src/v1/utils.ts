@@ -13,10 +13,47 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import JSONBig from 'json-bigint';
 import type {z} from 'zod';
 
-// JSON codec that preserves int64 precision. On the way in, large integer
-// literals come back as bigint instead of being rounded to JS Number. On the
-// way out, bigint values are emitted as raw JSON number digits.
+// JSON codec that writes a bigint as the digits of a JSON number.
 const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, as the Go SDK reads an int64. Only text with 16
+// digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 export interface HttpCallOptions {
   readonly request: HttpRequest;
@@ -24,21 +61,26 @@ export interface HttpCallOptions {
   readonly logger: Logger;
 }
 
+// The timeout, in milliseconds, of a call that neither the call nor its
+// client sets.
+const DEFAULT_CALL_TIMEOUT_MS = 5 * 60 * 1000;
+
 /**
- * Translates public CallOptions to the internal Options shape accepted by
- * execute(). Even though the shapes match today, this isolates the public
- * API from the executor's internal type so they can diverge.
+ * Runs a call with the public CallOptions. The call has one deadline, which
+ * bounds all its attempts and the waits between them: the call's timeout,
+ * else the client's, else the default. A timeout of 0 turns it off.
  */
 export async function executeCall(
   call: (signal?: AbortSignal) => Promise<void>,
-  options?: CallOptions
+  options: CallOptions | undefined,
+  clientTimeout: number | undefined
 ): Promise<void> {
   const opts: Options = {
     ...(options?.retrier !== undefined && {retrier: options.retrier}),
     ...(options?.rateLimiter !== undefined && {
       rateLimiter: options.rateLimiter,
     }),
-    ...(options?.timeout !== undefined && {timeout: options.timeout}),
+    timeout: options?.timeout ?? clientTimeout ?? DEFAULT_CALL_TIMEOUT_MS,
   };
   return execute(options?.signal, call, opts);
 }
@@ -119,7 +161,7 @@ export function buildHttpRequest(
 export function parseResponse<T>(body: Uint8Array, schema: z.ZodType<T>): T {
   const text = new TextDecoder().decode(body);
   // 204 responses return an empty body; treat as `{}`.
-  const parsed: unknown = text === '' ? {} : jsonBigint.parse(text);
+  const parsed: unknown = text === '' ? {} : parseJson(text);
   return schema.parse(parsed);
 }
 
@@ -154,4 +196,26 @@ export function flattenQueryParams(
   } else {
     throw new Error(`Unsupported query parameter type: ${typeof value}`);
   }
+}
+
+/**
+ * Encodes a single-segment path variable for use in a URL. "/" stays a path
+ * separator, unreserved characters and !$&'()*+,;=:@ stay unchanged, and every
+ * other character is percent-encoded as UTF-8 with upper-case hex digits.
+ */
+export function encodePathVariable(value: string | number): string {
+  // A number is accepted because an untyped caller could pass one to the
+  // template interpolation this helper replaced. encodeURIComponent rejects a
+  // lone surrogate, so toWellFormed() replaces it with U+FFFD, as the URL
+  // parser does.
+  return String(value)
+    .toWellFormed()
+    .split('/')
+    .map(segment =>
+      encodeURIComponent(segment).replace(
+        /%(?:24|26|2B|2C|3A|3B|3D|40)/g,
+        encoded => decodeURIComponent(encoded)
+      )
+    )
+    .join('/');
 }

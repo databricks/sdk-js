@@ -1,18 +1,24 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
 import type {JsonValue} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
 
+// parseJson reads an integer beyond 2^53 as a bigint, which a JSON number holds as a double.
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.null(),
     z.number(),
+    z.bigint().transform(v => Number(v)),
     z.string(),
     z.boolean(),
     z.record(z.string(), jsonValueSchema),
     z.array(jsonValueSchema),
   ])
 );
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The name of the base data type. This doesn't include details for complex types such as STRUCT, MAP or ARRAY. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -625,19 +631,26 @@ export interface StatementStatus {
 
 export const unmarshalBaseChunkInfoSchema: z.ZodType<BaseChunkInfo> = z
   .object({
-    chunk_index: z.number().optional(),
+    chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     row_offset: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     chunkIndex: d.chunk_index,
@@ -646,18 +659,59 @@ export const unmarshalBaseChunkInfoSchema: z.ZodType<BaseChunkInfo> = z
     byteCount: d.byte_count,
   }));
 
+export const unmarshalCancelStatementRequestSchema: z.ZodType<CancelStatementRequest> =
+  z
+    .object({
+      statement_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      statementId: d.statement_id,
+      warehouseId: d.warehouse_id,
+    }));
+
 export const unmarshalCancelStatementResponseSchema: z.ZodType<CancelStatementResponse> =
   z.object({});
 
 export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
   .object({
-    name: z.string().optional(),
-    type_text: z.string().optional(),
-    type_name: z.string().optional(),
-    position: z.number().optional(),
-    type_precision: z.number().optional(),
-    type_scale: z.number().optional(),
-    type_interval_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    position: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_precision: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_scale: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_interval_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -669,26 +723,118 @@ export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
     typeIntervalType: d.type_interval_type,
   }));
 
+export const unmarshalExecuteStatementRequestSchema: z.ZodType<ExecuteStatementRequest> =
+  z
+    .object({
+      statement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      row_limit: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      byte_limit: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      disposition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      wait_timeout: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_wait_timeout: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameters: z
+        .array(z.lazy(() => unmarshalStatementParameterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_tags: z
+        .array(z.lazy(() => unmarshalQueryTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      statement: d.statement,
+      warehouseId: d.warehouse_id,
+      catalog: d.catalog,
+      schema: d.schema,
+      rowLimit: d.row_limit,
+      byteLimit: d.byte_limit,
+      format: d.format,
+      disposition: d.disposition,
+      waitTimeout: d.wait_timeout,
+      onWaitTimeout: d.on_wait_timeout,
+      parameters: d.parameters,
+      queryTags: d.query_tags,
+    }));
+
 export const unmarshalExternalLinkSchema: z.ZodType<ExternalLink> = z
   .object({
-    external_link: z.string().optional(),
-    expiration: z.string().optional(),
-    http_headers: z.record(z.string(), z.string()).optional(),
-    chunk_index: z.number().optional(),
+    external_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    expiration: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    http_headers: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     row_offset: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    next_chunk_index: z.number().optional(),
-    next_chunk_internal_link: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_internal_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     externalLink: d.external_link,
@@ -702,27 +848,101 @@ export const unmarshalExternalLinkSchema: z.ZodType<ExternalLink> = z
     nextChunkInternalLink: d.next_chunk_internal_link,
   }));
 
+export const unmarshalGetResultDataRequestSchema: z.ZodType<GetResultDataRequest> =
+  z
+    .object({
+      statement_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      chunk_index: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      statementId: d.statement_id,
+      chunkIndex: d.chunk_index,
+      warehouseId: d.warehouse_id,
+    }));
+
+export const unmarshalGetStatementResultRequestSchema: z.ZodType<GetStatementResultRequest> =
+  z
+    .object({
+      statement_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      statementId: d.statement_id,
+      warehouseId: d.warehouse_id,
+    }));
+
+export const unmarshalQueryTagSchema: z.ZodType<QueryTag> = z
+  .object({
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    key: d.key,
+    value: d.value,
+  }));
+
 export const unmarshalResultDataSchema: z.ZodType<ResultData> = z
   .object({
     external_links: z
       .array(z.lazy(() => unmarshalExternalLinkSchema))
-      .optional(),
-    data_array: z.array(z.array(jsonValueSchema)).optional(),
-    chunk_index: z.number().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_array: z
+      .array(z.array(jsonValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     row_offset: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    next_chunk_index: z.number().optional(),
-    next_chunk_internal_link: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_internal_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     externalLinks: d.external_links,
@@ -737,22 +957,37 @@ export const unmarshalResultDataSchema: z.ZodType<ResultData> = z
 
 export const unmarshalResultManifestSchema: z.ZodType<ResultManifest> = z
   .object({
-    format: z.string().optional(),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     schema: z
       .lazy(() => unmarshalSchemaSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    total_chunk_count: z.number().optional(),
-    chunks: z.array(z.lazy(() => unmarshalBaseChunkInfoSchema)).optional(),
+    total_chunk_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    chunks: z
+      .array(z.lazy(() => unmarshalBaseChunkInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     total_row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     total_byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    truncated: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    truncated: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     format: d.format,
@@ -766,8 +1001,15 @@ export const unmarshalResultManifestSchema: z.ZodType<ResultManifest> = z
 
 export const unmarshalSchemaSchema: z.ZodType<Schema> = z
   .object({
-    column_count: z.number().optional(),
-    columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
+    column_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    columns: z
+      .array(z.lazy(() => unmarshalColumnInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     columnCount: d.column_count,
@@ -776,17 +1018,48 @@ export const unmarshalSchemaSchema: z.ZodType<Schema> = z
 
 export const unmarshalServiceErrorSchema: z.ZodType<ServiceError> = z
   .object({
-    error_code: z.string().optional(),
-    message: z.string().optional(),
+    error_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     errorCode: d.error_code,
     message: d.message,
   }));
 
+export const unmarshalStatementParameterSchema: z.ZodType<StatementParameter> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      value: d.value,
+      type: d.type,
+    }));
+
 export const unmarshalStatementResponseSchema: z.ZodType<StatementResponse> = z
   .object({
-    statement_id: z.string().optional(),
+    statement_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalStatementStatusSchema)
       .nullish()
@@ -809,17 +1082,37 @@ export const unmarshalStatementResponseSchema: z.ZodType<StatementResponse> = z
 
 export const unmarshalStatementStatusSchema: z.ZodType<StatementStatus> = z
   .object({
-    state: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     error: z
       .lazy(() => unmarshalServiceErrorSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    sql_state: z.string().optional(),
+    sql_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
     error: d.error,
     sqlState: d.sql_state,
+  }));
+
+export const marshalBaseChunkInfoSchema: z.ZodType = z
+  .object({
+    chunkIndex: z.number().int().optional(),
+    rowOffset: z.bigint().optional(),
+    rowCount: z.bigint().optional(),
+    byteCount: z.bigint().optional(),
+  })
+  .transform(d => ({
+    chunk_index: d.chunkIndex,
+    row_offset: d.rowOffset,
+    row_count: d.rowCount,
+    byte_count: d.byteCount,
   }));
 
 export const marshalCancelStatementRequestSchema: z.ZodType = z
@@ -830,6 +1123,28 @@ export const marshalCancelStatementRequestSchema: z.ZodType = z
   .transform(d => ({
     statement_id: d.statementId,
     warehouse_id: d.warehouseId,
+  }));
+
+export const marshalCancelStatementResponseSchema: z.ZodType = z.object({});
+
+export const marshalColumnInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    typeText: z.string().optional(),
+    typeName: z.string().optional(),
+    position: z.number().int().optional(),
+    typePrecision: z.number().int().optional(),
+    typeScale: z.number().int().optional(),
+    typeIntervalType: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    type_text: d.typeText,
+    type_name: d.typeName,
+    position: d.position,
+    type_precision: d.typePrecision,
+    type_scale: d.typeScale,
+    type_interval_type: d.typeIntervalType,
   }));
 
 export const marshalExecuteStatementRequestSchema: z.ZodType = z
@@ -864,6 +1179,52 @@ export const marshalExecuteStatementRequestSchema: z.ZodType = z
     query_tags: d.queryTags,
   }));
 
+export const marshalExternalLinkSchema: z.ZodType = z
+  .object({
+    externalLink: z.string().optional(),
+    expiration: z.string().optional(),
+    httpHeaders: z.record(z.string(), z.string()).optional(),
+    chunkIndex: z.number().int().optional(),
+    rowOffset: z.bigint().optional(),
+    rowCount: z.bigint().optional(),
+    byteCount: z.bigint().optional(),
+    nextChunkIndex: z.number().int().optional(),
+    nextChunkInternalLink: z.string().optional(),
+  })
+  .transform(d => ({
+    external_link: d.externalLink,
+    expiration: d.expiration,
+    http_headers: d.httpHeaders,
+    chunk_index: d.chunkIndex,
+    row_offset: d.rowOffset,
+    row_count: d.rowCount,
+    byte_count: d.byteCount,
+    next_chunk_index: d.nextChunkIndex,
+    next_chunk_internal_link: d.nextChunkInternalLink,
+  }));
+
+export const marshalGetResultDataRequestSchema: z.ZodType = z
+  .object({
+    statementId: z.string().optional(),
+    chunkIndex: z.number().int().optional(),
+    warehouseId: z.string().optional(),
+  })
+  .transform(d => ({
+    statement_id: d.statementId,
+    chunk_index: d.chunkIndex,
+    warehouse_id: d.warehouseId,
+  }));
+
+export const marshalGetStatementResultRequestSchema: z.ZodType = z
+  .object({
+    statementId: z.string().optional(),
+    warehouseId: z.string().optional(),
+  })
+  .transform(d => ({
+    statement_id: d.statementId,
+    warehouse_id: d.warehouseId,
+  }));
+
 export const marshalQueryTagSchema: z.ZodType = z
   .object({
     key: z.string().optional(),
@@ -872,6 +1233,68 @@ export const marshalQueryTagSchema: z.ZodType = z
   .transform(d => ({
     key: d.key,
     value: d.value,
+  }));
+
+export const marshalResultDataSchema: z.ZodType = z
+  .object({
+    externalLinks: z.array(z.lazy(() => marshalExternalLinkSchema)).optional(),
+    dataArray: z.array(z.array(jsonValueSchema)).optional(),
+    chunkIndex: z.number().int().optional(),
+    rowOffset: z.bigint().optional(),
+    rowCount: z.bigint().optional(),
+    byteCount: z.bigint().optional(),
+    nextChunkIndex: z.number().int().optional(),
+    nextChunkInternalLink: z.string().optional(),
+  })
+  .transform(d => ({
+    external_links: d.externalLinks,
+    data_array: d.dataArray,
+    chunk_index: d.chunkIndex,
+    row_offset: d.rowOffset,
+    row_count: d.rowCount,
+    byte_count: d.byteCount,
+    next_chunk_index: d.nextChunkIndex,
+    next_chunk_internal_link: d.nextChunkInternalLink,
+  }));
+
+export const marshalResultManifestSchema: z.ZodType = z
+  .object({
+    format: z.string().optional(),
+    schema: z.lazy(() => marshalSchemaSchema).optional(),
+    totalChunkCount: z.number().int().optional(),
+    chunks: z.array(z.lazy(() => marshalBaseChunkInfoSchema)).optional(),
+    totalRowCount: z.bigint().optional(),
+    totalByteCount: z.bigint().optional(),
+    truncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    format: d.format,
+    schema: d.schema,
+    total_chunk_count: d.totalChunkCount,
+    chunks: d.chunks,
+    total_row_count: d.totalRowCount,
+    total_byte_count: d.totalByteCount,
+    truncated: d.truncated,
+  }));
+
+export const marshalSchemaSchema: z.ZodType = z
+  .object({
+    columnCount: z.number().int().optional(),
+    columns: z.array(z.lazy(() => marshalColumnInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    column_count: d.columnCount,
+    columns: d.columns,
+  }));
+
+export const marshalServiceErrorSchema: z.ZodType = z
+  .object({
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    error_code: d.errorCode,
+    message: d.message,
   }));
 
 export const marshalStatementParameterSchema: z.ZodType = z
@@ -885,3 +1308,157 @@ export const marshalStatementParameterSchema: z.ZodType = z
     value: d.value,
     type: d.type,
   }));
+
+export const marshalStatementResponseSchema: z.ZodType = z
+  .object({
+    statementId: z.string().optional(),
+    status: z.lazy(() => marshalStatementStatusSchema).optional(),
+    manifest: z.lazy(() => marshalResultManifestSchema).optional(),
+    result: z.lazy(() => marshalResultDataSchema).optional(),
+  })
+  .transform(d => ({
+    statement_id: d.statementId,
+    status: d.status,
+    manifest: d.manifest,
+    result: d.result,
+  }));
+
+export const marshalStatementStatusSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+    error: z.lazy(() => marshalServiceErrorSchema).optional(),
+    sqlState: z.string().optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    error: d.error,
+    sql_state: d.sqlState,
+  }));
+
+/** Converts BaseChunkInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BaseChunkInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BaseChunkInfo): string =>
+    jsonBigint.stringify(marshalBaseChunkInfoSchema.parse(message)),
+};
+
+/** Converts CancelStatementRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelStatementRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelStatementRequest): string =>
+    jsonBigint.stringify(marshalCancelStatementRequestSchema.parse(message)),
+};
+
+/** Converts CancelStatementResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelStatementResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelStatementResponse): string =>
+    jsonBigint.stringify(marshalCancelStatementResponseSchema.parse(message)),
+};
+
+/** Converts ColumnInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnInfo): string =>
+    jsonBigint.stringify(marshalColumnInfoSchema.parse(message)),
+};
+
+/** Converts ExecuteStatementRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExecuteStatementRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExecuteStatementRequest): string =>
+    jsonBigint.stringify(marshalExecuteStatementRequestSchema.parse(message)),
+};
+
+/** Converts ExternalLink messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLink = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLink): string =>
+    jsonBigint.stringify(marshalExternalLinkSchema.parse(message)),
+};
+
+/** Converts GetResultDataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetResultDataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetResultDataRequest): string =>
+    jsonBigint.stringify(marshalGetResultDataRequestSchema.parse(message)),
+};
+
+/** Converts GetStatementResultRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetStatementResultRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetStatementResultRequest): string =>
+    jsonBigint.stringify(marshalGetStatementResultRequestSchema.parse(message)),
+};
+
+/** Converts QueryTag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryTag): string =>
+    jsonBigint.stringify(marshalQueryTagSchema.parse(message)),
+};
+
+/** Converts ResultData messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResultData = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResultData): string =>
+    jsonBigint.stringify(marshalResultDataSchema.parse(message)),
+};
+
+/** Converts ResultManifest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResultManifest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResultManifest): string =>
+    jsonBigint.stringify(marshalResultManifestSchema.parse(message)),
+};
+
+/** Converts Schema messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schema = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schema): string =>
+    jsonBigint.stringify(marshalSchemaSchema.parse(message)),
+};
+
+/** Converts ServiceError messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceError): string =>
+    jsonBigint.stringify(marshalServiceErrorSchema.parse(message)),
+};
+
+/** Converts StatementParameter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StatementParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StatementParameter): string =>
+    jsonBigint.stringify(marshalStatementParameterSchema.parse(message)),
+};
+
+/** Converts StatementResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StatementResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StatementResponse): string =>
+    jsonBigint.stringify(marshalStatementResponseSchema.parse(message)),
+};
+
+/** Converts StatementStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StatementStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StatementStatus): string =>
+    jsonBigint.stringify(marshalStatementStatusSchema.parse(message)),
+};

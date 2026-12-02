@@ -6,9 +6,9 @@
 
 export {ArtifactAllowlistsClient} from './client';
 
-export {ArtifactType, ArtifactMatcher_MatchType} from './model';
-
-export type {
+export {
+  ArtifactType,
+  ArtifactMatcher_MatchType,
   ArtifactAllowlistInfo,
   ArtifactMatcher,
   GetArtifactAllowlistRequest,

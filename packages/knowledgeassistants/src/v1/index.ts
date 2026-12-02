@@ -6,9 +6,9 @@
 
 export {KnowledgeAssistantsClient} from './client';
 
-export {KnowledgeAssistant_State, KnowledgeSource_State} from './model';
-
-export type {
+export {
+  KnowledgeAssistant_State,
+  KnowledgeSource_State,
   CreateExampleRequest,
   CreateKnowledgeAssistantRequest,
   CreateKnowledgeSourceRequest,

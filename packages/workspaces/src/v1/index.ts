@@ -16,9 +16,6 @@ export {
   PricingTier,
   StorageMode,
   WorkspaceStatus,
-} from './model';
-
-export type {
   AzureWorkspaceInfo,
   CloudResourceContainer,
   CreateWorkspaceRequest,

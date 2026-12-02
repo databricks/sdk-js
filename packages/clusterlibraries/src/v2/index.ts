@@ -6,9 +6,8 @@
 
 export {ClusterLibrariesClient} from './client';
 
-export {LibraryInstallStatus} from './model';
-
-export type {
+export {
+  LibraryInstallStatus,
   ClusterLibraryStatuses,
   ClusterStatusRequest,
   InstallLibrariesRequest,

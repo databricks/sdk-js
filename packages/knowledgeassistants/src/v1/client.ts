@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -73,6 +74,7 @@ export class KnowledgeAssistantsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -90,9 +92,15 @@ export class KnowledgeAssistantsClient {
     req: CreateExampleRequest,
     options?: CallOptions
   ): Promise<Example> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/examples`;
-    const body = marshalRequest(req.example, marshalExampleSchema);
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/examples`;
+    const body =
+      req.example === undefined
+        ? 'null'
+        : marshalRequest(req.example, marshalExampleSchema);
     let resp: Example | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -107,7 +115,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalExampleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -119,12 +127,15 @@ export class KnowledgeAssistantsClient {
     req: CreateKnowledgeAssistantRequest,
     options?: CallOptions
   ): Promise<KnowledgeAssistant> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/knowledge-assistants`;
-    const body = marshalRequest(
-      req.knowledgeAssistant,
-      marshalKnowledgeAssistantSchema
-    );
+    const body =
+      req.knowledgeAssistant === undefined
+        ? 'null'
+        : marshalRequest(
+            req.knowledgeAssistant,
+            marshalKnowledgeAssistantSchema
+          );
     let resp: KnowledgeAssistant | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -139,7 +150,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalKnowledgeAssistantSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -151,12 +162,15 @@ export class KnowledgeAssistantsClient {
     req: CreateKnowledgeSourceRequest,
     options?: CallOptions
   ): Promise<KnowledgeSource> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/knowledge-sources`;
-    const body = marshalRequest(
-      req.knowledgeSource,
-      marshalKnowledgeSourceSchema
-    );
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/knowledge-sources`;
+    const body =
+      req.knowledgeSource === undefined
+        ? 'null'
+        : marshalRequest(req.knowledgeSource, marshalKnowledgeSourceSchema);
     let resp: KnowledgeSource | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -171,7 +185,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalKnowledgeSourceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -183,8 +197,11 @@ export class KnowledgeAssistantsClient {
     req: DeleteExampleRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -197,7 +214,7 @@ export class KnowledgeAssistantsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Deletes a Knowledge Assistant. */
@@ -205,8 +222,11 @@ export class KnowledgeAssistantsClient {
     req: DeleteKnowledgeAssistantRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -219,7 +239,7 @@ export class KnowledgeAssistantsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Deletes a Knowledge Source. */
@@ -227,8 +247,11 @@ export class KnowledgeAssistantsClient {
     req: DeleteKnowledgeSourceRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -241,7 +264,7 @@ export class KnowledgeAssistantsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets an example from a Knowledge Assistant. */
@@ -249,8 +272,11 @@ export class KnowledgeAssistantsClient {
     req: GetExampleRequest,
     options?: CallOptions
   ): Promise<Example> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     let resp: Example | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -265,7 +291,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalExampleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -277,8 +303,11 @@ export class KnowledgeAssistantsClient {
     req: GetKnowledgeAssistantRequest,
     options?: CallOptions
   ): Promise<KnowledgeAssistant> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     let resp: KnowledgeAssistant | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -293,7 +322,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalKnowledgeAssistantSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -305,8 +334,11 @@ export class KnowledgeAssistantsClient {
     req: GetKnowledgeSourceRequest,
     options?: CallOptions
   ): Promise<KnowledgeSource> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     let resp: KnowledgeSource | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -321,7 +353,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalKnowledgeSourceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -333,8 +365,11 @@ export class KnowledgeAssistantsClient {
     req: ListExamplesRequest,
     options?: CallOptions
   ): Promise<ListExamplesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/examples`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/examples`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -342,6 +377,7 @@ export class KnowledgeAssistantsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExamplesResponse | undefined;
@@ -358,7 +394,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalListExamplesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -387,7 +423,7 @@ export class KnowledgeAssistantsClient {
     req: ListKnowledgeAssistantsRequest,
     options?: CallOptions
   ): Promise<ListKnowledgeAssistantsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/knowledge-assistants`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -396,6 +432,7 @@ export class KnowledgeAssistantsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListKnowledgeAssistantsResponse | undefined;
@@ -415,7 +452,7 @@ export class KnowledgeAssistantsClient {
         unmarshalListKnowledgeAssistantsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -444,8 +481,11 @@ export class KnowledgeAssistantsClient {
     req: ListKnowledgeSourcesRequest,
     options?: CallOptions
   ): Promise<ListKnowledgeSourcesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/knowledge-sources`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/knowledge-sources`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -453,6 +493,7 @@ export class KnowledgeAssistantsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListKnowledgeSourcesResponse | undefined;
@@ -472,7 +513,7 @@ export class KnowledgeAssistantsClient {
         unmarshalListKnowledgeSourcesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -501,8 +542,11 @@ export class KnowledgeAssistantsClient {
     req: SyncKnowledgeSourcesRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}/knowledge-sources:sync`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}/knowledge-sources:sync`;
     const body = marshalRequest(req, marshalSyncKnowledgeSourcesRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -516,7 +560,7 @@ export class KnowledgeAssistantsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Updates an example in a Knowledge Assistant. */
@@ -524,15 +568,22 @@ export class KnowledgeAssistantsClient {
     req: UpdateExampleRequest,
     options?: CallOptions
   ): Promise<Example> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.example, marshalExampleSchema);
+    const body =
+      req.example === undefined
+        ? 'null'
+        : marshalRequest(req.example, marshalExampleSchema);
     let resp: Example | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -553,7 +604,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalExampleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -565,18 +616,22 @@ export class KnowledgeAssistantsClient {
     req: UpdateKnowledgeAssistantRequest,
     options?: CallOptions
   ): Promise<KnowledgeAssistant> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.knowledgeAssistant?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.knowledgeAssistant?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.knowledgeAssistant,
-      marshalKnowledgeAssistantSchema
-    );
+    const body =
+      req.knowledgeAssistant === undefined
+        ? 'null'
+        : marshalRequest(
+            req.knowledgeAssistant,
+            marshalKnowledgeAssistantSchema
+          );
     let resp: KnowledgeAssistant | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -597,7 +652,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalKnowledgeAssistantSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -609,18 +664,22 @@ export class KnowledgeAssistantsClient {
     req: UpdateKnowledgeSourceRequest,
     options?: CallOptions
   ): Promise<KnowledgeSource> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.knowledgeSource,
-      marshalKnowledgeSourceSchema
-    );
+    const body =
+      req.knowledgeSource === undefined
+        ? 'null'
+        : marshalRequest(req.knowledgeSource, marshalKnowledgeSourceSchema);
     let resp: KnowledgeSource | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -641,7 +700,7 @@ export class KnowledgeAssistantsClient {
       });
       resp = parseResponse(respBody, unmarshalKnowledgeSourceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

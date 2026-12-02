@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 export interface CreateAccountFederationPolicyRequest {
   /** The account id for the federation policy. */
@@ -289,20 +293,132 @@ export interface UpdateServicePrincipalFederationPolicyRequest {
   updateMask?: FieldMask<FederationPolicy> | undefined;
 }
 
+export const unmarshalCreateAccountFederationPolicyRequestSchema: z.ZodType<CreateAccountFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy: z
+        .lazy(() => unmarshalFederationPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+      policy: d.policy,
+    }));
+
+export const unmarshalCreateServicePrincipalFederationPolicyRequestSchema: z.ZodType<CreateServicePrincipalFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy: z
+        .lazy(() => unmarshalFederationPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+      policy: d.policy,
+    }));
+
+export const unmarshalCreateServicePrincipalSecretRequestSchema: z.ZodType<CreateServicePrincipalSecretRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      lifetime: z
+        .string()
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipal: d.service_principal,
+      lifetime: d.lifetime,
+      scopes: d.scopes,
+    }));
+
 export const unmarshalCreateServicePrincipalSecretResponseSchema: z.ZodType<CreateServicePrincipalSecretResponse> =
   z
     .object({
-      id: z.string().optional(),
-      secret: z.string().optional(),
-      secret_hash: z.string().optional(),
-      create_time: z.string().optional(),
-      update_time: z.string().optional(),
-      status: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret_hash: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      create_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       expire_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      scopes: z.array(z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -315,28 +431,114 @@ export const unmarshalCreateServicePrincipalSecretResponseSchema: z.ZodType<Crea
       scopes: d.scopes,
     }));
 
+export const unmarshalDeleteAccountFederationPolicyRequestSchema: z.ZodType<DeleteAccountFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+    }));
+
+export const unmarshalDeleteServicePrincipalFederationPolicyRequestSchema: z.ZodType<DeleteServicePrincipalFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+    }));
+
+export const unmarshalDeleteServicePrincipalSecretRequestSchema: z.ZodType<DeleteServicePrincipalSecretRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipal: d.service_principal,
+      secretId: d.secret_id,
+    }));
+
 export const unmarshalDeleteServicePrincipalSecretResponseSchema: z.ZodType<DeleteServicePrincipalSecretResponse> =
   z.object({});
 
 export const unmarshalFederationPolicySchema: z.ZodType<FederationPolicy> = z
   .object({
-    name: z.string().optional(),
-    description: z.string().optional(),
-    oidc_policy: z.lazy(() => unmarshalOidcFederationPolicySchema).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    oidc_policy: z
+      .lazy(() => unmarshalOidcFederationPolicySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    uid: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    uid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     service_principal_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    policy_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -352,17 +554,153 @@ export const unmarshalFederationPolicySchema: z.ZodType<FederationPolicy> = z
     policyId: d.policy_id,
   }));
 
+export const unmarshalGetAccountFederationPolicyRequestSchema: z.ZodType<GetAccountFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+    }));
+
+export const unmarshalGetServicePrincipalFederationPolicyRequestSchema: z.ZodType<GetServicePrincipalFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+    }));
+
+export const unmarshalListAccountFederationPoliciesRequestSchema: z.ZodType<ListAccountFederationPoliciesRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListFederationPoliciesResponseSchema: z.ZodType<ListFederationPoliciesResponse> =
   z
     .object({
       policies: z
         .array(z.lazy(() => unmarshalFederationPolicySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policies: d.policies,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListServicePrincipalFederationPoliciesRequestSchema: z.ZodType<ListServicePrincipalFederationPoliciesRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListServicePrincipalSecretsRequestSchema: z.ZodType<ListServicePrincipalSecretsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipal: d.service_principal,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListServicePrincipalSecretsResponseSchema: z.ZodType<ListServicePrincipalSecretsResponse> =
@@ -370,8 +708,12 @@ export const unmarshalListServicePrincipalSecretsResponseSchema: z.ZodType<ListS
     .object({
       secrets: z
         .array(z.lazy(() => unmarshalServicePrincipalSecretSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       secrets: d.secrets,
@@ -381,12 +723,30 @@ export const unmarshalListServicePrincipalSecretsResponseSchema: z.ZodType<ListS
 export const unmarshalOidcFederationPolicySchema: z.ZodType<OidcFederationPolicy> =
   z
     .object({
-      issuer: z.string().optional(),
-      subject: z.string().optional(),
-      audiences: z.array(z.string()).optional(),
-      subject_claim: z.string().optional(),
-      jwks_uri: z.string().optional(),
-      jwks_json: z.string().optional(),
+      issuer: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      subject: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      audiences: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      subject_claim: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      jwks_uri: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      jwks_json: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       issuer: d.issuer,
@@ -400,17 +760,39 @@ export const unmarshalOidcFederationPolicySchema: z.ZodType<OidcFederationPolicy
 export const unmarshalServicePrincipalSecretSchema: z.ZodType<ServicePrincipalSecret> =
   z
     .object({
-      id: z.string().optional(),
-      secret: z.string().optional(),
-      secret_hash: z.string().optional(),
-      create_time: z.string().optional(),
-      update_time: z.string().optional(),
-      status: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret_hash: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      create_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       expire_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      scopes: z.array(z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -423,13 +805,120 @@ export const unmarshalServicePrincipalSecretSchema: z.ZodType<ServicePrincipalSe
       scopes: d.scopes,
     }));
 
+export const unmarshalUpdateAccountFederationPolicyRequestSchema: z.ZodType<UpdateAccountFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy: z
+        .lazy(() => unmarshalFederationPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<FederationPolicy>(
+            s,
+            federationPolicyFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+      policy: d.policy,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateServicePrincipalFederationPolicyRequestSchema: z.ZodType<UpdateServicePrincipalFederationPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy: z
+        .lazy(() => unmarshalFederationPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<FederationPolicy>(
+            s,
+            federationPolicyFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      servicePrincipalId: d.service_principal_id,
+      policyId: d.policy_id,
+      policy: d.policy,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateAccountFederationPolicyRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    servicePrincipalId: z.bigint().optional(),
+    policyId: z.string().optional(),
+    policy: z.lazy(() => marshalFederationPolicySchema).optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    service_principal_id: d.servicePrincipalId,
+    policy_id: d.policyId,
+    policy: d.policy,
+  }));
+
+export const marshalCreateServicePrincipalFederationPolicyRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      servicePrincipalId: z.bigint().optional(),
+      policyId: z.string().optional(),
+      policy: z.lazy(() => marshalFederationPolicySchema).optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      service_principal_id: d.servicePrincipalId,
+      policy_id: d.policyId,
+      policy: d.policy,
+    }));
+
 export const marshalCreateServicePrincipalSecretRequestSchema: z.ZodType = z
   .object({
     accountId: z.string().optional(),
     servicePrincipal: z.string().optional(),
     lifetime: z
       .any()
-      .transform((d: Temporal.Duration) => d.toString().slice(2).toLowerCase())
+      .transform((d: Temporal.Duration) => durationToWire(d))
       .optional(),
     scopes: z.array(z.string()).optional(),
   })
@@ -439,6 +928,71 @@ export const marshalCreateServicePrincipalSecretRequestSchema: z.ZodType = z
     lifetime: d.lifetime,
     scopes: d.scopes,
   }));
+
+export const marshalCreateServicePrincipalSecretResponseSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    secret: z.string().optional(),
+    secretHash: z.string().optional(),
+    createTime: z.string().optional(),
+    updateTime: z.string().optional(),
+    status: z.string().optional(),
+    expireTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    scopes: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    secret: d.secret,
+    secret_hash: d.secretHash,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    status: d.status,
+    expire_time: d.expireTime,
+    scopes: d.scopes,
+  }));
+
+export const marshalDeleteAccountFederationPolicyRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    servicePrincipalId: z.bigint().optional(),
+    policyId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    service_principal_id: d.servicePrincipalId,
+    policy_id: d.policyId,
+  }));
+
+export const marshalDeleteServicePrincipalFederationPolicyRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      servicePrincipalId: z.bigint().optional(),
+      policyId: z.string().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      service_principal_id: d.servicePrincipalId,
+      policy_id: d.policyId,
+    }));
+
+export const marshalDeleteServicePrincipalSecretRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    servicePrincipal: z.string().optional(),
+    secretId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    service_principal: d.servicePrincipal,
+    secret_id: d.secretId,
+  }));
+
+export const marshalDeleteServicePrincipalSecretResponseSchema: z.ZodType =
+  z.object({});
 
 export const marshalFederationPolicySchema: z.ZodType = z
   .object({
@@ -475,6 +1029,96 @@ export const marshalFederationPolicySchema: z.ZodType = z
     policy_id: d.policyId,
   }));
 
+export const marshalGetAccountFederationPolicyRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    servicePrincipalId: z.bigint().optional(),
+    policyId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    service_principal_id: d.servicePrincipalId,
+    policy_id: d.policyId,
+  }));
+
+export const marshalGetServicePrincipalFederationPolicyRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      servicePrincipalId: z.bigint().optional(),
+      policyId: z.string().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      service_principal_id: d.servicePrincipalId,
+      policy_id: d.policyId,
+    }));
+
+export const marshalListAccountFederationPoliciesRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    servicePrincipalId: z.bigint().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    service_principal_id: d.servicePrincipalId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListFederationPoliciesResponseSchema: z.ZodType = z
+  .object({
+    policies: z.array(z.lazy(() => marshalFederationPolicySchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    policies: d.policies,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListServicePrincipalFederationPoliciesRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      servicePrincipalId: z.bigint().optional(),
+      pageSize: z.number().int().optional(),
+      pageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      service_principal_id: d.servicePrincipalId,
+      page_size: d.pageSize,
+      page_token: d.pageToken,
+    }));
+
+export const marshalListServicePrincipalSecretsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    servicePrincipal: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    service_principal: d.servicePrincipal,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListServicePrincipalSecretsResponseSchema: z.ZodType = z
+  .object({
+    secrets: z
+      .array(z.lazy(() => marshalServicePrincipalSecretSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    secrets: d.secrets,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalOidcFederationPolicySchema: z.ZodType = z
   .object({
     issuer: z.string().optional(),
@@ -492,6 +1136,70 @@ export const marshalOidcFederationPolicySchema: z.ZodType = z
     jwks_uri: d.jwksUri,
     jwks_json: d.jwksJson,
   }));
+
+export const marshalServicePrincipalSecretSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    secret: z.string().optional(),
+    secretHash: z.string().optional(),
+    createTime: z.string().optional(),
+    updateTime: z.string().optional(),
+    status: z.string().optional(),
+    expireTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    scopes: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    secret: d.secret,
+    secret_hash: d.secretHash,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    status: d.status,
+    expire_time: d.expireTime,
+    scopes: d.scopes,
+  }));
+
+export const marshalUpdateAccountFederationPolicyRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    servicePrincipalId: z.bigint().optional(),
+    policyId: z.string().optional(),
+    policy: z.lazy(() => marshalFederationPolicySchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    service_principal_id: d.servicePrincipalId,
+    policy_id: d.policyId,
+    policy: d.policy,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateServicePrincipalFederationPolicyRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      servicePrincipalId: z.bigint().optional(),
+      policyId: z.string().optional(),
+      policy: z.lazy(() => marshalFederationPolicySchema).optional(),
+      updateMask: z
+        .any()
+        .transform((m: FieldMask) => m.toString())
+        .optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      service_principal_id: d.servicePrincipalId,
+      policy_id: d.policyId,
+      policy: d.policy,
+      update_mask: d.updateMask,
+    }));
 
 const federationPolicyFieldMaskSchema: FieldMaskSchema = {
   createTime: {wire: 'create_time'},
@@ -523,4 +1231,267 @@ const oidcFederationPolicyFieldMaskSchema: FieldMaskSchema = {
   jwksUri: {wire: 'jwks_uri'},
   subject: {wire: 'subject'},
   subjectClaim: {wire: 'subject_claim'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+// Returns a duration's total nanoseconds. A day counts as 24 hours, as in Temporal without
+// a reference date. Throws a RangeError on years, months, or weeks, and on more seconds
+// than a ProtoJSON duration holds.
+export function checkDuration(d: Temporal.Duration): bigint {
+  if (d.years !== 0 || d.months !== 0 || d.weeks !== 0) {
+    throw new RangeError(
+      `Duration ${d.toString()} has years, months, or weeks, which a JSON duration cannot hold`
+    );
+  }
+  const nanos =
+    (((BigInt(d.days) * 24n + BigInt(d.hours)) * 60n + BigInt(d.minutes)) *
+      60n +
+      BigInt(d.seconds)) *
+      1_000_000_000n +
+    BigInt(d.milliseconds) * 1_000_000n +
+    BigInt(d.microseconds) * 1_000n +
+    BigInt(d.nanoseconds);
+  if ((nanos < 0n ? -nanos : nanos) / 1_000_000_000n > 315_576_000_000n) {
+    throw new RangeError(
+      `Duration ${d.toString()} is longer than the 315576000000 seconds of a JSON duration`
+    );
+  }
+  return nanos;
+}
+
+// Writes a duration as ProtoJSON and the Go SDK do: its total seconds, with 0, 3, 6, or 9
+// fractional digits.
+function durationToWire(d: Temporal.Duration): string {
+  const nanos = checkDuration(d);
+  const abs = nanos < 0n ? -nanos : nanos;
+  const seconds = abs / 1_000_000_000n;
+  const fraction = (abs % 1_000_000_000n).toString().padStart(9, '0');
+  let text = seconds.toString();
+  if (fraction !== '000000000') {
+    text +=
+      '.' +
+      fraction.slice(
+        0,
+        fraction.endsWith('000000') ? 3 : fraction.endsWith('000') ? 6 : 9
+      );
+  }
+  return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+/** Converts CreateAccountFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAccountFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAccountFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateAccountFederationPolicyRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateServicePrincipalFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateServicePrincipalFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateServicePrincipalFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateServicePrincipalFederationPolicyRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateServicePrincipalSecretRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateServicePrincipalSecretRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateServicePrincipalSecretRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateServicePrincipalSecretRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateServicePrincipalSecretResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateServicePrincipalSecretResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateServicePrincipalSecretResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateServicePrincipalSecretResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteAccountFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteAccountFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteAccountFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteAccountFederationPolicyRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteServicePrincipalFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteServicePrincipalFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteServicePrincipalFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteServicePrincipalFederationPolicyRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteServicePrincipalSecretRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteServicePrincipalSecretRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteServicePrincipalSecretRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteServicePrincipalSecretRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteServicePrincipalSecretResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteServicePrincipalSecretResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteServicePrincipalSecretResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteServicePrincipalSecretResponseSchema.parse(message)
+    ),
+};
+
+/** Converts FederationPolicy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FederationPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FederationPolicy): string =>
+    jsonBigint.stringify(marshalFederationPolicySchema.parse(message)),
+};
+
+/** Converts GetAccountFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAccountFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAccountFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalGetAccountFederationPolicyRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetServicePrincipalFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetServicePrincipalFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetServicePrincipalFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalGetServicePrincipalFederationPolicyRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListAccountFederationPoliciesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAccountFederationPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAccountFederationPoliciesRequest): string =>
+    jsonBigint.stringify(
+      marshalListAccountFederationPoliciesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListFederationPoliciesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFederationPoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFederationPoliciesResponse): string =>
+    jsonBigint.stringify(
+      marshalListFederationPoliciesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListServicePrincipalFederationPoliciesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListServicePrincipalFederationPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListServicePrincipalFederationPoliciesRequest): string =>
+    jsonBigint.stringify(
+      marshalListServicePrincipalFederationPoliciesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListServicePrincipalSecretsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListServicePrincipalSecretsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListServicePrincipalSecretsRequest): string =>
+    jsonBigint.stringify(
+      marshalListServicePrincipalSecretsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListServicePrincipalSecretsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListServicePrincipalSecretsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListServicePrincipalSecretsResponse): string =>
+    jsonBigint.stringify(
+      marshalListServicePrincipalSecretsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts OidcFederationPolicy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OidcFederationPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OidcFederationPolicy): string =>
+    jsonBigint.stringify(marshalOidcFederationPolicySchema.parse(message)),
+};
+
+/** Converts ServicePrincipalSecret messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServicePrincipalSecret = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServicePrincipalSecret): string =>
+    jsonBigint.stringify(marshalServicePrincipalSecretSchema.parse(message)),
+};
+
+/** Converts UpdateAccountFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAccountFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAccountFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateAccountFederationPolicyRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateServicePrincipalFederationPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateServicePrincipalFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateServicePrincipalFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateServicePrincipalFederationPolicyRequestSchema.parse(message)
+    ),
 };

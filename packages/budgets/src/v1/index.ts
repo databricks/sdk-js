@@ -14,9 +14,6 @@ export {
   AlertConfigurationTriggerType,
   BudgetResourceType,
   BudgetConfigurationFilter_Operator,
-} from './model';
-
-export type {
   ActionConfiguration,
   AlertConfiguration,
   AlertSpendStatus,

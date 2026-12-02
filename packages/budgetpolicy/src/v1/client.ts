@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -56,6 +57,7 @@ export class BudgetPolicyClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -73,8 +75,14 @@ export class BudgetPolicyClient {
     req: CreateBudgetPolicyRequest,
     options?: CallOptions
   ): Promise<BudgetPolicy> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budget-policies`;
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budget-policies`;
     const body = marshalRequest(req, marshalCreateBudgetPolicyRequestSchema);
     let resp: BudgetPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -87,7 +95,7 @@ export class BudgetPolicyClient {
       });
       resp = parseResponse(respBody, unmarshalBudgetPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -99,8 +107,14 @@ export class BudgetPolicyClient {
     req: DeleteBudgetPolicyRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budget-policies/${req.policyId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.policyId === undefined) {
+      throw new Error('path parameter "policy_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budget-policies/${encodePathVariable(req.policyId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       const httpReq = buildHttpRequest('DELETE', url, headers, callSignal);
@@ -110,7 +124,7 @@ export class BudgetPolicyClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Retrieves a usage policy by its ID. */
@@ -118,8 +132,14 @@ export class BudgetPolicyClient {
     req: GetBudgetPolicyRequest,
     options?: CallOptions
   ): Promise<BudgetPolicy> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budget-policies/${req.policyId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.policyId === undefined) {
+      throw new Error('path parameter "policy_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budget-policies/${encodePathVariable(req.policyId)}`;
     let resp: BudgetPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -131,7 +151,7 @@ export class BudgetPolicyClient {
       });
       resp = parseResponse(respBody, unmarshalBudgetPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -146,8 +166,11 @@ export class BudgetPolicyClient {
     req: ListBudgetPoliciesRequest,
     options?: CallOptions
   ): Promise<ListBudgetPoliciesResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budget-policies`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budget-policies`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -169,6 +192,7 @@ export class BudgetPolicyClient {
         params
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListBudgetPoliciesResponse | undefined;
@@ -182,7 +206,7 @@ export class BudgetPolicyClient {
       });
       resp = parseResponse(respBody, unmarshalListBudgetPoliciesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -214,8 +238,11 @@ export class BudgetPolicyClient {
     req: UpdateBudgetPolicyRequest,
     options?: CallOptions
   ): Promise<BudgetPolicy> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budget-policies/${req.policy?.policyId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budget-policies/${encodePathVariable(req.policy?.policyId ?? '')}`;
     const params = new URLSearchParams();
     if (req.limitConfig !== undefined) {
       flattenQueryParams(
@@ -224,9 +251,13 @@ export class BudgetPolicyClient {
         params
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.policy, marshalBudgetPolicySchema);
+    const body =
+      req.policy === undefined
+        ? 'null'
+        : marshalRequest(req.policy, marshalBudgetPolicySchema);
     let resp: BudgetPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -244,7 +275,7 @@ export class BudgetPolicyClient {
       });
       resp = parseResponse(respBody, unmarshalBudgetPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

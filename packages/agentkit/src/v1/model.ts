@@ -3,18 +3,24 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema, JsonValue} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
 
+// parseJson reads an integer beyond 2^53 as a bigint, which a JSON number holds as a double.
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.null(),
     z.number(),
+    z.bigint().transform(v => Number(v)),
     z.string(),
     z.boolean(),
     z.record(z.string(), jsonValueSchema),
     z.array(jsonValueSchema),
   ])
 );
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Identifies the source that created a memory entry. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -124,7 +130,11 @@ export interface CreateManagedMemoryEntryRequest {
   parent?: string | undefined;
   /** The memory entry to create. */
   managedMemoryEntry?: ManagedMemoryEntry | undefined;
-  /** Optional caller-selected memory entry ID. The service generates an ID when omitted. */
+  /**
+   * Caller-selected memory entry ID. It must contain 1-255 letters, digits, hyphens, or
+   * underscores, and it becomes the last segment of the entry's `name`. The service generates a
+   * UUID when it is omitted.
+   */
   managedMemoryEntryId?: string | undefined;
 }
 
@@ -354,7 +364,10 @@ export interface ListManagedMemoryEntriesRequest {
    * Defaults to 10; must be between 1 and 100.
    */
   pageSize?: number | undefined;
-  /** Opaque pagination token from a previous ListManagedMemoryEntries response. */
+  /**
+   * Opaque pagination token, taken from the `next_page_token` of a previous response. The other
+   * request parameters must match the request that returned the token.
+   */
   pageToken?: string | undefined;
   /** Customer-provided identifier for the actor whose entries are listed. */
   actorId?: string | undefined;
@@ -372,7 +385,10 @@ export interface ListManagedMemoryEntriesRequest {
 
 /** Response containing memory entries. */
 export interface ListManagedMemoryEntriesResponse {
-  /** Memory entries matching the request and selected response view. */
+  /**
+   * Memory entries matching the request and selected response view, ordered by creation time,
+   * oldest first.
+   */
   managedMemoryEntries?: ManagedMemoryEntry[] | undefined;
   /** Opaque pagination token. This field is omitted when there are no more results. */
   nextPageToken?: string | undefined;
@@ -509,7 +525,10 @@ export interface ListSessionsResponse {
   nextPageToken?: string | undefined;
 }
 
-/** A workspace-scoped entry in a memory store. */
+/**
+ * A workspace-scoped entry in a memory store. Each entry belongs to one actor and, optionally, one
+ * session, and its `path` is unique within that actor and session.
+ */
 export interface ManagedMemoryEntry {
   /**
    * Resource name in the form
@@ -651,7 +670,10 @@ export interface SearchManagedMemoryEntriesRequest {
   parent?: string | undefined;
   /** Customer-provided identifier for the actor whose entries are searched. */
   actorId?: string | undefined;
-  /** Free-form search query. */
+  /**
+   * Free-form search query. Entries are ranked by how well their `content` and `description`
+   * match it.
+   */
   query?: string | undefined;
   /** Deprecated alias for `page_size`. When both fields are set, their values must match. */
   limit?: number | undefined;
@@ -851,31 +873,260 @@ export interface UpdateSessionStoreRequest {
   updateMask?: FieldMask<SessionStore> | undefined;
 }
 
+export const unmarshalAppendSessionItemsRequestSchema: z.ZodType<AppendSessionItemsRequest> =
+  z
+    .object({
+      items: z
+        .array(z.lazy(() => unmarshalSessionItemSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      items: d.items,
+      parent: d.parent,
+    }));
+
 export const unmarshalAppendSessionItemsResponseSchema: z.ZodType<AppendSessionItemsResponse> =
   z
     .object({
       session_items: z
         .array(z.lazy(() => unmarshalSessionItemSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sessionItems: d.session_items,
     }));
 
+export const unmarshalClearSessionItemsRequestSchema: z.ZodType<ClearSessionItemsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+    }));
+
 export const unmarshalClearSessionItemsResponseSchema: z.ZodType<ClearSessionItemsResponse> =
   z.object({});
+
+export const unmarshalCreateManagedMemoryEntryRequestSchema: z.ZodType<CreateManagedMemoryEntryRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      managed_memory_entry: z
+        .lazy(() => unmarshalManagedMemoryEntrySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      managed_memory_entry_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      managedMemoryEntry: d.managed_memory_entry,
+      managedMemoryEntryId: d.managed_memory_entry_id,
+    }));
+
+export const unmarshalCreateManagedMemoryStoreRequestSchema: z.ZodType<CreateManagedMemoryStoreRequest> =
+  z
+    .object({
+      managed_memory_store: z
+        .lazy(() => unmarshalManagedMemoryStoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      managed_memory_store_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      managedMemoryStore: d.managed_memory_store,
+      managedMemoryStoreId: d.managed_memory_store_id,
+    }));
+
+export const unmarshalCreateSessionRequestSchema: z.ZodType<CreateSessionRequest> =
+  z
+    .object({
+      session: z
+        .lazy(() => unmarshalSessionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      session: d.session,
+      sessionId: d.session_id,
+      parent: d.parent,
+    }));
+
+export const unmarshalCreateSessionStoreRequestSchema: z.ZodType<CreateSessionStoreRequest> =
+  z
+    .object({
+      session_store: z
+        .lazy(() => unmarshalSessionStoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_store_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sessionStore: d.session_store,
+      sessionStoreId: d.session_store_id,
+    }));
+
+export const unmarshalDeleteManagedMemoryEntryRequestSchema: z.ZodType<DeleteManagedMemoryEntryRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteManagedMemoryStoreRequestSchema: z.ZodType<DeleteManagedMemoryStoreRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteSessionRequestSchema: z.ZodType<DeleteSessionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteSessionStoreRequestSchema: z.ZodType<DeleteSessionStoreRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalExtractMemoriesRequestSchema: z.ZodType<ExtractMemoriesRequest> =
+  z
+    .object({
+      memory_store: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_store: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instructions: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dry_run: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      memoryStore: d.memory_store,
+      sessionStore: d.session_store,
+      sessionId: d.session_id,
+      instructions: d.instructions,
+      dryRun: d.dry_run,
+    }));
 
 export const unmarshalExtractMemoriesResponseSchema: z.ZodType<ExtractMemoriesResponse> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       entries: z
         .array(z.lazy(() => unmarshalManagedMemoryEntrySchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
       entries: d.entries,
+    }));
+
+export const unmarshalForkSessionRequestSchema: z.ZodType<ForkSessionRequest> =
+  z
+    .object({
+      source_session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      up_to_item_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      actor_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metadata: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sourceSessionId: d.source_session_id,
+      upToItemId: d.up_to_item_id,
+      sessionId: d.session_id,
+      actorId: d.actor_id,
+      metadata: d.metadata,
+      parent: d.parent,
     }));
 
 export const unmarshalForkSessionResponseSchema: z.ZodType<ForkSessionResponse> =
@@ -890,23 +1141,208 @@ export const unmarshalForkSessionResponseSchema: z.ZodType<ForkSessionResponse> 
       session: d.session,
     }));
 
+export const unmarshalGetManagedMemoryEntryRequestSchema: z.ZodType<GetManagedMemoryEntryRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      view: d.view,
+    }));
+
+export const unmarshalGetManagedMemoryStoreRequestSchema: z.ZodType<GetManagedMemoryStoreRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetMemoryStorePermissionRequestSchema: z.ZodType<GetMemoryStorePermissionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetSessionRequestSchema: z.ZodType<GetSessionRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalGetSessionStorePermissionRequestSchema: z.ZodType<GetSessionStorePermissionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetSessionStoreRequestSchema: z.ZodType<GetSessionStoreRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGrantMemoryStorePermissionRequestSchema: z.ZodType<GrantMemoryStorePermissionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal: z
+        .lazy(() => unmarshalStorePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      principal: d.principal,
+      permission: d.permission,
+    }));
+
 export const unmarshalGrantMemoryStorePermissionResponseSchema: z.ZodType<GrantMemoryStorePermissionResponse> =
   z.object({});
 
+export const unmarshalGrantSessionStorePermissionRequestSchema: z.ZodType<GrantSessionStorePermissionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal: z
+        .lazy(() => unmarshalStorePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      principal: d.principal,
+      permission: d.permission,
+    }));
+
 export const unmarshalGrantSessionStorePermissionResponseSchema: z.ZodType<GrantSessionStorePermissionResponse> =
   z.object({});
+
+export const unmarshalListManagedMemoryEntriesRequestSchema: z.ZodType<ListManagedMemoryEntriesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      actor_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path_prefix: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      actorId: d.actor_id,
+      pathPrefix: d.path_prefix,
+      sessionId: d.session_id,
+      view: d.view,
+    }));
 
 export const unmarshalListManagedMemoryEntriesResponseSchema: z.ZodType<ListManagedMemoryEntriesResponse> =
   z
     .object({
       managed_memory_entries: z
         .array(z.lazy(() => unmarshalManagedMemoryEntrySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       managedMemoryEntries: d.managed_memory_entries,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListManagedMemoryStoresRequestSchema: z.ZodType<ListManagedMemoryStoresRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListManagedMemoryStoresResponseSchema: z.ZodType<ListManagedMemoryStoresResponse> =
@@ -914,12 +1350,39 @@ export const unmarshalListManagedMemoryStoresResponseSchema: z.ZodType<ListManag
     .object({
       managed_memory_stores: z
         .array(z.lazy(() => unmarshalManagedMemoryStoreSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       managedMemoryStores: d.managed_memory_stores,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListMemoryStorePermissionsRequestSchema: z.ZodType<ListMemoryStorePermissionsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListMemoryStorePermissionsResponseSchema: z.ZodType<ListMemoryStorePermissionsResponse> =
@@ -927,12 +1390,44 @@ export const unmarshalListMemoryStorePermissionsResponseSchema: z.ZodType<ListMe
     .object({
       memory_store_permissions: z
         .array(z.lazy(() => unmarshalMemoryStorePermissionSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       memoryStorePermissions: d.memory_store_permissions,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListSessionItemsRequestSchema: z.ZodType<ListSessionItemsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      orderBy: d.order_by,
+      parent: d.parent,
     }));
 
 export const unmarshalListSessionItemsResponseSchema: z.ZodType<ListSessionItemsResponse> =
@@ -940,12 +1435,39 @@ export const unmarshalListSessionItemsResponseSchema: z.ZodType<ListSessionItems
     .object({
       session_items: z
         .array(z.lazy(() => unmarshalSessionItemSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sessionItems: d.session_items,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListSessionStorePermissionsRequestSchema: z.ZodType<ListSessionStorePermissionsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListSessionStorePermissionsResponseSchema: z.ZodType<ListSessionStorePermissionsResponse> =
@@ -953,12 +1475,34 @@ export const unmarshalListSessionStorePermissionsResponseSchema: z.ZodType<ListS
     .object({
       session_store_permissions: z
         .array(z.lazy(() => unmarshalSessionStorePermissionSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sessionStorePermissions: d.session_store_permissions,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListSessionStoresRequestSchema: z.ZodType<ListSessionStoresRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListSessionStoresResponseSchema: z.ZodType<ListSessionStoresResponse> =
@@ -966,19 +1510,62 @@ export const unmarshalListSessionStoresResponseSchema: z.ZodType<ListSessionStor
     .object({
       session_stores: z
         .array(z.lazy(() => unmarshalSessionStoreSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sessionStores: d.session_stores,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListSessionsRequestSchema: z.ZodType<ListSessionsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      filter: d.filter,
+      orderBy: d.order_by,
+      parent: d.parent,
+    }));
+
 export const unmarshalListSessionsResponseSchema: z.ZodType<ListSessionsResponse> =
   z
     .object({
-      sessions: z.array(z.lazy(() => unmarshalSessionSchema)).optional(),
-      next_page_token: z.string().optional(),
+      sessions: z
+        .array(z.lazy(() => unmarshalSessionSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sessions: d.sessions,
@@ -988,21 +1575,44 @@ export const unmarshalListSessionsResponseSchema: z.ZodType<ListSessionsResponse
 export const unmarshalManagedMemoryEntrySchema: z.ZodType<ManagedMemoryEntry> =
   z
     .object({
-      name: z.string().optional(),
-      actor_id: z.string().optional(),
-      session_id: z.string().optional(),
-      path: z.string().optional(),
-      content: z.string().optional(),
-      description: z.string().optional(),
-      source_type: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      actor_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1023,7 +1633,11 @@ export const unmarshalManagedMemoryEntrySearchResultSchema: z.ZodType<ManagedMem
         .lazy(() => unmarshalManagedMemoryEntrySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      score: z.number().optional(),
+      score: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       managedMemoryEntry: d.managed_memory_entry,
@@ -1033,27 +1647,45 @@ export const unmarshalManagedMemoryEntrySearchResultSchema: z.ZodType<ManagedMem
 export const unmarshalManagedMemoryStoreSchema: z.ZodType<ManagedMemoryStore> =
   z
     .object({
-      name: z.string().optional(),
-      display_name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       workspace_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       storage_backend: z
         .lazy(() => unmarshalStorageBackendSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      owner_user_id: z.string().optional(),
-      creator_user_id: z.string().optional(),
-      description: z.string().optional(),
+      owner_user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator_user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1074,11 +1706,26 @@ export const unmarshalMemoryStorePermissionSchema: z.ZodType<MemoryStorePermissi
         .lazy(() => unmarshalStorePrincipalSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      permission: z.string().optional(),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       principal: d.principal,
       permission: d.permission,
+    }));
+
+export const unmarshalPopSessionItemRequestSchema: z.ZodType<PopSessionItemRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
     }));
 
 export const unmarshalPopSessionItemResponseSchema: z.ZodType<PopSessionItemResponse> =
@@ -1093,22 +1740,115 @@ export const unmarshalPopSessionItemResponseSchema: z.ZodType<PopSessionItemResp
       item: d.item,
     }));
 
+export const unmarshalRevokeMemoryStorePermissionRequestSchema: z.ZodType<RevokeMemoryStorePermissionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal: z
+        .lazy(() => unmarshalStorePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      principal: d.principal,
+    }));
+
 export const unmarshalRevokeMemoryStorePermissionResponseSchema: z.ZodType<RevokeMemoryStorePermissionResponse> =
   z.object({});
 
+export const unmarshalRevokeSessionStorePermissionRequestSchema: z.ZodType<RevokeSessionStorePermissionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal: z
+        .lazy(() => unmarshalStorePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      principal: d.principal,
+    }));
+
 export const unmarshalRevokeSessionStorePermissionResponseSchema: z.ZodType<RevokeSessionStorePermissionResponse> =
   z.object({});
+
+export const unmarshalSearchManagedMemoryEntriesRequestSchema: z.ZodType<SearchManagedMemoryEntriesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      actor_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      limit: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path_prefix: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      actorId: d.actor_id,
+      query: d.query,
+      limit: d.limit,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      sessionId: d.session_id,
+      pathPrefix: d.path_prefix,
+      view: d.view,
+    }));
 
 export const unmarshalSearchManagedMemoryEntriesResponseSchema: z.ZodType<SearchManagedMemoryEntriesResponse> =
   z
     .object({
       managed_memory_entries: z
         .array(z.lazy(() => unmarshalManagedMemoryEntrySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       results: z
         .array(z.lazy(() => unmarshalManagedMemoryEntrySearchResultSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       managedMemoryEntries: d.managed_memory_entries,
@@ -1118,24 +1858,45 @@ export const unmarshalSearchManagedMemoryEntriesResponseSchema: z.ZodType<Search
 
 export const unmarshalSessionSchema: z.ZodType<Session> = z
   .object({
-    session_id: z.string().optional(),
-    actor_id: z.string().optional(),
-    parent_session_id: z.string().optional(),
-    root_session_id: z.string().optional(),
-    metadata: z.record(z.string(), z.string()).optional(),
+    session_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    actor_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_session_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    root_session_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metadata: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_activity_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     sessionId: d.session_id,
@@ -1151,12 +1912,16 @@ export const unmarshalSessionSchema: z.ZodType<Session> = z
 
 export const unmarshalSessionItemSchema: z.ZodType<SessionItem> = z
   .object({
-    item_id: z.string().optional(),
+    item_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     data: jsonValueSchema.optional(),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     itemId: d.item_id,
@@ -1166,18 +1931,32 @@ export const unmarshalSessionItemSchema: z.ZodType<SessionItem> = z
 
 export const unmarshalSessionStoreSchema: z.ZodType<SessionStore> = z
   .object({
-    creator_user_id: z.string().optional(),
+    creator_user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    description: z.string().optional(),
-    metadata: z.record(z.string(), z.string()).optional(),
-    name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metadata: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     creatorUserId: d.creator_user_id,
@@ -1195,7 +1974,10 @@ export const unmarshalSessionStorePermissionSchema: z.ZodType<SessionStorePermis
         .lazy(() => unmarshalStorePrincipalSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      permission: z.string().optional(),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       principal: d.principal,
@@ -1204,8 +1986,14 @@ export const unmarshalSessionStorePermissionSchema: z.ZodType<SessionStorePermis
 
 export const unmarshalStorageBackendSchema: z.ZodType<StorageBackend> = z
   .object({
-    backend_type: z.string().optional(),
-    backend_id: z.string().optional(),
+    backend_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    backend_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     backendType: d.backend_type,
@@ -1214,13 +2002,103 @@ export const unmarshalStorageBackendSchema: z.ZodType<StorageBackend> = z
 
 export const unmarshalStorePrincipalSchema: z.ZodType<StorePrincipal> = z
   .object({
-    name: z.string().optional(),
-    principal_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    principal_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     principalType: d.principal_type,
   }));
+
+export const unmarshalUpdateManagedMemoryEntryRequestSchema: z.ZodType<UpdateManagedMemoryEntryRequest> =
+  z
+    .object({
+      managed_memory_entry: z
+        .lazy(() => unmarshalManagedMemoryEntrySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<ManagedMemoryEntry>(
+            s,
+            managedMemoryEntryFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      managedMemoryEntry: d.managed_memory_entry,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateManagedMemoryStoreRequestSchema: z.ZodType<UpdateManagedMemoryStoreRequest> =
+  z
+    .object({
+      managed_memory_store: z
+        .lazy(() => unmarshalManagedMemoryStoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<ManagedMemoryStore>(
+            s,
+            managedMemoryStoreFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      managedMemoryStore: d.managed_memory_store,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateSessionRequestSchema: z.ZodType<UpdateSessionRequest> =
+  z
+    .object({
+      session: z
+        .lazy(() => unmarshalSessionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Session>(s, sessionFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      session: d.session,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateSessionStoreRequestSchema: z.ZodType<UpdateSessionStoreRequest> =
+  z
+    .object({
+      session_store: z
+        .lazy(() => unmarshalSessionStoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<SessionStore>(s, sessionStoreFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sessionStore: d.session_store,
+      updateMask: d.update_mask,
+    }));
 
 export const marshalAppendSessionItemsRequestSchema: z.ZodType = z
   .object({
@@ -1232,12 +2110,102 @@ export const marshalAppendSessionItemsRequestSchema: z.ZodType = z
     parent: d.parent,
   }));
 
+export const marshalAppendSessionItemsResponseSchema: z.ZodType = z
+  .object({
+    sessionItems: z.array(z.lazy(() => marshalSessionItemSchema)).optional(),
+  })
+  .transform(d => ({
+    session_items: d.sessionItems,
+  }));
+
 export const marshalClearSessionItemsRequestSchema: z.ZodType = z
   .object({
     parent: z.string().optional(),
   })
   .transform(d => ({
     parent: d.parent,
+  }));
+
+export const marshalClearSessionItemsResponseSchema: z.ZodType = z.object({});
+
+export const marshalCreateManagedMemoryEntryRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    managedMemoryEntry: z
+      .lazy(() => marshalManagedMemoryEntrySchema)
+      .optional(),
+    managedMemoryEntryId: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    managed_memory_entry: d.managedMemoryEntry,
+    managed_memory_entry_id: d.managedMemoryEntryId,
+  }));
+
+export const marshalCreateManagedMemoryStoreRequestSchema: z.ZodType = z
+  .object({
+    managedMemoryStore: z
+      .lazy(() => marshalManagedMemoryStoreSchema)
+      .optional(),
+    managedMemoryStoreId: z.string().optional(),
+  })
+  .transform(d => ({
+    managed_memory_store: d.managedMemoryStore,
+    managed_memory_store_id: d.managedMemoryStoreId,
+  }));
+
+export const marshalCreateSessionRequestSchema: z.ZodType = z
+  .object({
+    session: z.lazy(() => marshalSessionSchema).optional(),
+    sessionId: z.string().optional(),
+    parent: z.string().optional(),
+  })
+  .transform(d => ({
+    session: d.session,
+    session_id: d.sessionId,
+    parent: d.parent,
+  }));
+
+export const marshalCreateSessionStoreRequestSchema: z.ZodType = z
+  .object({
+    sessionStore: z.lazy(() => marshalSessionStoreSchema).optional(),
+    sessionStoreId: z.string().optional(),
+  })
+  .transform(d => ({
+    session_store: d.sessionStore,
+    session_store_id: d.sessionStoreId,
+  }));
+
+export const marshalDeleteManagedMemoryEntryRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteManagedMemoryStoreRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteSessionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteSessionStoreRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
   }));
 
 export const marshalExtractMemoriesRequestSchema: z.ZodType = z
@@ -1254,6 +2222,16 @@ export const marshalExtractMemoriesRequestSchema: z.ZodType = z
     session_id: d.sessionId,
     instructions: d.instructions,
     dry_run: d.dryRun,
+  }));
+
+export const marshalExtractMemoriesResponseSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    entries: z.array(z.lazy(() => marshalManagedMemoryEntrySchema)).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    entries: d.entries,
   }));
 
 export const marshalForkSessionRequestSchema: z.ZodType = z
@@ -1274,6 +2252,64 @@ export const marshalForkSessionRequestSchema: z.ZodType = z
     parent: d.parent,
   }));
 
+export const marshalForkSessionResponseSchema: z.ZodType = z
+  .object({
+    session: z.lazy(() => marshalSessionSchema).optional(),
+  })
+  .transform(d => ({
+    session: d.session,
+  }));
+
+export const marshalGetManagedMemoryEntryRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    view: d.view,
+  }));
+
+export const marshalGetManagedMemoryStoreRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetMemoryStorePermissionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetSessionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetSessionStorePermissionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetSessionStoreRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalGrantMemoryStorePermissionRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1286,6 +2322,9 @@ export const marshalGrantMemoryStorePermissionRequestSchema: z.ZodType = z
     permission: d.permission,
   }));
 
+export const marshalGrantMemoryStorePermissionResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalGrantSessionStorePermissionRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1296,6 +2335,181 @@ export const marshalGrantSessionStorePermissionRequestSchema: z.ZodType = z
     name: d.name,
     principal: d.principal,
     permission: d.permission,
+  }));
+
+export const marshalGrantSessionStorePermissionResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalListManagedMemoryEntriesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    actorId: z.string().optional(),
+    pathPrefix: z.string().optional(),
+    sessionId: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    actor_id: d.actorId,
+    path_prefix: d.pathPrefix,
+    session_id: d.sessionId,
+    view: d.view,
+  }));
+
+export const marshalListManagedMemoryEntriesResponseSchema: z.ZodType = z
+  .object({
+    managedMemoryEntries: z
+      .array(z.lazy(() => marshalManagedMemoryEntrySchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    managed_memory_entries: d.managedMemoryEntries,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListManagedMemoryStoresRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListManagedMemoryStoresResponseSchema: z.ZodType = z
+  .object({
+    managedMemoryStores: z
+      .array(z.lazy(() => marshalManagedMemoryStoreSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    managed_memory_stores: d.managedMemoryStores,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListMemoryStorePermissionsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListMemoryStorePermissionsResponseSchema: z.ZodType = z
+  .object({
+    memoryStorePermissions: z
+      .array(z.lazy(() => marshalMemoryStorePermissionSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    memory_store_permissions: d.memoryStorePermissions,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSessionItemsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    orderBy: z.string().optional(),
+    parent: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    order_by: d.orderBy,
+    parent: d.parent,
+  }));
+
+export const marshalListSessionItemsResponseSchema: z.ZodType = z
+  .object({
+    sessionItems: z.array(z.lazy(() => marshalSessionItemSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    session_items: d.sessionItems,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSessionStorePermissionsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSessionStorePermissionsResponseSchema: z.ZodType = z
+  .object({
+    sessionStorePermissions: z
+      .array(z.lazy(() => marshalSessionStorePermissionSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    session_store_permissions: d.sessionStorePermissions,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSessionStoresRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSessionStoresResponseSchema: z.ZodType = z
+  .object({
+    sessionStores: z.array(z.lazy(() => marshalSessionStoreSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    session_stores: d.sessionStores,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSessionsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    filter: z.string().optional(),
+    orderBy: z.string().optional(),
+    parent: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    filter: d.filter,
+    order_by: d.orderBy,
+    parent: d.parent,
+  }));
+
+export const marshalListSessionsResponseSchema: z.ZodType = z
+  .object({
+    sessions: z.array(z.lazy(() => marshalSessionSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    sessions: d.sessions,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalManagedMemoryEntrySchema: z.ZodType = z
@@ -1328,6 +2542,18 @@ export const marshalManagedMemoryEntrySchema: z.ZodType = z
     update_time: d.updateTime,
   }));
 
+export const marshalManagedMemoryEntrySearchResultSchema: z.ZodType = z
+  .object({
+    managedMemoryEntry: z
+      .lazy(() => marshalManagedMemoryEntrySchema)
+      .optional(),
+    score: z.number().optional(),
+  })
+  .transform(d => ({
+    managed_memory_entry: d.managedMemoryEntry,
+    score: d.score,
+  }));
+
 export const marshalManagedMemoryStoreSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1358,12 +2584,30 @@ export const marshalManagedMemoryStoreSchema: z.ZodType = z
     update_time: d.updateTime,
   }));
 
+export const marshalMemoryStorePermissionSchema: z.ZodType = z
+  .object({
+    principal: z.lazy(() => marshalStorePrincipalSchema).optional(),
+    permission: z.string().optional(),
+  })
+  .transform(d => ({
+    principal: d.principal,
+    permission: d.permission,
+  }));
+
 export const marshalPopSessionItemRequestSchema: z.ZodType = z
   .object({
     parent: z.string().optional(),
   })
   .transform(d => ({
     parent: d.parent,
+  }));
+
+export const marshalPopSessionItemResponseSchema: z.ZodType = z
+  .object({
+    item: z.lazy(() => marshalSessionItemSchema).optional(),
+  })
+  .transform(d => ({
+    item: d.item,
   }));
 
 export const marshalRevokeMemoryStorePermissionRequestSchema: z.ZodType = z
@@ -1376,6 +2620,9 @@ export const marshalRevokeMemoryStorePermissionRequestSchema: z.ZodType = z
     principal: d.principal,
   }));
 
+export const marshalRevokeMemoryStorePermissionResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalRevokeSessionStorePermissionRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1386,13 +2633,16 @@ export const marshalRevokeSessionStorePermissionRequestSchema: z.ZodType = z
     principal: d.principal,
   }));
 
+export const marshalRevokeSessionStorePermissionResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalSearchManagedMemoryEntriesRequestSchema: z.ZodType = z
   .object({
     parent: z.string().optional(),
     actorId: z.string().optional(),
     query: z.string().optional(),
-    limit: z.number().optional(),
-    pageSize: z.number().optional(),
+    limit: z.number().int().optional(),
+    pageSize: z.number().int().optional(),
     pageToken: z.string().optional(),
     sessionId: z.string().optional(),
     pathPrefix: z.string().optional(),
@@ -1408,6 +2658,22 @@ export const marshalSearchManagedMemoryEntriesRequestSchema: z.ZodType = z
     session_id: d.sessionId,
     path_prefix: d.pathPrefix,
     view: d.view,
+  }));
+
+export const marshalSearchManagedMemoryEntriesResponseSchema: z.ZodType = z
+  .object({
+    managedMemoryEntries: z
+      .array(z.lazy(() => marshalManagedMemoryEntrySchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+    results: z
+      .array(z.lazy(() => marshalManagedMemoryEntrySearchResultSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    managed_memory_entries: d.managedMemoryEntries,
+    next_page_token: d.nextPageToken,
+    results: d.results,
   }));
 
 export const marshalSessionSchema: z.ZodType = z
@@ -1482,6 +2748,16 @@ export const marshalSessionStoreSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalSessionStorePermissionSchema: z.ZodType = z
+  .object({
+    principal: z.lazy(() => marshalStorePrincipalSchema).optional(),
+    permission: z.string().optional(),
+  })
+  .transform(d => ({
+    principal: d.principal,
+    permission: d.permission,
+  }));
+
 export const marshalStorageBackendSchema: z.ZodType = z
   .object({
     backendType: z.string().optional(),
@@ -1500,6 +2776,62 @@ export const marshalStorePrincipalSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     principal_type: d.principalType,
+  }));
+
+export const marshalUpdateManagedMemoryEntryRequestSchema: z.ZodType = z
+  .object({
+    managedMemoryEntry: z
+      .lazy(() => marshalManagedMemoryEntrySchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    managed_memory_entry: d.managedMemoryEntry,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateManagedMemoryStoreRequestSchema: z.ZodType = z
+  .object({
+    managedMemoryStore: z
+      .lazy(() => marshalManagedMemoryStoreSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    managed_memory_store: d.managedMemoryStore,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateSessionRequestSchema: z.ZodType = z
+  .object({
+    session: z.lazy(() => marshalSessionSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    session: d.session,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateSessionStoreRequestSchema: z.ZodType = z
+  .object({
+    sessionStore: z.lazy(() => marshalSessionStoreSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    session_store: d.sessionStore,
+    update_mask: d.updateMask,
   }));
 
 const managedMemoryEntryFieldMaskSchema: FieldMaskSchema = {
@@ -1581,4 +2913,585 @@ export function sessionStoreFieldMask(
 const storageBackendFieldMaskSchema: FieldMaskSchema = {
   backendId: {wire: 'backend_id'},
   backendType: {wire: 'backend_type'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AppendSessionItemsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppendSessionItemsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppendSessionItemsRequest): string =>
+    jsonBigint.stringify(marshalAppendSessionItemsRequestSchema.parse(message)),
+};
+
+/** Converts AppendSessionItemsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppendSessionItemsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppendSessionItemsResponse): string =>
+    jsonBigint.stringify(
+      marshalAppendSessionItemsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ClearSessionItemsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClearSessionItemsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClearSessionItemsRequest): string =>
+    jsonBigint.stringify(marshalClearSessionItemsRequestSchema.parse(message)),
+};
+
+/** Converts ClearSessionItemsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClearSessionItemsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClearSessionItemsResponse): string =>
+    jsonBigint.stringify(marshalClearSessionItemsResponseSchema.parse(message)),
+};
+
+/** Converts CreateManagedMemoryEntryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateManagedMemoryEntryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateManagedMemoryEntryRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateManagedMemoryEntryRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateManagedMemoryStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateManagedMemoryStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateManagedMemoryStoreRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateManagedMemoryStoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateSessionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSessionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSessionRequest): string =>
+    jsonBigint.stringify(marshalCreateSessionRequestSchema.parse(message)),
+};
+
+/** Converts CreateSessionStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSessionStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSessionStoreRequest): string =>
+    jsonBigint.stringify(marshalCreateSessionStoreRequestSchema.parse(message)),
+};
+
+/** Converts DeleteManagedMemoryEntryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteManagedMemoryEntryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteManagedMemoryEntryRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteManagedMemoryEntryRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteManagedMemoryStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteManagedMemoryStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteManagedMemoryStoreRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteManagedMemoryStoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteSessionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSessionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSessionRequest): string =>
+    jsonBigint.stringify(marshalDeleteSessionRequestSchema.parse(message)),
+};
+
+/** Converts DeleteSessionStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSessionStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSessionStoreRequest): string =>
+    jsonBigint.stringify(marshalDeleteSessionStoreRequestSchema.parse(message)),
+};
+
+/** Converts ExtractMemoriesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExtractMemoriesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExtractMemoriesRequest): string =>
+    jsonBigint.stringify(marshalExtractMemoriesRequestSchema.parse(message)),
+};
+
+/** Converts ExtractMemoriesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExtractMemoriesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExtractMemoriesResponse): string =>
+    jsonBigint.stringify(marshalExtractMemoriesResponseSchema.parse(message)),
+};
+
+/** Converts ForkSessionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ForkSessionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ForkSessionRequest): string =>
+    jsonBigint.stringify(marshalForkSessionRequestSchema.parse(message)),
+};
+
+/** Converts ForkSessionResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ForkSessionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ForkSessionResponse): string =>
+    jsonBigint.stringify(marshalForkSessionResponseSchema.parse(message)),
+};
+
+/** Converts GetManagedMemoryEntryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetManagedMemoryEntryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetManagedMemoryEntryRequest): string =>
+    jsonBigint.stringify(
+      marshalGetManagedMemoryEntryRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetManagedMemoryStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetManagedMemoryStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetManagedMemoryStoreRequest): string =>
+    jsonBigint.stringify(
+      marshalGetManagedMemoryStoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetMemoryStorePermissionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMemoryStorePermissionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMemoryStorePermissionRequest): string =>
+    jsonBigint.stringify(
+      marshalGetMemoryStorePermissionRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetSessionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSessionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSessionRequest): string =>
+    jsonBigint.stringify(marshalGetSessionRequestSchema.parse(message)),
+};
+
+/** Converts GetSessionStorePermissionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSessionStorePermissionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSessionStorePermissionRequest): string =>
+    jsonBigint.stringify(
+      marshalGetSessionStorePermissionRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetSessionStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSessionStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSessionStoreRequest): string =>
+    jsonBigint.stringify(marshalGetSessionStoreRequestSchema.parse(message)),
+};
+
+/** Converts GrantMemoryStorePermissionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GrantMemoryStorePermissionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GrantMemoryStorePermissionRequest): string =>
+    jsonBigint.stringify(
+      marshalGrantMemoryStorePermissionRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GrantMemoryStorePermissionResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GrantMemoryStorePermissionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GrantMemoryStorePermissionResponse): string =>
+    jsonBigint.stringify(
+      marshalGrantMemoryStorePermissionResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GrantSessionStorePermissionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GrantSessionStorePermissionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GrantSessionStorePermissionRequest): string =>
+    jsonBigint.stringify(
+      marshalGrantSessionStorePermissionRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GrantSessionStorePermissionResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GrantSessionStorePermissionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GrantSessionStorePermissionResponse): string =>
+    jsonBigint.stringify(
+      marshalGrantSessionStorePermissionResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListManagedMemoryEntriesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListManagedMemoryEntriesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListManagedMemoryEntriesRequest): string =>
+    jsonBigint.stringify(
+      marshalListManagedMemoryEntriesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListManagedMemoryEntriesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListManagedMemoryEntriesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListManagedMemoryEntriesResponse): string =>
+    jsonBigint.stringify(
+      marshalListManagedMemoryEntriesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListManagedMemoryStoresRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListManagedMemoryStoresRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListManagedMemoryStoresRequest): string =>
+    jsonBigint.stringify(
+      marshalListManagedMemoryStoresRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListManagedMemoryStoresResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListManagedMemoryStoresResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListManagedMemoryStoresResponse): string =>
+    jsonBigint.stringify(
+      marshalListManagedMemoryStoresResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListMemoryStorePermissionsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMemoryStorePermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMemoryStorePermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListMemoryStorePermissionsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListMemoryStorePermissionsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMemoryStorePermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMemoryStorePermissionsResponse): string =>
+    jsonBigint.stringify(
+      marshalListMemoryStorePermissionsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListSessionItemsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionItemsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionItemsRequest): string =>
+    jsonBigint.stringify(marshalListSessionItemsRequestSchema.parse(message)),
+};
+
+/** Converts ListSessionItemsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionItemsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionItemsResponse): string =>
+    jsonBigint.stringify(marshalListSessionItemsResponseSchema.parse(message)),
+};
+
+/** Converts ListSessionStorePermissionsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionStorePermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionStorePermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListSessionStorePermissionsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListSessionStorePermissionsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionStorePermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionStorePermissionsResponse): string =>
+    jsonBigint.stringify(
+      marshalListSessionStorePermissionsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListSessionStoresRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionStoresRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionStoresRequest): string =>
+    jsonBigint.stringify(marshalListSessionStoresRequestSchema.parse(message)),
+};
+
+/** Converts ListSessionStoresResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionStoresResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionStoresResponse): string =>
+    jsonBigint.stringify(marshalListSessionStoresResponseSchema.parse(message)),
+};
+
+/** Converts ListSessionsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionsRequest): string =>
+    jsonBigint.stringify(marshalListSessionsRequestSchema.parse(message)),
+};
+
+/** Converts ListSessionsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSessionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSessionsResponse): string =>
+    jsonBigint.stringify(marshalListSessionsResponseSchema.parse(message)),
+};
+
+/** Converts ManagedMemoryEntry messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ManagedMemoryEntry = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ManagedMemoryEntry): string =>
+    jsonBigint.stringify(marshalManagedMemoryEntrySchema.parse(message)),
+};
+
+/** Converts ManagedMemoryEntrySearchResult messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ManagedMemoryEntrySearchResult = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ManagedMemoryEntrySearchResult): string =>
+    jsonBigint.stringify(
+      marshalManagedMemoryEntrySearchResultSchema.parse(message)
+    ),
+};
+
+/** Converts ManagedMemoryStore messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ManagedMemoryStore = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ManagedMemoryStore): string =>
+    jsonBigint.stringify(marshalManagedMemoryStoreSchema.parse(message)),
+};
+
+/** Converts MemoryStorePermission messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MemoryStorePermission = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MemoryStorePermission): string =>
+    jsonBigint.stringify(marshalMemoryStorePermissionSchema.parse(message)),
+};
+
+/** Converts PopSessionItemRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PopSessionItemRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PopSessionItemRequest): string =>
+    jsonBigint.stringify(marshalPopSessionItemRequestSchema.parse(message)),
+};
+
+/** Converts PopSessionItemResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PopSessionItemResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PopSessionItemResponse): string =>
+    jsonBigint.stringify(marshalPopSessionItemResponseSchema.parse(message)),
+};
+
+/** Converts RevokeMemoryStorePermissionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevokeMemoryStorePermissionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevokeMemoryStorePermissionRequest): string =>
+    jsonBigint.stringify(
+      marshalRevokeMemoryStorePermissionRequestSchema.parse(message)
+    ),
+};
+
+/** Converts RevokeMemoryStorePermissionResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevokeMemoryStorePermissionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevokeMemoryStorePermissionResponse): string =>
+    jsonBigint.stringify(
+      marshalRevokeMemoryStorePermissionResponseSchema.parse(message)
+    ),
+};
+
+/** Converts RevokeSessionStorePermissionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevokeSessionStorePermissionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevokeSessionStorePermissionRequest): string =>
+    jsonBigint.stringify(
+      marshalRevokeSessionStorePermissionRequestSchema.parse(message)
+    ),
+};
+
+/** Converts RevokeSessionStorePermissionResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevokeSessionStorePermissionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevokeSessionStorePermissionResponse): string =>
+    jsonBigint.stringify(
+      marshalRevokeSessionStorePermissionResponseSchema.parse(message)
+    ),
+};
+
+/** Converts SearchManagedMemoryEntriesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchManagedMemoryEntriesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchManagedMemoryEntriesRequest): string =>
+    jsonBigint.stringify(
+      marshalSearchManagedMemoryEntriesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts SearchManagedMemoryEntriesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchManagedMemoryEntriesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchManagedMemoryEntriesResponse): string =>
+    jsonBigint.stringify(
+      marshalSearchManagedMemoryEntriesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts Session messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Session = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Session): string =>
+    jsonBigint.stringify(marshalSessionSchema.parse(message)),
+};
+
+/** Converts SessionItem messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SessionItem = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SessionItem): string =>
+    jsonBigint.stringify(marshalSessionItemSchema.parse(message)),
+};
+
+/** Converts SessionStore messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SessionStore = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SessionStore): string =>
+    jsonBigint.stringify(marshalSessionStoreSchema.parse(message)),
+};
+
+/** Converts SessionStorePermission messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SessionStorePermission = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SessionStorePermission): string =>
+    jsonBigint.stringify(marshalSessionStorePermissionSchema.parse(message)),
+};
+
+/** Converts StorageBackend messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StorageBackend = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StorageBackend): string =>
+    jsonBigint.stringify(marshalStorageBackendSchema.parse(message)),
+};
+
+/** Converts StorePrincipal messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StorePrincipal = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StorePrincipal): string =>
+    jsonBigint.stringify(marshalStorePrincipalSchema.parse(message)),
+};
+
+/** Converts UpdateManagedMemoryEntryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateManagedMemoryEntryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateManagedMemoryEntryRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateManagedMemoryEntryRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateManagedMemoryStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateManagedMemoryStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateManagedMemoryStoreRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateManagedMemoryStoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateSessionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSessionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSessionRequest): string =>
+    jsonBigint.stringify(marshalUpdateSessionRequestSchema.parse(message)),
+};
+
+/** Converts UpdateSessionStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSessionStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSessionStoreRequest): string =>
+    jsonBigint.stringify(marshalUpdateSessionStoreRequestSchema.parse(message)),
 };

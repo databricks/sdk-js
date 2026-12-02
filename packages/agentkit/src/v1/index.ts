@@ -12,9 +12,6 @@ export {
   PermissionLevel,
   PrincipalType,
   StorageBackendType,
-} from './model';
-
-export type {
   AppendSessionItemsRequest,
   AppendSessionItemsResponse,
   ClearSessionItemsRequest,

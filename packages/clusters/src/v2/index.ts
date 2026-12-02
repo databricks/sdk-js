@@ -37,9 +37,6 @@ export {
   InitScriptExecutionDetails_InitScriptExecutionStatus,
   PendingEnforcement_EnforcementStatus,
   ResizeCause_ResizeCause,
-} from './model';
-
-export type {
   Adlsgen2Info,
   AutoScale,
   AwsAttributes,

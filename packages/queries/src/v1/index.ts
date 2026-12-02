@@ -12,9 +12,6 @@ export {
   RunAsMode,
   DateRangeValue_DynamicDateRange,
   DateValue_DynamicDate,
-} from './model';
-
-export type {
   CreateQueryRequest,
   CreateQueryRequestQuery,
   DateRange,

@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Kind of asset an AssetLink points to. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -304,14 +308,27 @@ export interface UpdatePageRequest {
 
 export const unmarshalAssetLinkSchema: z.ZodType<AssetLink> = z
   .object({
-    name: z.string().optional(),
-    asset_type: z.string().optional(),
-    asset_scope_id: z.string().optional(),
-    asset_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    asset_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    asset_scope_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    asset_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -321,10 +338,117 @@ export const unmarshalAssetLinkSchema: z.ZodType<AssetLink> = z
     createTime: d.create_time,
   }));
 
+export const unmarshalCreateAssetLinkRequestSchema: z.ZodType<CreateAssetLinkRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset_link: z
+        .lazy(() => unmarshalAssetLinkSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      assetLink: d.asset_link,
+    }));
+
+export const unmarshalCreatePageRequestSchema: z.ZodType<CreatePageRequest> = z
+  .object({
+    page: z
+      .lazy(() => unmarshalPageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    request_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    page: d.page,
+    requestId: d.request_id,
+  }));
+
+export const unmarshalDeleteAssetLinkRequestSchema: z.ZodType<DeleteAssetLinkRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeletePageRequestSchema: z.ZodType<DeletePageRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalGetAssetLinkRequestSchema: z.ZodType<GetAssetLinkRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetPageRequestSchema: z.ZodType<GetPageRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalListPagesRequestSchema: z.ZodType<ListPagesRequest> = z
+  .object({
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    filter: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pageSize: d.page_size,
+    pageToken: d.page_token,
+    filter: d.filter,
+  }));
+
 export const unmarshalListPagesResponseSchema: z.ZodType<ListPagesResponse> = z
   .object({
-    pages: z.array(z.lazy(() => unmarshalPageSchema)).optional(),
-    next_page_token: z.string().optional(),
+    pages: z
+      .array(z.lazy(() => unmarshalPageSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     pages: d.pages,
@@ -333,22 +457,48 @@ export const unmarshalListPagesResponseSchema: z.ZodType<ListPagesResponse> = z
 
 export const unmarshalPageSchema: z.ZodType<Page> = z
   .object({
-    name: z.string().optional(),
-    domain: z.string().optional(),
-    display_name: z.string().optional(),
-    body: z.string().optional(),
-    synonyms: z.array(z.string()).optional(),
-    description: z.string().optional(),
-    state: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    domain: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    body: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    synonyms: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    owner_ids: z.array(z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -361,6 +511,23 @@ export const unmarshalPageSchema: z.ZodType<Page> = z
     createTime: d.create_time,
     updateTime: d.update_time,
     ownerIds: d.owner_ids,
+  }));
+
+export const unmarshalUpdatePageRequestSchema: z.ZodType<UpdatePageRequest> = z
+  .object({
+    page: z
+      .lazy(() => unmarshalPageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_mask: z
+      .string()
+      .transform(s => fieldMaskFromWire<Page>(s, pageFieldMaskSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    page: d.page,
+    updateMask: d.update_mask,
   }));
 
 export const marshalAssetLinkSchema: z.ZodType = z
@@ -380,6 +547,80 @@ export const marshalAssetLinkSchema: z.ZodType = z
     asset_scope_id: d.assetScopeId,
     asset_id: d.assetId,
     create_time: d.createTime,
+  }));
+
+export const marshalCreateAssetLinkRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    assetLink: z.lazy(() => marshalAssetLinkSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    asset_link: d.assetLink,
+  }));
+
+export const marshalCreatePageRequestSchema: z.ZodType = z
+  .object({
+    page: z.lazy(() => marshalPageSchema).optional(),
+    requestId: z.string().optional(),
+  })
+  .transform(d => ({
+    page: d.page,
+    request_id: d.requestId,
+  }));
+
+export const marshalDeleteAssetLinkRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeletePageRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetAssetLinkRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetPageRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListPagesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    filter: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    filter: d.filter,
+  }));
+
+export const marshalListPagesResponseSchema: z.ZodType = z
+  .object({
+    pages: z.array(z.lazy(() => marshalPageSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    pages: d.pages,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalPageSchema: z.ZodType = z
@@ -414,6 +655,19 @@ export const marshalPageSchema: z.ZodType = z
     owner_ids: d.ownerIds,
   }));
 
+export const marshalUpdatePageRequestSchema: z.ZodType = z
+  .object({
+    page: z.lazy(() => marshalPageSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    page: d.page,
+    update_mask: d.updateMask,
+  }));
+
 const pageFieldMaskSchema: FieldMaskSchema = {
   body: {wire: 'body'},
   createTime: {wire: 'create_time'},
@@ -430,3 +684,116 @@ const pageFieldMaskSchema: FieldMaskSchema = {
 export function pageFieldMask(...paths: string[]): FieldMask<Page> {
   return FieldMask.build<Page>(paths, pageFieldMaskSchema);
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AssetLink messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AssetLink = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AssetLink): string =>
+    jsonBigint.stringify(marshalAssetLinkSchema.parse(message)),
+};
+
+/** Converts CreateAssetLinkRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAssetLinkRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAssetLinkRequest): string =>
+    jsonBigint.stringify(marshalCreateAssetLinkRequestSchema.parse(message)),
+};
+
+/** Converts CreatePageRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePageRequest): string =>
+    jsonBigint.stringify(marshalCreatePageRequestSchema.parse(message)),
+};
+
+/** Converts DeleteAssetLinkRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteAssetLinkRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteAssetLinkRequest): string =>
+    jsonBigint.stringify(marshalDeleteAssetLinkRequestSchema.parse(message)),
+};
+
+/** Converts DeletePageRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePageRequest): string =>
+    jsonBigint.stringify(marshalDeletePageRequestSchema.parse(message)),
+};
+
+/** Converts GetAssetLinkRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAssetLinkRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAssetLinkRequest): string =>
+    jsonBigint.stringify(marshalGetAssetLinkRequestSchema.parse(message)),
+};
+
+/** Converts GetPageRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPageRequest): string =>
+    jsonBigint.stringify(marshalGetPageRequestSchema.parse(message)),
+};
+
+/** Converts ListPagesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPagesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPagesRequest): string =>
+    jsonBigint.stringify(marshalListPagesRequestSchema.parse(message)),
+};
+
+/** Converts ListPagesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPagesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPagesResponse): string =>
+    jsonBigint.stringify(marshalListPagesResponseSchema.parse(message)),
+};
+
+/** Converts Page messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Page = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Page): string =>
+    jsonBigint.stringify(marshalPageSchema.parse(message)),
+};
+
+/** Converts UpdatePageRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePageRequest): string =>
+    jsonBigint.stringify(marshalUpdatePageRequestSchema.parse(message)),
+};

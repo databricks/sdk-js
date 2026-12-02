@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -63,6 +64,7 @@ export class SettingsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -80,8 +82,14 @@ export class SettingsClient {
     req: GetPublicAccountSettingRequest,
     options?: CallOptions
   ): Promise<Setting> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/settings/${req.name ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/settings/${encodePathVariable(req.name)}`;
     let resp: Setting | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -93,7 +101,7 @@ export class SettingsClient {
       });
       resp = parseResponse(respBody, unmarshalSettingSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -109,8 +117,17 @@ export class SettingsClient {
     req: GetPublicAccountUserPreferenceRequest,
     options?: CallOptions
   ): Promise<UserPreference> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/users/${req.userId ?? ''}/settings/${req.name ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.userId === undefined) {
+      throw new Error('path parameter "user_id" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/users/${encodePathVariable(req.userId)}/settings/${encodePathVariable(req.name)}`;
     let resp: UserPreference | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -122,7 +139,7 @@ export class SettingsClient {
       });
       resp = parseResponse(respBody, unmarshalUserPreferenceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -134,8 +151,11 @@ export class SettingsClient {
     req: GetPublicWorkspaceSettingRequest,
     options?: CallOptions
   ): Promise<Setting> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/settings/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/settings/${encodePathVariable(req.name)}`;
     let resp: Setting | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -150,7 +170,7 @@ export class SettingsClient {
       });
       resp = parseResponse(respBody, unmarshalSettingSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -166,8 +186,11 @@ export class SettingsClient {
     req: ListAccountSettingsMetadataRequest,
     options?: CallOptions
   ): Promise<ListAccountSettingsMetadataResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/settings-metadata`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/settings-metadata`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -175,6 +198,7 @@ export class SettingsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAccountSettingsMetadataResponse | undefined;
@@ -191,7 +215,7 @@ export class SettingsClient {
         unmarshalListAccountSettingsMetadataResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -226,8 +250,14 @@ export class SettingsClient {
     req: ListAccountUserPreferencesMetadataRequest,
     options?: CallOptions
   ): Promise<ListAccountUserPreferencesMetadataResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/users/${req.userId ?? ''}/settings-metadata`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.userId === undefined) {
+      throw new Error('path parameter "user_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/users/${encodePathVariable(req.userId)}/settings-metadata`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -235,6 +265,7 @@ export class SettingsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAccountUserPreferencesMetadataResponse | undefined;
@@ -251,7 +282,7 @@ export class SettingsClient {
         unmarshalListAccountUserPreferencesMetadataResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -287,7 +318,7 @@ export class SettingsClient {
     req: ListWorkspaceSettingsMetadataRequest,
     options?: CallOptions
   ): Promise<ListWorkspaceSettingsMetadataResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/settings-metadata`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -296,6 +327,7 @@ export class SettingsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListWorkspaceSettingsMetadataResponse | undefined;
@@ -315,7 +347,7 @@ export class SettingsClient {
         unmarshalListWorkspaceSettingsMetadataResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -349,9 +381,18 @@ export class SettingsClient {
     req: PatchPublicAccountSettingRequest,
     options?: CallOptions
   ): Promise<Setting> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/settings/${req.name ?? ''}`;
-    const body = marshalRequest(req.setting, marshalSettingSchema);
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/settings/${encodePathVariable(req.name)}`;
+    const body =
+      req.setting === undefined
+        ? 'null'
+        : marshalRequest(req.setting, marshalSettingSchema);
     let resp: Setting | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -363,7 +404,7 @@ export class SettingsClient {
       });
       resp = parseResponse(respBody, unmarshalSettingSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -381,9 +422,21 @@ export class SettingsClient {
     req: PatchPublicAccountUserPreferenceRequest,
     options?: CallOptions
   ): Promise<UserPreference> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/users/${req.userId ?? ''}/settings/${req.name ?? ''}`;
-    const body = marshalRequest(req.setting, marshalUserPreferenceSchema);
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.userId === undefined) {
+      throw new Error('path parameter "user_id" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/users/${encodePathVariable(req.userId)}/settings/${encodePathVariable(req.name)}`;
+    const body =
+      req.setting === undefined
+        ? 'null'
+        : marshalRequest(req.setting, marshalUserPreferenceSchema);
     let resp: UserPreference | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -395,7 +448,7 @@ export class SettingsClient {
       });
       resp = parseResponse(respBody, unmarshalUserPreferenceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -412,9 +465,15 @@ export class SettingsClient {
     req: PatchPublicWorkspaceSettingRequest,
     options?: CallOptions
   ): Promise<Setting> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/settings/${req.name ?? ''}`;
-    const body = marshalRequest(req.setting, marshalSettingSchema);
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/settings/${encodePathVariable(req.name)}`;
+    const body =
+      req.setting === undefined
+        ? 'null'
+        : marshalRequest(req.setting, marshalSettingSchema);
     let resp: Setting | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -429,7 +488,7 @@ export class SettingsClient {
       });
       resp = parseResponse(respBody, unmarshalSettingSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

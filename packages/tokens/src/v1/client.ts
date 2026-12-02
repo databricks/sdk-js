@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -56,6 +57,7 @@ export class TokensClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -77,7 +79,7 @@ export class TokensClient {
     req: CreateTokenRequest,
     options?: CallOptions
   ): Promise<CreateTokenResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/token/create`;
     const body = marshalRequest(req, marshalCreateTokenRequestSchema);
     let resp: CreateTokenResponse | undefined;
@@ -94,7 +96,7 @@ export class TokensClient {
       });
       resp = parseResponse(respBody, unmarshalCreateTokenResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -106,7 +108,7 @@ export class TokensClient {
     _req: ListTokensRequest,
     options?: CallOptions
   ): Promise<ListTokensResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/token/list`;
     let resp: ListTokensResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -122,7 +124,7 @@ export class TokensClient {
       });
       resp = parseResponse(respBody, unmarshalListTokensResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -138,7 +140,7 @@ export class TokensClient {
     req: RevokeTokenRequest,
     options?: CallOptions
   ): Promise<RevokeTokenResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/token/delete`;
     const body = marshalRequest(req, marshalRevokeTokenRequestSchema);
     let resp: RevokeTokenResponse | undefined;
@@ -155,7 +157,7 @@ export class TokensClient {
       });
       resp = parseResponse(respBody, unmarshalRevokeTokenResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -171,8 +173,11 @@ export class TokensClient {
     req: UpdateTokenRequest,
     options?: CallOptions
   ): Promise<UpdateTokenResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/token/${req.tokenId ?? ''}`;
+    if (req.tokenId === undefined) {
+      throw new Error('path parameter "token_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/token/${encodePathVariable(req.tokenId)}`;
     const body = marshalRequest(req, marshalUpdateTokenRequestSchema);
     let resp: UpdateTokenResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -188,7 +193,7 @@ export class TokensClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateTokenResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

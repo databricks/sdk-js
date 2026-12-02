@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Available icon names for a domain. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -88,6 +92,10 @@ export type DomainIcon_Name =
   | (string & {});
 
 export interface CreateDomainRequest {
+  /**
+   * The domain to create. `tag_key` must be set; it binds the domain to an
+   * existing tag policy key.
+   */
   domain?: Domain | undefined;
   /**
    * Client-supplied resource ID for the new domain. If omitted, the server
@@ -169,7 +177,15 @@ export interface GetDomainRequest {
 }
 
 export interface ListDomainsRequest {
+  /**
+   * Maximum number of domains to return in a single page. Must be positive
+   * and at most 1000; defaults to 1000 when omitted.
+   */
   pageSize?: number | undefined;
+  /**
+   * Pagination token from a previous ListDomainsResponse. Returns the first
+   * page when absent.
+   */
   pageToken?: string | undefined;
   /**
    * Filter by parent domain.
@@ -180,47 +196,126 @@ export interface ListDomainsRequest {
 }
 
 export interface ListDomainsResponse {
+  /** The domains on the requested page. */
   domains?: Domain[] | undefined;
+  /**
+   * Pagination token to request the next page of domains. Absent when no
+   * further pages remain.
+   */
   nextPageToken?: string | undefined;
 }
 
 export interface UpdateDomainRequest {
+  /**
+   * The domain to update. Its `name` field (`domains/{domain_id}`) identifies
+   * the domain; masked fields are replaced with the values supplied here.
+   */
   domain?: Domain | undefined;
+  /**
+   * The field mask specifying which fields of the domain to update. Must be
+   * non-empty. Fields not in the mask keep their existing values.
+   */
   updateMask?: FieldMask<Domain> | undefined;
 }
 
+export const unmarshalCreateDomainRequestSchema: z.ZodType<CreateDomainRequest> =
+  z
+    .object({
+      domain: z
+        .lazy(() => unmarshalDomainSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      domain_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      domain: d.domain,
+      domainId: d.domain_id,
+    }));
+
+export const unmarshalDeleteDomainRequestSchema: z.ZodType<DeleteDomainRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      force: d.force,
+    }));
+
 export const unmarshalDomainSchema: z.ZodType<Domain> = z
   .object({
-    domain_id: z.string().optional(),
-    tag_key: z.string().optional(),
-    draft: z.boolean().optional(),
-    effective_draft: z.boolean().optional(),
+    domain_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tag_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    draft: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_draft: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     icon: z
       .lazy(() => unmarshalDomainIconSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    subtitle: z.string().optional(),
-    description: z.string().optional(),
+    subtitle: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     technical_owner_ids: z
       .array(
-        z.union([z.number(), z.bigint(), z.string()]).transform(v => BigInt(v))
+        z
+          .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+          .transform(v => BigInt(v))
       )
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     business_owner_ids: z
       .array(
-        z.union([z.number(), z.bigint(), z.string()]).transform(v => BigInt(v))
+        z
+          .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+          .transform(v => BigInt(v))
       )
-      .optional(),
-    parent_domain_id: z.string().optional(),
-    name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_domain_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     domainId: d.domain_id,
@@ -240,24 +335,108 @@ export const unmarshalDomainSchema: z.ZodType<Domain> = z
 
 export const unmarshalDomainIconSchema: z.ZodType<DomainIcon> = z
   .object({
-    name: z.string().optional(),
-    color: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    color: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     color: d.color,
   }));
 
+export const unmarshalGetDomainRequestSchema: z.ZodType<GetDomainRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalListDomainsRequestSchema: z.ZodType<ListDomainsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_domain_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      parentDomainId: d.parent_domain_id,
+    }));
+
 export const unmarshalListDomainsResponseSchema: z.ZodType<ListDomainsResponse> =
   z
     .object({
-      domains: z.array(z.lazy(() => unmarshalDomainSchema)).optional(),
-      next_page_token: z.string().optional(),
+      domains: z
+        .array(z.lazy(() => unmarshalDomainSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       domains: d.domains,
       nextPageToken: d.next_page_token,
     }));
+
+export const unmarshalUpdateDomainRequestSchema: z.ZodType<UpdateDomainRequest> =
+  z
+    .object({
+      domain: z
+        .lazy(() => unmarshalDomainSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Domain>(s, domainFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      domain: d.domain,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateDomainRequestSchema: z.ZodType = z
+  .object({
+    domain: z.lazy(() => marshalDomainSchema).optional(),
+    domainId: z.string().optional(),
+  })
+  .transform(d => ({
+    domain: d.domain,
+    domain_id: d.domainId,
+  }));
+
+export const marshalDeleteDomainRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    force: d.force,
+  }));
 
 export const marshalDomainSchema: z.ZodType = z
   .object({
@@ -307,6 +486,49 @@ export const marshalDomainIconSchema: z.ZodType = z
     color: d.color,
   }));
 
+export const marshalGetDomainRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListDomainsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    parentDomainId: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    parent_domain_id: d.parentDomainId,
+  }));
+
+export const marshalListDomainsResponseSchema: z.ZodType = z
+  .object({
+    domains: z.array(z.lazy(() => marshalDomainSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    domains: d.domains,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalUpdateDomainRequestSchema: z.ZodType = z
+  .object({
+    domain: z.lazy(() => marshalDomainSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    domain: d.domain,
+    update_mask: d.updateMask,
+  }));
+
 const domainFieldMaskSchema: FieldMaskSchema = {
   businessOwnerIds: {wire: 'business_owner_ids'},
   createTime: {wire: 'create_time'},
@@ -330,4 +552,93 @@ export function domainFieldMask(...paths: string[]): FieldMask<Domain> {
 const domainIconFieldMaskSchema: FieldMaskSchema = {
   color: {wire: 'color'},
   name: {wire: 'name'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateDomainRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDomainRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDomainRequest): string =>
+    jsonBigint.stringify(marshalCreateDomainRequestSchema.parse(message)),
+};
+
+/** Converts DeleteDomainRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDomainRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDomainRequest): string =>
+    jsonBigint.stringify(marshalDeleteDomainRequestSchema.parse(message)),
+};
+
+/** Converts Domain messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Domain = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Domain): string =>
+    jsonBigint.stringify(marshalDomainSchema.parse(message)),
+};
+
+/** Converts DomainIcon messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DomainIcon = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DomainIcon): string =>
+    jsonBigint.stringify(marshalDomainIconSchema.parse(message)),
+};
+
+/** Converts GetDomainRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDomainRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDomainRequest): string =>
+    jsonBigint.stringify(marshalGetDomainRequestSchema.parse(message)),
+};
+
+/** Converts ListDomainsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDomainsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDomainsRequest): string =>
+    jsonBigint.stringify(marshalListDomainsRequestSchema.parse(message)),
+};
+
+/** Converts ListDomainsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDomainsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDomainsResponse): string =>
+    jsonBigint.stringify(marshalListDomainsResponseSchema.parse(message)),
+};
+
+/** Converts UpdateDomainRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDomainRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDomainRequest): string =>
+    jsonBigint.stringify(marshalUpdateDomainRequestSchema.parse(message)),
 };

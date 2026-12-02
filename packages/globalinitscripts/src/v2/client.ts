@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -58,6 +59,7 @@ export class GlobalInitScriptsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -75,7 +77,7 @@ export class GlobalInitScriptsClient {
     req: CreateGlobalInitScriptRequest,
     options?: CallOptions
   ): Promise<CreateGlobalInitScriptResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/global-init-scripts`;
     const body = marshalRequest(
       req,
@@ -98,7 +100,7 @@ export class GlobalInitScriptsClient {
         unmarshalCreateGlobalInitScriptResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -110,8 +112,11 @@ export class GlobalInitScriptsClient {
     req: DeleteGlobalInitScriptRequest,
     options?: CallOptions
   ): Promise<DeleteGlobalInitScriptResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/global-init-scripts/${req.scriptId ?? ''}`;
+    if (req.scriptId === undefined) {
+      throw new Error('path parameter "script_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/global-init-scripts/${encodePathVariable(req.scriptId)}`;
     let resp: DeleteGlobalInitScriptResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -129,7 +134,7 @@ export class GlobalInitScriptsClient {
         unmarshalDeleteGlobalInitScriptResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -141,8 +146,11 @@ export class GlobalInitScriptsClient {
     req: GetGlobalInitScriptRequest,
     options?: CallOptions
   ): Promise<GlobalInitScriptDetails> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/global-init-scripts/${req.scriptId ?? ''}`;
+    if (req.scriptId === undefined) {
+      throw new Error('path parameter "script_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/global-init-scripts/${encodePathVariable(req.scriptId)}`;
     let resp: GlobalInitScriptDetails | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -157,7 +165,7 @@ export class GlobalInitScriptsClient {
       });
       resp = parseResponse(respBody, unmarshalGlobalInitScriptDetailsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -172,7 +180,7 @@ export class GlobalInitScriptsClient {
     _req: ListGlobalInitScriptsRequest,
     options?: CallOptions
   ): Promise<ListGlobalInitScriptsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/global-init-scripts`;
     let resp: ListGlobalInitScriptsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -191,7 +199,7 @@ export class GlobalInitScriptsClient {
         unmarshalListGlobalInitScriptsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -206,8 +214,11 @@ export class GlobalInitScriptsClient {
     req: UpdateGlobalInitScriptRequest,
     options?: CallOptions
   ): Promise<UpdateGlobalInitScriptResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/global-init-scripts/${req.scriptId ?? ''}`;
+    if (req.scriptId === undefined) {
+      throw new Error('path parameter "script_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/global-init-scripts/${encodePathVariable(req.scriptId)}`;
     const body = marshalRequest(
       req,
       marshalUpdateGlobalInitScriptRequestSchema
@@ -229,7 +240,7 @@ export class GlobalInitScriptsClient {
         unmarshalUpdateGlobalInitScriptResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -1,5 +1,19 @@
 # Version changelog
 
+## Release v0.54.0 (2026-12-02)
+
+### Bug Fixes
+* Give every call one deadline. The client's `timeout` now bounds the whole call, including its retries and rate limiter waits, instead of each request, and a call's own `timeout` overrides it, also when it is longer. A call that sets neither now ends after 5 minutes. A `timeout` of 0 turns the deadline off.
+* Percent-encode path parameters, so a `?`, `#`, `%`, `\`, tab, line feed, or trailing space in a value reaches the server instead of changing the request URL.
+* Send an unset request body field as JSON `null`, as the Go SDK does, so the server checks it, instead of failing before sending.
+* A call now ends at its deadline, or when the caller cancels it, also while it waits for its credentials, and then rejects with the reason of its signal without sending a request. Before, a credentials fetch that never finished, such as one from a token endpoint that never answers, held the call past its deadline for as long as the fetch took.
+* A request or a response with a fraction, such as `1.5`, in a 32-bit integer field now throws, instead of sending or reading the number.
+
+### Internal Changes
+* Bump `auth` to v0.56.1.
+* Bump `core` to v0.52.1.
+* Bump `options` to v0.53.0.
+
 ## Release v0.53.4 (2026-11-23)
 
 ### Internal Changes

@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -99,6 +100,7 @@ export class CleanRoomsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -125,9 +127,12 @@ export class CleanRoomsClient {
     req: CreateCleanRoomRequest,
     options?: CallOptions
   ): Promise<CleanRoom> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/clean-rooms`;
-    const body = marshalRequest(req.cleanRoom, marshalCleanRoomSchema);
+    const body =
+      req.cleanRoom === undefined
+        ? 'null'
+        : marshalRequest(req.cleanRoom, marshalCleanRoomSchema);
     let resp: CleanRoom | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -142,7 +147,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -181,9 +186,12 @@ export class CleanRoomsClient {
     req: CreateCleanRoomAssetRequest,
     options?: CallOptions
   ): Promise<CleanRoomAsset> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.asset?.cleanRoomName ?? ''}/assets`;
-    const body = marshalRequest(req.asset, marshalCleanRoomAssetSchema);
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.asset?.cleanRoomName ?? '')}/assets`;
+    const body =
+      req.asset === undefined
+        ? 'null'
+        : marshalRequest(req.asset, marshalCleanRoomAssetSchema);
     let resp: CleanRoomAsset | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -198,7 +206,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomAssetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -210,8 +218,14 @@ export class CleanRoomsClient {
     req: CreateCleanRoomAssetReviewRequest,
     options?: CallOptions
   ): Promise<CreateCleanRoomAssetReviewResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/assets/${req.assetType ?? ''}/${req.name ?? ''}/reviews`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/assets/${encodePathVariable(req.assetType ?? '')}/${encodePathVariable(req.name)}/reviews`;
     const body = marshalRequest(
       req,
       marshalCreateCleanRoomAssetReviewRequestSchema
@@ -233,7 +247,7 @@ export class CleanRoomsClient {
         unmarshalCreateCleanRoomAssetReviewResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -245,8 +259,8 @@ export class CleanRoomsClient {
     req: CreateCleanRoomAutoApprovalRuleRequest,
     options?: CallOptions
   ): Promise<CleanRoomAutoApprovalRule> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.autoApprovalRule?.cleanRoomName ?? ''}/auto-approval-rules`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.autoApprovalRule?.cleanRoomName ?? '')}/auto-approval-rules`;
     const body = marshalRequest(
       req,
       marshalCreateCleanRoomAutoApprovalRuleRequestSchema
@@ -265,7 +279,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomAutoApprovalRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -282,12 +296,18 @@ export class CleanRoomsClient {
     req: CreateCleanRoomOutputCatalogRequest,
     options?: CallOptions
   ): Promise<CreateCleanRoomOutputCatalogResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/output-catalogs`;
-    const body = marshalRequest(
-      req.outputCatalog,
-      marshalCleanRoomOutputCatalogSchema
-    );
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/output-catalogs`;
+    const body =
+      req.outputCatalog === undefined
+        ? 'null'
+        : marshalRequest(
+            req.outputCatalog,
+            marshalCleanRoomOutputCatalogSchema
+          );
     let resp: CreateCleanRoomOutputCatalogResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -305,7 +325,7 @@ export class CleanRoomsClient {
         unmarshalCreateCleanRoomOutputCatalogResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -322,8 +342,11 @@ export class CleanRoomsClient {
     req: DeleteCleanRoomRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -336,7 +359,7 @@ export class CleanRoomsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Delete a clean room asset - unshare/remove the asset from the clean room */
@@ -344,8 +367,14 @@ export class CleanRoomsClient {
     req: DeleteCleanRoomAssetRequest,
     options?: CallOptions
   ): Promise<DeleteCleanRoomAssetResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/assets/${req.assetType ?? ''}/${req.name ?? ''}`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/assets/${encodePathVariable(req.assetType ?? '')}/${encodePathVariable(req.name)}`;
     let resp: DeleteCleanRoomAssetResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -363,7 +392,7 @@ export class CleanRoomsClient {
         unmarshalDeleteCleanRoomAssetResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -375,8 +404,14 @@ export class CleanRoomsClient {
     req: DeleteCleanRoomAutoApprovalRuleRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/auto-approval-rules/${req.ruleId ?? ''}`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    if (req.ruleId === undefined) {
+      throw new Error('path parameter "rule_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/auto-approval-rules/${encodePathVariable(req.ruleId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -389,7 +424,7 @@ export class CleanRoomsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Get the details of a clean room given its name. */
@@ -397,8 +432,11 @@ export class CleanRoomsClient {
     req: GetCleanRoomRequest,
     options?: CallOptions
   ): Promise<CleanRoom> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.name)}`;
     let resp: CleanRoom | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -413,7 +451,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -425,8 +463,14 @@ export class CleanRoomsClient {
     req: GetCleanRoomAssetRequest,
     options?: CallOptions
   ): Promise<CleanRoomAsset> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/assets/${req.assetType ?? ''}/${req.name ?? ''}`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/assets/${encodePathVariable(req.assetType ?? '')}/${encodePathVariable(req.name)}`;
     let resp: CleanRoomAsset | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -441,7 +485,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomAssetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -453,8 +497,14 @@ export class CleanRoomsClient {
     req: GetCleanRoomAssetRevisionRequest,
     options?: CallOptions
   ): Promise<CleanRoomAsset> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/assets/${req.assetType ?? ''}/${req.name ?? ''}/revisions/${req.etag ?? ''}`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/assets/${encodePathVariable(req.assetType ?? '')}/${encodePathVariable(req.name)}/revisions/${encodePathVariable(req.etag ?? '')}`;
     let resp: CleanRoomAsset | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -469,7 +519,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomAssetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -481,8 +531,14 @@ export class CleanRoomsClient {
     req: GetCleanRoomAutoApprovalRuleRequest,
     options?: CallOptions
   ): Promise<CleanRoomAutoApprovalRule> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/auto-approval-rules/${req.ruleId ?? ''}`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    if (req.ruleId === undefined) {
+      throw new Error('path parameter "rule_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/auto-approval-rules/${encodePathVariable(req.ruleId)}`;
     let resp: CleanRoomAutoApprovalRule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -497,7 +553,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomAutoApprovalRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -509,8 +565,14 @@ export class CleanRoomsClient {
     req: ListCleanRoomAssetRevisionsRequest,
     options?: CallOptions
   ): Promise<ListCleanRoomAssetRevisionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/assets/${req.assetType ?? ''}/${req.name ?? ''}/revisions`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/assets/${encodePathVariable(req.assetType ?? '')}/${encodePathVariable(req.name)}/revisions`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -518,6 +580,7 @@ export class CleanRoomsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCleanRoomAssetRevisionsResponse | undefined;
@@ -537,7 +600,7 @@ export class CleanRoomsClient {
         unmarshalListCleanRoomAssetRevisionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -569,12 +632,16 @@ export class CleanRoomsClient {
     req: ListCleanRoomAssetsRequest,
     options?: CallOptions
   ): Promise<ListCleanRoomAssetsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/assets`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/assets`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCleanRoomAssetsResponse | undefined;
@@ -594,7 +661,7 @@ export class CleanRoomsClient {
         unmarshalListCleanRoomAssetsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -623,8 +690,11 @@ export class CleanRoomsClient {
     req: ListCleanRoomAutoApprovalRulesRequest,
     options?: CallOptions
   ): Promise<ListCleanRoomAutoApprovalRulesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/auto-approval-rules`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/auto-approval-rules`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -632,6 +702,7 @@ export class CleanRoomsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCleanRoomAutoApprovalRulesResponse | undefined;
@@ -651,7 +722,7 @@ export class CleanRoomsClient {
         unmarshalListCleanRoomAutoApprovalRulesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -680,8 +751,11 @@ export class CleanRoomsClient {
     req: ListCleanRoomNotebookTaskRunsRequest,
     options?: CallOptions
   ): Promise<ListCleanRoomNotebookTaskRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/runs`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/runs`;
     const params = new URLSearchParams();
     if (req.notebookName !== undefined) {
       params.append('notebook_name', req.notebookName);
@@ -692,6 +766,7 @@ export class CleanRoomsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCleanRoomNotebookTaskRunsResponse | undefined;
@@ -711,7 +786,7 @@ export class CleanRoomsClient {
         unmarshalListCleanRoomNotebookTaskRunsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -740,8 +815,11 @@ export class CleanRoomsClient {
     req: ListCleanRoomTaskRunsRequest,
     options?: CallOptions
   ): Promise<ListCleanRoomTaskRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/task-runs`;
+    if (req.cleanRoomName === undefined) {
+      throw new Error('path parameter "clean_room_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/task-runs`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
       params.append('name', req.name);
@@ -755,6 +833,7 @@ export class CleanRoomsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCleanRoomTaskRunsResponse | undefined;
@@ -774,7 +853,7 @@ export class CleanRoomsClient {
         unmarshalListCleanRoomTaskRunsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -806,7 +885,7 @@ export class CleanRoomsClient {
     req: ListCleanRoomsRequest,
     options?: CallOptions
   ): Promise<ListCleanRoomsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/clean-rooms`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -815,6 +894,7 @@ export class CleanRoomsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCleanRoomsResponse | undefined;
@@ -831,7 +911,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalListCleanRoomsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -866,8 +946,11 @@ export class CleanRoomsClient {
     req: UpdateCleanRoomRequest,
     options?: CallOptions
   ): Promise<CleanRoom> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.name)}`;
     const body = marshalRequest(req, marshalUpdateCleanRoomRequestSchema);
     let resp: CleanRoom | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -883,7 +966,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -898,8 +981,14 @@ export class CleanRoomsClient {
     req: UpdateCleanRoomAssetRequest,
     options?: CallOptions
   ): Promise<CleanRoomAsset> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.cleanRoomName ?? ''}/assets/${req.asset?.assetType ?? ''}/${req.asset?.name ?? ''}`;
+    if (req.asset === undefined) {
+      throw new Error('path parameter "asset_type" is required');
+    }
+    if (req.asset.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName ?? '')}/assets/${encodePathVariable(req.asset.assetType ?? '')}/${encodePathVariable(req.asset.name)}`;
     const body = marshalRequest(req.asset, marshalCleanRoomAssetSchema);
     let resp: CleanRoomAsset | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -915,7 +1004,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomAssetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -927,12 +1016,15 @@ export class CleanRoomsClient {
     req: UpdateCleanRoomAutoApprovalRuleRequest,
     options?: CallOptions
   ): Promise<CleanRoomAutoApprovalRule> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/clean-rooms/${req.autoApprovalRule?.cleanRoomName ?? ''}/auto-approval-rules/${req.autoApprovalRule?.ruleId ?? ''}`;
-    const body = marshalRequest(
-      req.autoApprovalRule,
-      marshalCleanRoomAutoApprovalRuleSchema
-    );
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.autoApprovalRule?.cleanRoomName ?? '')}/auto-approval-rules/${encodePathVariable(req.autoApprovalRule?.ruleId ?? '')}`;
+    const body =
+      req.autoApprovalRule === undefined
+        ? 'null'
+        : marshalRequest(
+            req.autoApprovalRule,
+            marshalCleanRoomAutoApprovalRuleSchema
+          );
     let resp: CleanRoomAutoApprovalRule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -947,7 +1039,7 @@ export class CleanRoomsClient {
       });
       resp = parseResponse(respBody, unmarshalCleanRoomAutoApprovalRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Type of action that a budget alert executes when its threshold is crossed. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -496,9 +500,18 @@ export interface UpdateBudgetConfigurationResponse {
 export const unmarshalActionConfigurationSchema: z.ZodType<ActionConfiguration> =
   z
     .object({
-      action_configuration_id: z.string().optional(),
-      action_type: z.string().optional(),
-      target: z.string().optional(),
+      action_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       actionConfigurationId: d.action_configuration_id,
@@ -509,18 +522,38 @@ export const unmarshalActionConfigurationSchema: z.ZodType<ActionConfiguration> 
 export const unmarshalAlertConfigurationSchema: z.ZodType<AlertConfiguration> =
   z
     .object({
-      alert_configuration_id: z.string().optional(),
-      time_period: z.string().optional(),
-      trigger_type: z.string().optional(),
-      quantity_type: z.string().optional(),
-      quantity_threshold: z.string().optional(),
+      alert_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      time_period: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      trigger_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      quantity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      quantity_threshold: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       action_configurations: z
         .array(z.lazy(() => unmarshalActionConfigurationSchema))
-        .optional(),
-      scope_type: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      scope_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       principal_overrides: z
         .array(z.lazy(() => unmarshalPrincipalOverrideSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       alertConfigurationId: d.alert_configuration_id,
@@ -535,11 +568,26 @@ export const unmarshalAlertConfigurationSchema: z.ZodType<AlertConfiguration> =
 
 export const unmarshalAlertSpendStatusSchema: z.ZodType<AlertSpendStatus> = z
   .object({
-    scope_type: z.string().optional(),
-    time_period: z.string().optional(),
-    spend: z.string().optional(),
-    threshold: z.string().optional(),
-    percent_consumed: z.string().optional(),
+    scope_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    time_period: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spend: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    threshold: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    percent_consumed: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     scopeType: d.scope_type,
@@ -552,26 +600,44 @@ export const unmarshalAlertSpendStatusSchema: z.ZodType<AlertSpendStatus> = z
 export const unmarshalBudgetConfigurationSchema: z.ZodType<BudgetConfiguration> =
   z
     .object({
-      budget_configuration_id: z.string().optional(),
-      account_id: z.string().optional(),
+      budget_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       alert_configurations: z
         .array(z.lazy(() => unmarshalAlertConfigurationSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       filter: z
         .lazy(() => unmarshalBudgetConfigurationFilterSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      display_name: z.string().optional(),
-      include_external_spend: z.boolean().optional(),
-      resource_type: z.string().optional(),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_external_spend: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       budgetConfigurationId: d.budget_configuration_id,
@@ -594,7 +660,8 @@ export const unmarshalBudgetConfigurationFilterSchema: z.ZodType<BudgetConfigura
         .transform(v => v ?? undefined),
       tags: z
         .array(z.lazy(() => unmarshalBudgetConfigurationFilter_TagClauseSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceId: d.workspace_id,
@@ -605,8 +672,14 @@ export const unmarshalBudgetConfigurationFilterSchema: z.ZodType<BudgetConfigura
 export const unmarshalBudgetConfigurationFilter_ClauseSchema: z.ZodType<BudgetConfigurationFilter_Clause> =
   z
     .object({
-      operator: z.string().optional(),
-      values: z.array(z.string()).optional(),
+      operator: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      values: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       operator: d.operator,
@@ -617,7 +690,10 @@ export const unmarshalBudgetConfigurationFilter_ClauseSchema: z.ZodType<BudgetCo
 export const unmarshalBudgetConfigurationFilter_TagClauseSchema: z.ZodType<BudgetConfigurationFilter_TagClause> =
   z
     .object({
-      key: z.string().optional(),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       value: z
         .lazy(() => unmarshalBudgetConfigurationFilter_ClauseSchema)
         .nullish()
@@ -632,14 +708,18 @@ export const unmarshalBudgetConfigurationFilter_TagClauseSchema: z.ZodType<Budge
 export const unmarshalBudgetConfigurationFilter_WorkspaceIdClauseSchema: z.ZodType<BudgetConfigurationFilter_WorkspaceIdClause> =
   z
     .object({
-      operator: z.string().optional(),
+      operator: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       values: z
         .array(
           z
-            .union([z.number(), z.bigint(), z.string()])
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
             .transform(v => BigInt(v))
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       operator: d.operator,
@@ -648,15 +728,137 @@ export const unmarshalBudgetConfigurationFilter_WorkspaceIdClauseSchema: z.ZodTy
 
 export const unmarshalBudgetSpendStatusSchema: z.ZodType<BudgetSpendStatus> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     alert_spend_statuses: z
       .array(z.lazy(() => unmarshalAlertSpendStatusSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     alertSpendStatuses: d.alert_spend_statuses,
   }));
+
+export const unmarshalCreateBudgetConfigurationBudgetSchema: z.ZodType<CreateBudgetConfigurationBudget> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alert_configurations: z
+        .array(
+          z.lazy(
+            () =>
+              unmarshalCreateBudgetConfigurationBudgetAlertConfigurationsSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .lazy(() => unmarshalBudgetConfigurationFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_external_spend: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      alertConfigurations: d.alert_configurations,
+      filter: d.filter,
+      displayName: d.display_name,
+      includeExternalSpend: d.include_external_spend,
+      resourceType: d.resource_type,
+    }));
+
+export const unmarshalCreateBudgetConfigurationBudgetActionConfigurationsSchema: z.ZodType<CreateBudgetConfigurationBudgetActionConfigurations> =
+  z
+    .object({
+      action_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      actionType: d.action_type,
+      target: d.target,
+    }));
+
+export const unmarshalCreateBudgetConfigurationBudgetAlertConfigurationsSchema: z.ZodType<CreateBudgetConfigurationBudgetAlertConfigurations> =
+  z
+    .object({
+      time_period: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      trigger_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      quantity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      quantity_threshold: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_configurations: z
+        .array(
+          z.lazy(
+            () =>
+              unmarshalCreateBudgetConfigurationBudgetActionConfigurationsSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      scope_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal_overrides: z
+        .array(z.lazy(() => unmarshalPrincipalOverrideSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      timePeriod: d.time_period,
+      triggerType: d.trigger_type,
+      quantityType: d.quantity_type,
+      quantityThreshold: d.quantity_threshold,
+      actionConfigurations: d.action_configurations,
+      scopeType: d.scope_type,
+      principalOverrides: d.principal_overrides,
+    }));
+
+export const unmarshalCreateBudgetConfigurationRequestSchema: z.ZodType<CreateBudgetConfigurationRequest> =
+  z
+    .object({
+      budget: z
+        .lazy(() => unmarshalCreateBudgetConfigurationBudgetSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      budget: d.budget,
+    }));
 
 export const unmarshalCreateBudgetConfigurationResponseSchema: z.ZodType<CreateBudgetConfigurationResponse> =
   z
@@ -670,8 +872,42 @@ export const unmarshalCreateBudgetConfigurationResponseSchema: z.ZodType<CreateB
       budget: d.budget,
     }));
 
+export const unmarshalDeleteBudgetConfigurationRequestSchema: z.ZodType<DeleteBudgetConfigurationRequest> =
+  z
+    .object({
+      budget_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      budgetId: d.budget_id,
+      accountId: d.account_id,
+    }));
+
 export const unmarshalDeleteBudgetConfigurationResponseSchema: z.ZodType<DeleteBudgetConfigurationResponse> =
   z.object({});
+
+export const unmarshalGetBudgetConfigurationRequestSchema: z.ZodType<GetBudgetConfigurationRequest> =
+  z
+    .object({
+      budget_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      budgetId: d.budget_id,
+      accountId: d.account_id,
+    }));
 
 export const unmarshalGetBudgetConfigurationResponseSchema: z.ZodType<GetBudgetConfigurationResponse> =
   z
@@ -685,17 +921,78 @@ export const unmarshalGetBudgetConfigurationResponseSchema: z.ZodType<GetBudgetC
       budget: d.budget,
     }));
 
+export const unmarshalGetBudgetSpendStatusRequestSchema: z.ZodType<GetBudgetSpendStatusRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalListBudgetConfigurationsRequestSchema: z.ZodType<ListBudgetConfigurationsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListBudgetConfigurationsResponseSchema: z.ZodType<ListBudgetConfigurationsResponse> =
   z
     .object({
       budgets: z
         .array(z.lazy(() => unmarshalBudgetConfigurationSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       budgets: d.budgets,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListBudgetSpendStatusesRequestSchema: z.ZodType<ListBudgetSpendStatusesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+      filter: d.filter,
     }));
 
 export const unmarshalListBudgetSpendStatusesResponseSchema: z.ZodType<ListBudgetSpendStatusesResponse> =
@@ -703,8 +1000,12 @@ export const unmarshalListBudgetSpendStatusesResponseSchema: z.ZodType<ListBudge
     .object({
       budget_spend_statuses: z
         .array(z.lazy(() => unmarshalBudgetSpendStatusSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       budgetSpendStatuses: d.budget_spend_statuses,
@@ -714,15 +1015,78 @@ export const unmarshalListBudgetSpendStatusesResponseSchema: z.ZodType<ListBudge
 export const unmarshalPrincipalOverrideSchema: z.ZodType<PrincipalOverride> = z
   .object({
     principal_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    override_threshold: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    override_threshold: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     principalId: d.principal_id,
     overrideThreshold: d.override_threshold,
   }));
+
+export const unmarshalUpdateBudgetConfigurationBudgetSchema: z.ZodType<UpdateBudgetConfigurationBudget> =
+  z
+    .object({
+      budget_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alert_configurations: z
+        .array(z.lazy(() => unmarshalAlertConfigurationSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .lazy(() => unmarshalBudgetConfigurationFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_external_spend: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      budgetConfigurationId: d.budget_configuration_id,
+      accountId: d.account_id,
+      alertConfigurations: d.alert_configurations,
+      filter: d.filter,
+      displayName: d.display_name,
+      includeExternalSpend: d.include_external_spend,
+      resourceType: d.resource_type,
+    }));
+
+export const unmarshalUpdateBudgetConfigurationRequestSchema: z.ZodType<UpdateBudgetConfigurationRequest> =
+  z
+    .object({
+      budget_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      budget: z
+        .lazy(() => unmarshalUpdateBudgetConfigurationBudgetSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      budgetId: d.budget_id,
+      budget: d.budget,
+    }));
 
 export const unmarshalUpdateBudgetConfigurationResponseSchema: z.ZodType<UpdateBudgetConfigurationResponse> =
   z
@@ -774,6 +1138,48 @@ export const marshalAlertConfigurationSchema: z.ZodType = z
     principal_overrides: d.principalOverrides,
   }));
 
+export const marshalAlertSpendStatusSchema: z.ZodType = z
+  .object({
+    scopeType: z.string().optional(),
+    timePeriod: z.string().optional(),
+    spend: z.string().optional(),
+    threshold: z.string().optional(),
+    percentConsumed: z.string().optional(),
+  })
+  .transform(d => ({
+    scope_type: d.scopeType,
+    time_period: d.timePeriod,
+    spend: d.spend,
+    threshold: d.threshold,
+    percent_consumed: d.percentConsumed,
+  }));
+
+export const marshalBudgetConfigurationSchema: z.ZodType = z
+  .object({
+    budgetConfigurationId: z.string().optional(),
+    accountId: z.string().optional(),
+    createTime: z.bigint().optional(),
+    updateTime: z.bigint().optional(),
+    alertConfigurations: z
+      .array(z.lazy(() => marshalAlertConfigurationSchema))
+      .optional(),
+    filter: z.lazy(() => marshalBudgetConfigurationFilterSchema).optional(),
+    displayName: z.string().optional(),
+    includeExternalSpend: z.boolean().optional(),
+    resourceType: z.string().optional(),
+  })
+  .transform(d => ({
+    budget_configuration_id: d.budgetConfigurationId,
+    account_id: d.accountId,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    alert_configurations: d.alertConfigurations,
+    filter: d.filter,
+    display_name: d.displayName,
+    include_external_spend: d.includeExternalSpend,
+    resource_type: d.resourceType,
+  }));
+
 export const marshalBudgetConfigurationFilterSchema: z.ZodType = z
   .object({
     workspaceId: z
@@ -823,6 +1229,18 @@ export const marshalBudgetConfigurationFilter_WorkspaceIdClauseSchema: z.ZodType
       operator: d.operator,
       values: d.values,
     }));
+
+export const marshalBudgetSpendStatusSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    alertSpendStatuses: z
+      .array(z.lazy(() => marshalAlertSpendStatusSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    alert_spend_statuses: d.alertSpendStatuses,
+  }));
 
 export const marshalCreateBudgetConfigurationBudgetSchema: z.ZodType = z
   .object({
@@ -899,6 +1317,99 @@ export const marshalCreateBudgetConfigurationRequestSchema: z.ZodType = z
     budget: d.budget,
   }));
 
+export const marshalCreateBudgetConfigurationResponseSchema: z.ZodType = z
+  .object({
+    budget: z.lazy(() => marshalBudgetConfigurationSchema).optional(),
+  })
+  .transform(d => ({
+    budget: d.budget,
+  }));
+
+export const marshalDeleteBudgetConfigurationRequestSchema: z.ZodType = z
+  .object({
+    budgetId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    budget_id: d.budgetId,
+    account_id: d.accountId,
+  }));
+
+export const marshalDeleteBudgetConfigurationResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalGetBudgetConfigurationRequestSchema: z.ZodType = z
+  .object({
+    budgetId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    budget_id: d.budgetId,
+    account_id: d.accountId,
+  }));
+
+export const marshalGetBudgetConfigurationResponseSchema: z.ZodType = z
+  .object({
+    budget: z.lazy(() => marshalBudgetConfigurationSchema).optional(),
+  })
+  .transform(d => ({
+    budget: d.budget,
+  }));
+
+export const marshalGetBudgetSpendStatusRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListBudgetConfigurationsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListBudgetConfigurationsResponseSchema: z.ZodType = z
+  .object({
+    budgets: z.array(z.lazy(() => marshalBudgetConfigurationSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    budgets: d.budgets,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListBudgetSpendStatusesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    filter: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+    filter: d.filter,
+  }));
+
+export const marshalListBudgetSpendStatusesResponseSchema: z.ZodType = z
+  .object({
+    budgetSpendStatuses: z
+      .array(z.lazy(() => marshalBudgetSpendStatusSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    budget_spend_statuses: d.budgetSpendStatuses,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalPrincipalOverrideSchema: z.ZodType = z
   .object({
     principalId: z.bigint().optional(),
@@ -942,3 +1453,275 @@ export const marshalUpdateBudgetConfigurationRequestSchema: z.ZodType = z
     budget_id: d.budgetId,
     budget: d.budget,
   }));
+
+export const marshalUpdateBudgetConfigurationResponseSchema: z.ZodType = z
+  .object({
+    budget: z.lazy(() => marshalBudgetConfigurationSchema).optional(),
+  })
+  .transform(d => ({
+    budget: d.budget,
+  }));
+
+/** Converts ActionConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ActionConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ActionConfiguration): string =>
+    jsonBigint.stringify(marshalActionConfigurationSchema.parse(message)),
+};
+
+/** Converts AlertConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertConfiguration): string =>
+    jsonBigint.stringify(marshalAlertConfigurationSchema.parse(message)),
+};
+
+/** Converts AlertSpendStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertSpendStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertSpendStatus): string =>
+    jsonBigint.stringify(marshalAlertSpendStatusSchema.parse(message)),
+};
+
+/** Converts BudgetConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BudgetConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BudgetConfiguration): string =>
+    jsonBigint.stringify(marshalBudgetConfigurationSchema.parse(message)),
+};
+
+/** Converts BudgetConfigurationFilter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BudgetConfigurationFilter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BudgetConfigurationFilter): string =>
+    jsonBigint.stringify(marshalBudgetConfigurationFilterSchema.parse(message)),
+};
+
+/** Converts BudgetConfigurationFilter_Clause messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BudgetConfigurationFilter_Clause = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BudgetConfigurationFilter_Clause): string =>
+    jsonBigint.stringify(
+      marshalBudgetConfigurationFilter_ClauseSchema.parse(message)
+    ),
+};
+
+/** Converts BudgetConfigurationFilter_TagClause messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BudgetConfigurationFilter_TagClause = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BudgetConfigurationFilter_TagClause): string =>
+    jsonBigint.stringify(
+      marshalBudgetConfigurationFilter_TagClauseSchema.parse(message)
+    ),
+};
+
+/** Converts BudgetConfigurationFilter_WorkspaceIdClause messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BudgetConfigurationFilter_WorkspaceIdClause = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BudgetConfigurationFilter_WorkspaceIdClause): string =>
+    jsonBigint.stringify(
+      marshalBudgetConfigurationFilter_WorkspaceIdClauseSchema.parse(message)
+    ),
+};
+
+/** Converts BudgetSpendStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BudgetSpendStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BudgetSpendStatus): string =>
+    jsonBigint.stringify(marshalBudgetSpendStatusSchema.parse(message)),
+};
+
+/** Converts CreateBudgetConfigurationBudget messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBudgetConfigurationBudget = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateBudgetConfigurationBudget): string =>
+    jsonBigint.stringify(
+      marshalCreateBudgetConfigurationBudgetSchema.parse(message)
+    ),
+};
+
+/** Converts CreateBudgetConfigurationBudgetActionConfigurations messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBudgetConfigurationBudgetActionConfigurations = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: CreateBudgetConfigurationBudgetActionConfigurations
+  ): string =>
+    jsonBigint.stringify(
+      marshalCreateBudgetConfigurationBudgetActionConfigurationsSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts CreateBudgetConfigurationBudgetAlertConfigurations messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBudgetConfigurationBudgetAlertConfigurations = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: CreateBudgetConfigurationBudgetAlertConfigurations
+  ): string =>
+    jsonBigint.stringify(
+      marshalCreateBudgetConfigurationBudgetAlertConfigurationsSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts CreateBudgetConfigurationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBudgetConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateBudgetConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateBudgetConfigurationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateBudgetConfigurationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBudgetConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateBudgetConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateBudgetConfigurationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteBudgetConfigurationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteBudgetConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteBudgetConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteBudgetConfigurationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteBudgetConfigurationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteBudgetConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteBudgetConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteBudgetConfigurationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetBudgetConfigurationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBudgetConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBudgetConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalGetBudgetConfigurationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetBudgetConfigurationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBudgetConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBudgetConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalGetBudgetConfigurationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetBudgetSpendStatusRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBudgetSpendStatusRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBudgetSpendStatusRequest): string =>
+    jsonBigint.stringify(
+      marshalGetBudgetSpendStatusRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListBudgetConfigurationsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBudgetConfigurationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBudgetConfigurationsRequest): string =>
+    jsonBigint.stringify(
+      marshalListBudgetConfigurationsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListBudgetConfigurationsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBudgetConfigurationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBudgetConfigurationsResponse): string =>
+    jsonBigint.stringify(
+      marshalListBudgetConfigurationsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListBudgetSpendStatusesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBudgetSpendStatusesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBudgetSpendStatusesRequest): string =>
+    jsonBigint.stringify(
+      marshalListBudgetSpendStatusesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListBudgetSpendStatusesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBudgetSpendStatusesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBudgetSpendStatusesResponse): string =>
+    jsonBigint.stringify(
+      marshalListBudgetSpendStatusesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts PrincipalOverride messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrincipalOverride = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrincipalOverride): string =>
+    jsonBigint.stringify(marshalPrincipalOverrideSchema.parse(message)),
+};
+
+/** Converts UpdateBudgetConfigurationBudget messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateBudgetConfigurationBudget = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateBudgetConfigurationBudget): string =>
+    jsonBigint.stringify(
+      marshalUpdateBudgetConfigurationBudgetSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateBudgetConfigurationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateBudgetConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateBudgetConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateBudgetConfigurationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateBudgetConfigurationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateBudgetConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateBudgetConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateBudgetConfigurationResponseSchema.parse(message)
+    ),
+};

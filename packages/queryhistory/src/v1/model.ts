@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ChannelName = {
@@ -394,8 +398,14 @@ export interface TimeRange {
 
 export const unmarshalChannelInfoSchema: z.ZodType<ChannelInfo> = z
   .object({
-    name: z.string().optional(),
-    dbsql_version: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbsql_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -405,16 +415,34 @@ export const unmarshalChannelInfoSchema: z.ZodType<ChannelInfo> = z
 export const unmarshalExternalQuerySourceSchema: z.ZodType<ExternalQuerySource> =
   z
     .object({
-      dashboard_id: z.string().optional(),
-      legacy_dashboard_id: z.string().optional(),
-      alert_id: z.string().optional(),
-      notebook_id: z.string().optional(),
-      sql_query_id: z.string().optional(),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      legacy_dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alert_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_query_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       job_info: z
         .lazy(() => unmarshalExternalQuerySource_JobInfoSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      genie_space_id: z.string().optional(),
+      genie_space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dashboardId: d.dashboard_id,
@@ -430,9 +458,18 @@ export const unmarshalExternalQuerySourceSchema: z.ZodType<ExternalQuerySource> 
 export const unmarshalExternalQuerySource_JobInfoSchema: z.ZodType<ExternalQuerySource_JobInfo> =
   z
     .object({
-      job_id: z.string().optional(),
-      job_run_id: z.string().optional(),
-      job_task_run_id: z.string().optional(),
+      job_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      job_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      job_task_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       jobId: d.job_id,
@@ -440,12 +477,49 @@ export const unmarshalExternalQuerySource_JobInfoSchema: z.ZodType<ExternalQuery
       jobTaskRunId: d.job_task_run_id,
     }));
 
+export const unmarshalListQueriesRequestSchema: z.ZodType<ListQueriesRequest> =
+  z
+    .object({
+      filter_by: z
+        .lazy(() => unmarshalQueryFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_metrics: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      filterBy: d.filter_by,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+      includeMetrics: d.include_metrics,
+    }));
+
 export const unmarshalListQueriesResponseSchema: z.ZodType<ListQueriesResponse> =
   z
     .object({
-      next_page_token: z.string().optional(),
-      has_next_page: z.boolean().optional(),
-      res: z.array(z.lazy(() => unmarshalQueryInfoSchema)).optional(),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      has_next_page: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      res: z
+        .array(z.lazy(() => unmarshalQueryInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       nextPageToken: d.next_page_token,
@@ -453,65 +527,158 @@ export const unmarshalListQueriesResponseSchema: z.ZodType<ListQueriesResponse> 
       res: d.res,
     }));
 
+export const unmarshalQueryFilterSchema: z.ZodType<QueryFilter> = z
+  .object({
+    query_start_time_range: z
+      .lazy(() => unmarshalTimeRangeSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_ids: z
+      .array(
+        z
+          .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+          .transform(v => BigInt(v))
+      )
+      .nullish()
+      .transform(v => v ?? undefined),
+    statuses: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    statement_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    queryStartTimeRange: d.query_start_time_range,
+    userIds: d.user_ids,
+    statuses: d.statuses,
+    warehouseIds: d.warehouse_ids,
+    statementIds: d.statement_ids,
+  }));
+
 export const unmarshalQueryInfoSchema: z.ZodType<QueryInfo> = z
   .object({
-    query_id: z.string().optional(),
-    status: z.string().optional(),
-    query_text: z.string().optional(),
+    query_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     query_start_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     execution_end_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     query_end_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     user_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    user_name: z.string().optional(),
-    spark_ui_url: z.string().optional(),
-    endpoint_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_ui_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     rows_produced: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    error_message: z.string().optional(),
-    lookup_key: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    error_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lookup_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     metrics: z
       .lazy(() => unmarshalQueryMetricsSchema)
       .nullish()
       .transform(v => v ?? undefined),
     executed_as_user_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    executed_as_user_name: z.string().optional(),
-    session_id: z.string().optional(),
-    is_final: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    executed_as_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    session_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_final: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     channel_used: z
       .lazy(() => unmarshalChannelInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    plans_state: z.string().optional(),
-    statement_type: z.string().optional(),
-    warehouse_id: z.string().optional(),
+    plans_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    statement_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    client_application: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    client_application: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     query_source: z
       .lazy(() => unmarshalExternalQuerySourceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    cache_query_id: z.string().optional(),
-    query_tags: z.array(z.lazy(() => unmarshalQueryTagSchema)).optional(),
+    cache_query_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_tags: z
+      .array(z.lazy(() => unmarshalQueryTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     queryId: d.query_id,
@@ -546,118 +713,148 @@ export const unmarshalQueryInfoSchema: z.ZodType<QueryInfo> = z
 export const unmarshalQueryMetricsSchema: z.ZodType<QueryMetrics> = z
   .object({
     total_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     read_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     rows_produced_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     compilation_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     execution_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     read_remote_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     write_remote_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     read_cache_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     spill_to_disk_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     task_total_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     read_files_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     read_partitions_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     photon_total_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     rows_read_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     result_fetch_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     network_sent_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    result_from_cache: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    result_from_cache: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     pruned_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     pruned_files_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     provisioning_queue_start_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     overloading_queue_start_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     query_compilation_start_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     task_time_over_time_range: z
       .lazy(() => unmarshalTaskTimeOverRangeSchema)
       .nullish()
       .transform(v => v ?? undefined),
     work_to_be_done: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     runnable_tasks: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     projected_remaining_task_total_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     remaining_task_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     projected_remaining_wallclock_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     read_files_bytes: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     totalTimeMs: d.total_time_ms,
@@ -693,8 +890,14 @@ export const unmarshalQueryMetricsSchema: z.ZodType<QueryMetrics> = z
 
 export const unmarshalQueryTagSchema: z.ZodType<QueryTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -705,11 +908,13 @@ export const unmarshalTaskTimeOverRangeSchema: z.ZodType<TaskTimeOverRange> = z
   .object({
     entries: z
       .array(z.lazy(() => unmarshalTaskTimeOverRangeEntrySchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     interval: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     entries: d.entries,
@@ -720,13 +925,101 @@ export const unmarshalTaskTimeOverRangeEntrySchema: z.ZodType<TaskTimeOverRangeE
   z
     .object({
       task_completed_time_ms: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       taskCompletedTimeMs: d.task_completed_time_ms,
     }));
+
+export const unmarshalTimeRangeSchema: z.ZodType<TimeRange> = z
+  .object({
+    start_time_ms: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    end_time_ms: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    startTimeMs: d.start_time_ms,
+    endTimeMs: d.end_time_ms,
+  }));
+
+export const marshalChannelInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    dbsqlVersion: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    dbsql_version: d.dbsqlVersion,
+  }));
+
+export const marshalExternalQuerySourceSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+    legacyDashboardId: z.string().optional(),
+    alertId: z.string().optional(),
+    notebookId: z.string().optional(),
+    sqlQueryId: z.string().optional(),
+    jobInfo: z.lazy(() => marshalExternalQuerySource_JobInfoSchema).optional(),
+    genieSpaceId: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+    legacy_dashboard_id: d.legacyDashboardId,
+    alert_id: d.alertId,
+    notebook_id: d.notebookId,
+    sql_query_id: d.sqlQueryId,
+    job_info: d.jobInfo,
+    genie_space_id: d.genieSpaceId,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalExternalQuerySource_JobInfoSchema: z.ZodType = z
+  .object({
+    jobId: z.string().optional(),
+    jobRunId: z.string().optional(),
+    jobTaskRunId: z.string().optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+    job_run_id: d.jobRunId,
+    job_task_run_id: d.jobTaskRunId,
+  }));
+
+export const marshalListQueriesRequestSchema: z.ZodType = z
+  .object({
+    filterBy: z.lazy(() => marshalQueryFilterSchema).optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    includeMetrics: z.boolean().optional(),
+  })
+  .transform(d => ({
+    filter_by: d.filterBy,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+    include_metrics: d.includeMetrics,
+  }));
+
+export const marshalListQueriesResponseSchema: z.ZodType = z
+  .object({
+    nextPageToken: z.string().optional(),
+    hasNextPage: z.boolean().optional(),
+    res: z.array(z.lazy(() => marshalQueryInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    next_page_token: d.nextPageToken,
+    has_next_page: d.hasNextPage,
+    res: d.res,
+  }));
 
 export const marshalQueryFilterSchema: z.ZodType = z
   .object({
@@ -744,6 +1037,162 @@ export const marshalQueryFilterSchema: z.ZodType = z
     statement_ids: d.statementIds,
   }));
 
+export const marshalQueryInfoSchema: z.ZodType = z
+  .object({
+    queryId: z.string().optional(),
+    status: z.string().optional(),
+    queryText: z.string().optional(),
+    queryStartTimeMs: z.bigint().optional(),
+    executionEndTimeMs: z.bigint().optional(),
+    queryEndTimeMs: z.bigint().optional(),
+    userId: z.bigint().optional(),
+    userName: z.string().optional(),
+    sparkUiUrl: z.string().optional(),
+    endpointId: z.string().optional(),
+    rowsProduced: z.bigint().optional(),
+    errorMessage: z.string().optional(),
+    lookupKey: z.string().optional(),
+    metrics: z.lazy(() => marshalQueryMetricsSchema).optional(),
+    executedAsUserId: z.bigint().optional(),
+    executedAsUserName: z.string().optional(),
+    sessionId: z.string().optional(),
+    isFinal: z.boolean().optional(),
+    channelUsed: z.lazy(() => marshalChannelInfoSchema).optional(),
+    plansState: z.string().optional(),
+    statementType: z.string().optional(),
+    warehouseId: z.string().optional(),
+    duration: z.bigint().optional(),
+    clientApplication: z.string().optional(),
+    querySource: z.lazy(() => marshalExternalQuerySourceSchema).optional(),
+    cacheQueryId: z.string().optional(),
+    queryTags: z.array(z.lazy(() => marshalQueryTagSchema)).optional(),
+  })
+  .transform(d => ({
+    query_id: d.queryId,
+    status: d.status,
+    query_text: d.queryText,
+    query_start_time_ms: d.queryStartTimeMs,
+    execution_end_time_ms: d.executionEndTimeMs,
+    query_end_time_ms: d.queryEndTimeMs,
+    user_id: d.userId,
+    user_name: d.userName,
+    spark_ui_url: d.sparkUiUrl,
+    endpoint_id: d.endpointId,
+    rows_produced: d.rowsProduced,
+    error_message: d.errorMessage,
+    lookup_key: d.lookupKey,
+    metrics: d.metrics,
+    executed_as_user_id: d.executedAsUserId,
+    executed_as_user_name: d.executedAsUserName,
+    session_id: d.sessionId,
+    is_final: d.isFinal,
+    channel_used: d.channelUsed,
+    plans_state: d.plansState,
+    statement_type: d.statementType,
+    warehouse_id: d.warehouseId,
+    duration: d.duration,
+    client_application: d.clientApplication,
+    query_source: d.querySource,
+    cache_query_id: d.cacheQueryId,
+    query_tags: d.queryTags,
+  }));
+
+export const marshalQueryMetricsSchema: z.ZodType = z
+  .object({
+    totalTimeMs: z.bigint().optional(),
+    readBytes: z.bigint().optional(),
+    rowsProducedCount: z.bigint().optional(),
+    compilationTimeMs: z.bigint().optional(),
+    executionTimeMs: z.bigint().optional(),
+    readRemoteBytes: z.bigint().optional(),
+    writeRemoteBytes: z.bigint().optional(),
+    readCacheBytes: z.bigint().optional(),
+    spillToDiskBytes: z.bigint().optional(),
+    taskTotalTimeMs: z.bigint().optional(),
+    readFilesCount: z.bigint().optional(),
+    readPartitionsCount: z.bigint().optional(),
+    photonTotalTimeMs: z.bigint().optional(),
+    rowsReadCount: z.bigint().optional(),
+    resultFetchTimeMs: z.bigint().optional(),
+    networkSentBytes: z.bigint().optional(),
+    resultFromCache: z.boolean().optional(),
+    prunedBytes: z.bigint().optional(),
+    prunedFilesCount: z.bigint().optional(),
+    provisioningQueueStartTimestamp: z.bigint().optional(),
+    overloadingQueueStartTimestamp: z.bigint().optional(),
+    queryCompilationStartTimestamp: z.bigint().optional(),
+    taskTimeOverTimeRange: z
+      .lazy(() => marshalTaskTimeOverRangeSchema)
+      .optional(),
+    workToBeDone: z.bigint().optional(),
+    runnableTasks: z.bigint().optional(),
+    projectedRemainingTaskTotalTimeMs: z.bigint().optional(),
+    remainingTaskCount: z.bigint().optional(),
+    projectedRemainingWallclockTimeMs: z.bigint().optional(),
+    readFilesBytes: z.bigint().optional(),
+  })
+  .transform(d => ({
+    total_time_ms: d.totalTimeMs,
+    read_bytes: d.readBytes,
+    rows_produced_count: d.rowsProducedCount,
+    compilation_time_ms: d.compilationTimeMs,
+    execution_time_ms: d.executionTimeMs,
+    read_remote_bytes: d.readRemoteBytes,
+    write_remote_bytes: d.writeRemoteBytes,
+    read_cache_bytes: d.readCacheBytes,
+    spill_to_disk_bytes: d.spillToDiskBytes,
+    task_total_time_ms: d.taskTotalTimeMs,
+    read_files_count: d.readFilesCount,
+    read_partitions_count: d.readPartitionsCount,
+    photon_total_time_ms: d.photonTotalTimeMs,
+    rows_read_count: d.rowsReadCount,
+    result_fetch_time_ms: d.resultFetchTimeMs,
+    network_sent_bytes: d.networkSentBytes,
+    result_from_cache: d.resultFromCache,
+    pruned_bytes: d.prunedBytes,
+    pruned_files_count: d.prunedFilesCount,
+    provisioning_queue_start_timestamp: d.provisioningQueueStartTimestamp,
+    overloading_queue_start_timestamp: d.overloadingQueueStartTimestamp,
+    query_compilation_start_timestamp: d.queryCompilationStartTimestamp,
+    task_time_over_time_range: d.taskTimeOverTimeRange,
+    work_to_be_done: d.workToBeDone,
+    runnable_tasks: d.runnableTasks,
+    projected_remaining_task_total_time_ms: d.projectedRemainingTaskTotalTimeMs,
+    remaining_task_count: d.remainingTaskCount,
+    projected_remaining_wallclock_time_ms: d.projectedRemainingWallclockTimeMs,
+    read_files_bytes: d.readFilesBytes,
+  }));
+
+export const marshalQueryTagSchema: z.ZodType = z
+  .object({
+    key: z.string().optional(),
+    value: z.string().optional(),
+  })
+  .transform(d => ({
+    key: d.key,
+    value: d.value,
+  }));
+
+export const marshalTaskTimeOverRangeSchema: z.ZodType = z
+  .object({
+    entries: z
+      .array(z.lazy(() => marshalTaskTimeOverRangeEntrySchema))
+      .optional(),
+    interval: z.bigint().optional(),
+  })
+  .transform(d => ({
+    entries: d.entries,
+    interval: d.interval,
+  }));
+
+export const marshalTaskTimeOverRangeEntrySchema: z.ZodType = z
+  .object({
+    taskCompletedTimeMs: z.bigint().optional(),
+  })
+  .transform(d => ({
+    task_completed_time_ms: d.taskCompletedTimeMs,
+  }));
+
 export const marshalTimeRangeSchema: z.ZodType = z
   .object({
     startTimeMs: z.bigint().optional(),
@@ -753,3 +1202,101 @@ export const marshalTimeRangeSchema: z.ZodType = z
     start_time_ms: d.startTimeMs,
     end_time_ms: d.endTimeMs,
   }));
+
+/** Converts ChannelInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ChannelInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ChannelInfo): string =>
+    jsonBigint.stringify(marshalChannelInfoSchema.parse(message)),
+};
+
+/** Converts ExternalQuerySource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalQuerySource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalQuerySource): string =>
+    jsonBigint.stringify(marshalExternalQuerySourceSchema.parse(message)),
+};
+
+/** Converts ExternalQuerySource_JobInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalQuerySource_JobInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalQuerySource_JobInfo): string =>
+    jsonBigint.stringify(
+      marshalExternalQuerySource_JobInfoSchema.parse(message)
+    ),
+};
+
+/** Converts ListQueriesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListQueriesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListQueriesRequest): string =>
+    jsonBigint.stringify(marshalListQueriesRequestSchema.parse(message)),
+};
+
+/** Converts ListQueriesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListQueriesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListQueriesResponse): string =>
+    jsonBigint.stringify(marshalListQueriesResponseSchema.parse(message)),
+};
+
+/** Converts QueryFilter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryFilter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryFilter): string =>
+    jsonBigint.stringify(marshalQueryFilterSchema.parse(message)),
+};
+
+/** Converts QueryInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryInfo): string =>
+    jsonBigint.stringify(marshalQueryInfoSchema.parse(message)),
+};
+
+/** Converts QueryMetrics messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryMetrics = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryMetrics): string =>
+    jsonBigint.stringify(marshalQueryMetricsSchema.parse(message)),
+};
+
+/** Converts QueryTag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryTag): string =>
+    jsonBigint.stringify(marshalQueryTagSchema.parse(message)),
+};
+
+/** Converts TaskTimeOverRange messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TaskTimeOverRange = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TaskTimeOverRange): string =>
+    jsonBigint.stringify(marshalTaskTimeOverRangeSchema.parse(message)),
+};
+
+/** Converts TaskTimeOverRangeEntry messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TaskTimeOverRangeEntry = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TaskTimeOverRangeEntry): string =>
+    jsonBigint.stringify(marshalTaskTimeOverRangeEntrySchema.parse(message)),
+};
+
+/** Converts TimeRange messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TimeRange = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TimeRange): string =>
+    jsonBigint.stringify(marshalTimeRangeSchema.parse(message)),
+};

@@ -1,7 +1,11 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
 import {Temporal} from '@js-temporal/polyfill';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const AuthenticationMethod = {
@@ -1608,11 +1612,12 @@ export interface BaseRun {
   clusterSpec?: ClusterSpec | undefined;
   /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
   clusterInstance?: ClusterInstance | undefined;
-  /** Job-level parameters used in the run */
+  /** Job-level parameters used in the run. Each entry carries the parameter's name, its default, and the value used in this run. */
   jobParameters?: Run_JobLevelParameters[] | undefined;
   /** The parameters used for this run. */
   overridingParameters?: RunParameters | undefined;
   trigger?: TriggerType | undefined;
+  /** Additional details about the trigger that fired the run. The fields that are populated depend on the value of `trigger`. */
   triggerInfo?: RunTriggerInfo | undefined;
   /** An optional name for the run. The maximum length is 4096 bytes in UTF-8 encoding. */
   runName?: string | undefined;
@@ -1643,6 +1648,7 @@ export interface BaseRun {
   gitSource?: GitSource | undefined;
   /** The repair history of the run. */
   repairHistory?: Repair[] | undefined;
+  /** The current status of the run. Use this field instead of the deprecated `state` field. */
   status?: RunStatus | undefined;
   /**
    * ID of the job run that this run belongs to.
@@ -1719,7 +1725,7 @@ export interface CancelAllRunsRequest {
 export interface CancelAllRunsResponse {}
 
 export interface CancelRunRequest {
-  /** This field is required. */
+  /** The canonical identifier of the run to cancel. */
   runId?: bigint | undefined;
 }
 
@@ -3050,11 +3056,12 @@ export interface GetRunResponse {
   clusterSpec?: ClusterSpec | undefined;
   /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
   clusterInstance?: ClusterInstance | undefined;
-  /** Job-level parameters used in the run */
+  /** Job-level parameters used in the run. Each entry carries the parameter's name, its default, and the value used in this run. */
   jobParameters?: Run_JobLevelParameters[] | undefined;
   /** The parameters used for this run. */
   overridingParameters?: RunParameters | undefined;
   trigger?: TriggerType | undefined;
+  /** Additional details about the trigger that fired the run. The fields that are populated depend on the value of `trigger`. */
   triggerInfo?: RunTriggerInfo | undefined;
   /** An optional name for the run. The maximum length is 4096 bytes in UTF-8 encoding. */
   runName?: string | undefined;
@@ -3085,6 +3092,7 @@ export interface GetRunResponse {
   gitSource?: GitSource | undefined;
   /** The repair history of the run. */
   repairHistory?: Repair[] | undefined;
+  /** The current status of the run. Use this field instead of the deprecated `state` field. */
   status?: RunStatus | undefined;
   /**
    * ID of the job run that this run belongs to.
@@ -3311,6 +3319,7 @@ export interface JobCompletionTriggerConfiguration_MonitoredJob {
 
 /** Contains the immutable set of upstream completions that triggered the run, in configured jobs order */
 export interface JobCompletionTriggerRunInfoDetails {
+  /** The upstream job completions that fired the trigger, in the order in which the jobs are configured on the trigger. */
   completedJobs?: CompletedJob[] | undefined;
 }
 
@@ -3858,7 +3867,7 @@ export interface ListRunsRequest {
    */
   offset?: number | undefined;
   /**
-   * The number of runs to return. This value must be greater than 0 and less than 25.
+   * The number of runs to return. This value must be greater than 0 and at most 25.
    * The default value is 20. If a request specifies a limit of 0, the service instead
    * uses the maximum limit.
    */
@@ -4271,9 +4280,9 @@ export interface RCranLibrary {
 export interface Repair {
   /** The repair history item type. Indicates whether a run is the original run or a repair run. */
   type?: RepairType | undefined;
-  /** The start time of the (repaired) run. */
+  /** The start time of this repair history item in epoch milliseconds (milliseconds since 1/1/1970 UTC). */
   startTime?: bigint | undefined;
-  /** The end time of the (repaired) run. */
+  /** The end time of this repair history item in epoch milliseconds (milliseconds since 1/1/1970 UTC). */
   endTime?: bigint | undefined;
   /** Deprecated. Please use the `status` field instead. */
   state?: RunState | undefined;
@@ -4281,6 +4290,7 @@ export interface Repair {
   id?: bigint | undefined;
   /** The run IDs of the task runs that ran as part of this repair history item. */
   taskRunIds?: bigint[] | undefined;
+  /** The status of the run at the end of this repair history item, or its current status for the latest item. Use this field instead of the deprecated `state` field. */
   status?: RunStatus | undefined;
   /**
    * The actual performance target used by the serverless run during execution. This can differ from the client-set performance target on the request depending on whether the performance mode is supported by the job type.
@@ -4299,7 +4309,7 @@ export interface RepairRunRequest {
   latestRepairId?: bigint | undefined;
   /** The task keys of the task runs to repair. */
   rerunTasks?: string[] | undefined;
-  /** Job-level parameters used in the run. for example `"param": "overriding_val"` */
+  /** Job-level parameters used in the run, for example `"param": "overriding_val"`. */
   jobParameters?: Record<string, string> | undefined;
   /** If true, repair all failed tasks. Only one of `rerun_tasks` or `rerun_all_failed_tasks` can be used. */
   rerunAllFailedTasks?: boolean | undefined;
@@ -4413,29 +4423,47 @@ export interface ResolvedValues {
   resolved?:
     | {
         $case: 'notebookTask';
+        /** Resolved parameters of a notebook task. */
         notebookTask: ResolvedValues_NotebookTaskResolvedValues;
       }
     | {
         $case: 'sparkJarTask';
+        /** Resolved parameters of a JAR task. */
         sparkJarTask: ResolvedValues_SparkJarTaskResolvedValues;
       }
     | {
         $case: 'sparkPythonTask';
+        /** Resolved parameters of a Python script task. */
         sparkPythonTask: ResolvedValues_SparkPythonTaskResolvedValues;
       }
     | {
         $case: 'sparkSubmitTask';
+        /** Resolved parameters of a spark-submit task. */
         sparkSubmitTask: ResolvedValues_SparkSubmitTaskResolvedValues;
       }
     | {
         $case: 'pythonWheelTask';
+        /** Resolved parameters of a Python wheel task. */
         pythonWheelTask: ResolvedValues_PythonWheelTaskResolvedValues;
       }
-    | {$case: 'dbtTask'; dbtTask: ResolvedValues_DbtTaskResolvedValues}
-    | {$case: 'sqlTask'; sqlTask: ResolvedValues_SqlTaskResolvedValues}
-    | {$case: 'runJobTask'; runJobTask: ResolvedValues_RunJobTaskResolvedValues}
+    | {
+        $case: 'dbtTask';
+        /** Resolved commands of a dbt task. */
+        dbtTask: ResolvedValues_DbtTaskResolvedValues;
+      }
+    | {
+        $case: 'sqlTask';
+        /** Resolved parameters of a SQL task. */
+        sqlTask: ResolvedValues_SqlTaskResolvedValues;
+      }
+    | {
+        $case: 'runJobTask';
+        /** Resolved parameters of a Run Job task. */
+        runJobTask: ResolvedValues_RunJobTaskResolvedValues;
+      }
     | {
         $case: 'conditionTask';
+        /** Resolved operands of a condition task. */
         conditionTask: ResolvedValues_ConditionTaskResolvedValues;
       }
     | {
@@ -4444,6 +4472,7 @@ export interface ResolvedValues {
       }
     | {
         $case: 'pipelineTask';
+        /** Resolved parameters of a pipeline task. */
         pipelineTask: ResolvedValues_PipelineTaskResolvedValues;
       }
     | {
@@ -4487,17 +4516,21 @@ export interface ResolvedValues_AiRuntimeTaskResolvedValues {}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface ResolvedValues_ConditionTaskResolvedValues {
+  /** The left operand of the condition with dynamic value references replaced by their concrete values. */
   left?: string | undefined;
+  /** The right operand of the condition with dynamic value references replaced by their concrete values. */
   right?: string | undefined;
 }
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface ResolvedValues_DbtTaskResolvedValues {
+  /** The dbt commands with dynamic value references replaced by their concrete values. */
   commands?: string[] | undefined;
 }
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface ResolvedValues_NotebookTaskResolvedValues {
+  /** The notebook parameters with dynamic value references replaced by their concrete values. */
   baseParameters?: Record<string, string> | undefined;
 }
 
@@ -4512,13 +4545,16 @@ export interface ResolvedValues_PipelineTaskResolvedValues {
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface ResolvedValues_PythonWheelTaskResolvedValues {
+  /** The positional parameters with dynamic value references replaced by their concrete values. */
   parameters?: string[] | undefined;
+  /** The named parameters with dynamic value references replaced by their concrete values. */
   namedParameters?: Record<string, string> | undefined;
 }
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface ResolvedValues_RunJobTaskResolvedValues {
   parameters?: Record<string, string> | undefined;
+  /** The job-level parameters passed to the triggered job with dynamic value references replaced by their concrete values. */
   jobParameters?: Record<string, string> | undefined;
 }
 
@@ -4529,6 +4565,7 @@ export interface ResolvedValues_SimulationTaskResolvedValues {
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface ResolvedValues_SparkJarTaskResolvedValues {
+  /** The parameters passed to the main class with dynamic value references replaced by their concrete values. */
   parameters?: string[] | undefined;
 }
 
@@ -4540,6 +4577,7 @@ export interface ResolvedValues_SparkSubmitTaskResolvedValues {}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface ResolvedValues_SqlTaskResolvedValues {
+  /** The query parameters with dynamic value references replaced by their concrete values. */
   parameters?: Record<string, string> | undefined;
 }
 
@@ -4562,11 +4600,12 @@ export interface Run {
   clusterSpec?: ClusterSpec | undefined;
   /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
   clusterInstance?: ClusterInstance | undefined;
-  /** Job-level parameters used in the run */
+  /** Job-level parameters used in the run. Each entry carries the parameter's name, its default, and the value used in this run. */
   jobParameters?: Run_JobLevelParameters[] | undefined;
   /** The parameters used for this run. */
   overridingParameters?: RunParameters | undefined;
   trigger?: TriggerType | undefined;
+  /** Additional details about the trigger that fired the run. The fields that are populated depend on the value of `trigger`. */
   triggerInfo?: RunTriggerInfo | undefined;
   /** An optional name for the run. The maximum length is 4096 bytes in UTF-8 encoding. */
   runName?: string | undefined;
@@ -4597,6 +4636,7 @@ export interface Run {
   gitSource?: GitSource | undefined;
   /** The repair history of the run. */
   repairHistory?: Repair[] | undefined;
+  /** The current status of the run. Use this field instead of the deprecated `state` field. */
   status?: RunStatus | undefined;
   /**
    * ID of the job run that this run belongs to.
@@ -4974,6 +5014,7 @@ export interface RunTask {
   runId?: bigint | undefined;
   /** Deprecated. Please use the `status` field instead. */
   state?: RunState | undefined;
+  /** The URL to the detail page of the task run. */
   runPageUrl?: string | undefined;
   /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
   clusterInstance?: ClusterInstance | undefined;
@@ -4983,6 +5024,7 @@ export interface RunTask {
   gitSource?: GitSource | undefined;
   /** Parameter values including resolved references */
   resolvedValues?: ResolvedValues | undefined;
+  /** The current status of the task run. Use this field instead of the deprecated `state` field. */
   status?: RunStatus | undefined;
   /**
    * The actual performance target used by the serverless run during execution. This can differ from the client-set performance target on the request depending on whether the performance mode is supported by the job type.
@@ -6474,9 +6516,57 @@ export interface WorkspaceStorageInfo {
   destination?: string | undefined;
 }
 
+export const unmarshalAccessControlRequestSchema: z.ZodType<AccessControlRequest> =
+  z
+    .object({
+      user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.user_name, d.group_name, d.service_principal_name].filter(
+          v => v !== undefined
+        ).length <= 1,
+      {
+        message:
+          'AccessControlRequest.PrincipalName: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      principalName:
+        d.user_name !== undefined
+          ? {$case: 'userName' as const, userName: d.user_name}
+          : d.group_name !== undefined
+            ? {$case: 'groupName' as const, groupName: d.group_name}
+            : d.service_principal_name !== undefined
+              ? {
+                  $case: 'servicePrincipalName' as const,
+                  servicePrincipalName: d.service_principal_name,
+                }
+              : undefined,
+      permissionLevel: d.permission_level,
+    }));
+
 export const unmarshalAdlsgen2InfoSchema: z.ZodType<Adlsgen2Info> = z
   .object({
-    destination: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -6487,12 +6577,28 @@ export const unmarshalAiClassifyFunctionSchema: z.ZodType<AiClassifyFunction> =
     .object({
       inline_labels: z
         .lazy(() => unmarshalAiClassifyFunction_InlineLabelsSchema)
-        .optional(),
-      instructions: z.string().optional(),
-      version: z.string().optional(),
-      multilabel: z.boolean().optional(),
-      enable_confidence_scores: z.boolean().optional(),
-      enable_rationales: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      instructions: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      multilabel: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_confidence_scores: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_rationales: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       labelSource:
@@ -6512,7 +6618,8 @@ export const unmarshalAiClassifyFunction_InlineLabelsSchema: z.ZodType<AiClassif
     .object({
       labels: z
         .array(z.lazy(() => unmarshalAiClassifyFunction_LabelSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       labels: d.labels,
@@ -6522,8 +6629,14 @@ export const unmarshalAiClassifyFunction_InlineLabelsSchema: z.ZodType<AiClassif
 export const unmarshalAiClassifyFunction_LabelSchema: z.ZodType<AiClassifyFunction_Label> =
   z
     .object({
-      name: z.string().optional(),
-      description: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -6532,12 +6645,30 @@ export const unmarshalAiClassifyFunction_LabelSchema: z.ZodType<AiClassifyFuncti
 
 export const unmarshalAiExtractFunctionSchema: z.ZodType<AiExtractFunction> = z
   .object({
-    schema: z.string().optional(),
-    instructions: z.string().optional(),
-    version: z.string().optional(),
-    mode: z.string().optional(),
-    enable_citations: z.boolean().optional(),
-    enable_confidence_scores: z.boolean().optional(),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    instructions: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_citations: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_confidence_scores: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     schema: d.schema,
@@ -6550,17 +6681,30 @@ export const unmarshalAiExtractFunctionSchema: z.ZodType<AiExtractFunction> = z
 
 export const unmarshalAiFunctionTaskSchema: z.ZodType<AiFunctionTask> = z
   .object({
-    delta_table: z.lazy(() => unmarshalDeltaTableSourceSchema).optional(),
-    volume: z.lazy(() => unmarshalVolumeSourceSchema).optional(),
+    delta_table: z
+      .lazy(() => unmarshalDeltaTableSourceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    volume: z
+      .lazy(() => unmarshalVolumeSourceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     output: z
       .lazy(() => unmarshalQualifiedNameSchema)
       .nullish()
       .transform(v => v ?? undefined),
     ai_parse_document: z
       .lazy(() => unmarshalAiParseDocumentFunctionSchema)
-      .optional(),
-    ai_extract: z.lazy(() => unmarshalAiExtractFunctionSchema).optional(),
-    ai_classify: z.lazy(() => unmarshalAiClassifyFunctionSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_extract: z
+      .lazy(() => unmarshalAiExtractFunctionSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_classify: z
+      .lazy(() => unmarshalAiClassifyFunctionSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.delta_table, d.volume].filter(v => v !== undefined).length <= 1,
@@ -6598,21 +6742,31 @@ export const unmarshalAiFunctionTaskOutputSchema: z.ZodType<AiFunctionTaskOutput
   z
     .object({
       total_row_count: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       succeeded_row_count: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       failed_row_count: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       estimated_time_remaining: z
         .string()
-        .transform(s => Temporal.Duration.from('PT' + s.toUpperCase()))
-        .optional(),
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
       output_table: z
         .lazy(() => unmarshalQualifiedNameSchema)
         .nullish()
@@ -6629,10 +6783,22 @@ export const unmarshalAiFunctionTaskOutputSchema: z.ZodType<AiFunctionTaskOutput
 export const unmarshalAiParseDocumentFunctionSchema: z.ZodType<AiParseDocumentFunction> =
   z
     .object({
-      version: z.string().optional(),
-      description_element_types: z.array(z.string()).optional(),
-      image_output_path: z.string().optional(),
-      page_range: z.string().optional(),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description_element_types: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      image_output_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_range: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       version: d.version,
@@ -6643,17 +6809,42 @@ export const unmarshalAiParseDocumentFunctionSchema: z.ZodType<AiParseDocumentFu
 
 export const unmarshalAiRuntimeTaskSchema: z.ZodType<AiRuntimeTask> = z
   .object({
-    experiment: z.string().optional(),
+    experiment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     deployments: z
       .array(z.lazy(() => unmarshalDeploymentSpecSchema))
-      .optional(),
-    code_source_path: z.string().optional(),
-    mlflow_run: z.string().optional(),
-    mlflow_experiment_directory: z.string().optional(),
-    docker_image_url: z.string().optional(),
-    mlflow_artifact_location: z.string().optional(),
-    priority_class: z.string().optional(),
-    unity_catalog_image_path: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    code_source_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mlflow_run: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mlflow_experiment_directory: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    docker_image_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mlflow_artifact_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    priority_class: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    unity_catalog_image_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     experiment: d.experiment,
@@ -6670,9 +6861,18 @@ export const unmarshalAiRuntimeTaskSchema: z.ZodType<AiRuntimeTask> = z
 export const unmarshalAiRuntimeTaskOutputSchema: z.ZodType<AiRuntimeTaskOutput> =
   z
     .object({
-      mlflow_experiment_id: z.string().optional(),
-      mlflow_run_id: z.string().optional(),
-      status_message: z.string().optional(),
+      mlflow_experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mlflow_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       mlflowExperimentId: d.mlflow_experiment_id,
@@ -6680,15 +6880,31 @@ export const unmarshalAiRuntimeTaskOutputSchema: z.ZodType<AiRuntimeTaskOutput> 
       statusMessage: d.status_message,
     }));
 
+export const unmarshalAlertEvaluationStateSchema: z.ZodType<AlertEvaluationState> =
+  z.object({});
+
 export const unmarshalAlertTaskSchema: z.ZodType<AlertTask> = z
   .object({
-    alert_id: z.string().optional(),
-    warehouse_id: z.string().optional(),
-    workspace_path: z.string().optional(),
+    alert_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     subscribers: z
       .array(z.lazy(() => unmarshalAlertTaskSubscriberSchema))
-      .optional(),
-    parameters: z.record(z.string(), z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     alertId: d.alert_id,
@@ -6700,7 +6916,10 @@ export const unmarshalAlertTaskSchema: z.ZodType<AlertTask> = z
 
 export const unmarshalAlertTaskOutputSchema: z.ZodType<AlertTaskOutput> = z
   .object({
-    alert_state: z.string().optional(),
+    alert_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     alertState: d.alert_state,
@@ -6709,8 +6928,14 @@ export const unmarshalAlertTaskOutputSchema: z.ZodType<AlertTaskOutput> = z
 export const unmarshalAlertTaskSubscriberSchema: z.ZodType<AlertTaskSubscriber> =
   z
     .object({
-      user_name: z.string().optional(),
-      destination_id: z.string().optional(),
+      user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -6732,8 +6957,16 @@ export const unmarshalAlertTaskSubscriberSchema: z.ZodType<AlertTaskSubscriber> 
 
 export const unmarshalAutoScaleSchema: z.ZodType<AutoScale> = z
   .object({
-    min_workers: z.number().optional(),
-    max_workers: z.number().optional(),
+    min_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     minWorkers: d.min_workers,
@@ -6742,16 +6975,52 @@ export const unmarshalAutoScaleSchema: z.ZodType<AutoScale> = z
 
 export const unmarshalAwsAttributesSchema: z.ZodType<AwsAttributes> = z
   .object({
-    first_on_demand: z.number().optional(),
-    availability: z.string().optional(),
-    zone_id: z.string().optional(),
-    instance_profile_arn: z.string().optional(),
-    spot_bid_price_percent: z.number().optional(),
-    ebs_volume_type: z.string().optional(),
-    ebs_volume_count: z.number().optional(),
-    ebs_volume_size: z.number().optional(),
-    ebs_volume_iops: z.number().optional(),
-    ebs_volume_throughput: z.number().optional(),
+    first_on_demand: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    availability: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    zone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    instance_profile_arn: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spot_bid_price_percent: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_iops: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_throughput: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     firstOnDemand: d.first_on_demand,
@@ -6772,10 +7041,24 @@ export const unmarshalAzureAttributesSchema: z.ZodType<AzureAttributes> = z
       .lazy(() => unmarshalLogAnalyticsInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    first_on_demand: z.number().optional(),
-    availability: z.string().optional(),
-    spot_bid_max_price: z.number().optional(),
-    capacity_reservation_group: z.string().optional(),
+    first_on_demand: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    availability: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spot_bid_max_price: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    capacity_reservation_group: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     logAnalyticsInfo: d.log_analytics_info,
@@ -6788,29 +7071,47 @@ export const unmarshalAzureAttributesSchema: z.ZodType<AzureAttributes> = z
 export const unmarshalBaseJobSchema: z.ZodType<BaseJob> = z
   .object({
     job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    creator_user_name: z.string().optional(),
-    run_as_user_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     settings: z
       .lazy(() => unmarshalJobSettingsSchema)
       .nullish()
       .transform(v => v ?? undefined),
     created_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_state: z
       .lazy(() => unmarshalTriggerStateSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    has_more: z.boolean().optional(),
-    effective_budget_policy_id: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
+    has_more: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_details: z
       .array(z.lazy(() => unmarshalTriggerDetailsSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobId: d.job_id,
@@ -6828,22 +7129,29 @@ export const unmarshalBaseJobSchema: z.ZodType<BaseJob> = z
 export const unmarshalBaseRunSchema: z.ZodType<BaseRun> = z
   .object({
     job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    creator_user_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     number_in_job: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     original_attempt_run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     state: z
       .lazy(() => unmarshalRunStateSchema)
       .nullish()
@@ -6862,73 +7170,129 @@ export const unmarshalBaseRunSchema: z.ZodType<BaseRun> = z
       .transform(v => v ?? undefined),
     job_parameters: z
       .array(z.lazy(() => unmarshalRun_JobLevelParametersSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     overriding_parameters: z
       .lazy(() => unmarshalRunParametersSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    trigger: z.string().optional(),
+    trigger: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_info: z
       .lazy(() => unmarshalRunTriggerInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    run_name: z.string().optional(),
-    run_page_url: z.string().optional(),
-    run_type: z.string().optional(),
-    tasks: z.array(z.lazy(() => unmarshalRunTaskSchema)).optional(),
-    description: z.string().optional(),
-    attempt_number: z.number().optional(),
-    job_clusters: z.array(z.lazy(() => unmarshalJobClusterSchema)).optional(),
+    run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_page_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tasks: z
+      .array(z.lazy(() => unmarshalRunTaskSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    attempt_number: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_clusters: z
+      .array(z.lazy(() => unmarshalJobClusterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     git_source: z
       .lazy(() => unmarshalGitSourceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    repair_history: z.array(z.lazy(() => unmarshalRepairSchema)).optional(),
+    repair_history: z
+      .array(z.lazy(() => unmarshalRepairSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalRunStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
     job_run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    has_more: z.boolean().optional(),
-    effective_performance_target: z.string().optional(),
-    duration_target: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    has_more: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     environment_variables: z
       .array(z.lazy(() => unmarshalJobEnvironmentVariablesSchema))
-      .optional(),
-    deployment_id: z.string().optional(),
-    version_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    deployment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     setup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     execution_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     cleanup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     queue_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobId: d.job_id,
@@ -6971,17 +7335,59 @@ export const unmarshalBaseRunSchema: z.ZodType<BaseRun> = z
     queueDuration: d.queue_duration,
   }));
 
+export const unmarshalCancelAllRunsRequestSchema: z.ZodType<CancelAllRunsRequest> =
+  z
+    .object({
+      job_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      all_queued_runs: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      jobId: d.job_id,
+      allQueuedRuns: d.all_queued_runs,
+    }));
+
 export const unmarshalCancelAllRunsResponseSchema: z.ZodType<CancelAllRunsResponse> =
   z.object({});
 
+export const unmarshalCancelRunRequestSchema: z.ZodType<CancelRunRequest> = z
+  .object({
+    run_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+  }));
+
 export const unmarshalCancelRunResponseSchema: z.ZodType<CancelRunResponse> =
+  z.object({});
+
+export const unmarshalCleanRoomTaskRunLifeCycleStateSchema: z.ZodType<CleanRoomTaskRunLifeCycleState> =
+  z.object({});
+
+export const unmarshalCleanRoomTaskRunResultStateSchema: z.ZodType<CleanRoomTaskRunResultState> =
   z.object({});
 
 export const unmarshalCleanRoomTaskRunStateSchema: z.ZodType<CleanRoomTaskRunState> =
   z
     .object({
-      life_cycle_state: z.string().optional(),
-      result_state: z.string().optional(),
+      life_cycle_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      result_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       lifeCycleState: d.life_cycle_state,
@@ -6991,10 +7397,22 @@ export const unmarshalCleanRoomTaskRunStateSchema: z.ZodType<CleanRoomTaskRunSta
 export const unmarshalCleanRoomsNotebookTaskSchema: z.ZodType<CleanRoomsNotebookTask> =
   z
     .object({
-      clean_room_name: z.string().optional(),
-      notebook_name: z.string().optional(),
-      etag: z.string().optional(),
-      notebook_base_parameters: z.record(z.string(), z.string()).optional(),
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_base_parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       cleanRoomName: d.clean_room_name,
@@ -7028,8 +7446,14 @@ export const unmarshalCleanRoomsNotebookTask_CleanRoomsNotebookTaskOutputSchema:
 
 export const unmarshalClusterInstanceSchema: z.ZodType<ClusterInstance> = z
   .object({
-    cluster_id: z.string().optional(),
-    spark_context_id: z.string().optional(),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_context_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     clusterId: d.cluster_id,
@@ -7038,9 +7462,18 @@ export const unmarshalClusterInstanceSchema: z.ZodType<ClusterInstance> = z
 
 export const unmarshalClusterLogConfSchema: z.ZodType<ClusterLogConf> = z
   .object({
-    dbfs: z.lazy(() => unmarshalDbfsStorageInfoSchema).optional(),
-    s3: z.lazy(() => unmarshalS3StorageInfoSchema).optional(),
-    volumes: z.lazy(() => unmarshalVolumesStorageInfoSchema).optional(),
+    dbfs: z
+      .lazy(() => unmarshalDbfsStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    s3: z
+      .lazy(() => unmarshalS3StorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    volumes: z
+      .lazy(() => unmarshalVolumesStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.dbfs, d.s3, d.volumes].filter(v => v !== undefined).length <= 1,
@@ -7059,10 +7492,22 @@ export const unmarshalClusterLogConfSchema: z.ZodType<ClusterLogConf> = z
 
 export const unmarshalClusterSpecSchema: z.ZodType<ClusterSpec> = z
   .object({
-    existing_cluster_id: z.string().optional(),
-    new_cluster: z.lazy(() => unmarshalClusterSpec_NewClusterSchema).optional(),
-    job_cluster_key: z.string().optional(),
-    libraries: z.array(z.lazy(() => unmarshalLibrarySchema)).optional(),
+    existing_cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    new_cluster: z
+      .lazy(() => unmarshalClusterSpec_NewClusterSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_cluster_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    libraries: z
+      .array(z.lazy(() => unmarshalLibrarySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -7093,10 +7538,22 @@ export const unmarshalClusterSpecSchema: z.ZodType<ClusterSpec> = z
 export const unmarshalClusterSpec_NewClusterSchema: z.ZodType<ClusterSpec_NewCluster> =
   z
     .object({
-      apply_policy_default_values: z.boolean().optional(),
-      cluster_name: z.string().optional(),
-      spark_version: z.string().optional(),
-      spark_conf: z.record(z.string(), z.string()).optional(),
+      apply_policy_default_values: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_conf: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_attributes: z
         .lazy(() => unmarshalAwsAttributesSchema)
         .nullish()
@@ -7109,8 +7566,14 @@ export const unmarshalClusterSpec_NewClusterSchema: z.ZodType<ClusterSpec_NewClu
         .lazy(() => unmarshalGcpAttributesSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      node_type_id: z.string().optional(),
-      driver_node_type_id: z.string().optional(),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       worker_node_type_flexibility: z
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
@@ -7119,41 +7582,106 @@ export const unmarshalClusterSpec_NewClusterSchema: z.ZodType<ClusterSpec_NewClu
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      ssh_public_keys: z.array(z.string()).optional(),
-      custom_tags: z.record(z.string(), z.string()).optional(),
+      ssh_public_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       cluster_log_conf: z
         .lazy(() => unmarshalClusterLogConfSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      spark_env_vars: z.record(z.string(), z.string()).optional(),
-      autotermination_minutes: z.number().optional(),
-      enable_elastic_disk: z.boolean().optional(),
+      spark_env_vars: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       init_scripts: z
         .array(z.lazy(() => unmarshalInitScriptInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       docker_image: z
         .lazy(() => unmarshalDockerImageSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      instance_pool_id: z.string().optional(),
-      single_user_name: z.string().optional(),
-      policy_id: z.string().optional(),
-      enable_local_disk_encryption: z.boolean().optional(),
-      driver_instance_pool_id: z.string().optional(),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      single_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_local_disk_encryption: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       workload_type: z
         .lazy(() => unmarshalWorkloadTypeSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      data_security_mode: z.string().optional(),
-      runtime_engine: z.string().optional(),
-      kind: z.string().optional(),
-      use_ml_runtime: z.boolean().optional(),
-      is_single_node: z.boolean().optional(),
-      remote_disk_throughput: z.number().optional(),
-      total_initial_remote_disk_size: z.number().optional(),
-      dependency_mode: z.string().optional(),
-      num_workers: z.number().optional(),
-      autoscale: z.lazy(() => unmarshalAutoScaleSchema).optional(),
+      data_security_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runtime_engine: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      use_ml_runtime: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_single_node: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dependency_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscale: z
+        .lazy(() => unmarshalAutoScaleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -7204,14 +7732,27 @@ export const unmarshalClusterSpec_NewClusterSchema: z.ZodType<ClusterSpec_NewClu
 
 export const unmarshalCompletedJobSchema: z.ZodType<CompletedJob> = z
   .object({
-    workspace_id: z.string().optional(),
-    job_id: z.string().optional(),
-    run_id: z.string().optional(),
-    termination_code: z.string().optional(),
+    workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    termination_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     completion_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     workspaceId: d.workspace_id,
@@ -7223,7 +7764,10 @@ export const unmarshalCompletedJobSchema: z.ZodType<CompletedJob> = z
 
 export const unmarshalComputeSchema: z.ZodType<Compute> = z
   .object({
-    hardware_accelerator: z.string().optional(),
+    hardware_accelerator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     hardwareAccelerator: d.hardware_accelerator,
@@ -7231,9 +7775,19 @@ export const unmarshalComputeSchema: z.ZodType<Compute> = z
 
 export const unmarshalComputeConfigSchema: z.ZodType<ComputeConfig> = z
   .object({
-    num_gpus: z.number().optional(),
-    gpu_node_pool_id: z.string().optional(),
-    gpu_type: z.string().optional(),
+    num_gpus: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    gpu_node_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    gpu_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     numGpus: d.num_gpus,
@@ -7243,9 +7797,19 @@ export const unmarshalComputeConfigSchema: z.ZodType<ComputeConfig> = z
 
 export const unmarshalComputeSpecSchema: z.ZodType<ComputeSpec> = z
   .object({
-    accelerator_type: z.string().optional(),
-    accelerator_count: z.number().optional(),
-    provisioned_capacity_id: z.string().optional(),
+    accelerator_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    accelerator_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    provisioned_capacity_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     acceleratorType: d.accelerator_type,
@@ -7255,10 +7819,22 @@ export const unmarshalComputeSpecSchema: z.ZodType<ComputeSpec> = z
 
 export const unmarshalConditionTaskSchema: z.ZodType<ConditionTask> = z
   .object({
-    op: z.string().optional(),
-    left: z.string().optional(),
-    right: z.string().optional(),
-    outcome: z.string().optional(),
+    op: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    left: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    right: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    outcome: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     op: d.op,
@@ -7270,8 +7846,14 @@ export const unmarshalConditionTaskSchema: z.ZodType<ConditionTask> = z
 export const unmarshalContinuousSettingsSchema: z.ZodType<ContinuousSettings> =
   z
     .object({
-      pause_status: z.string().optional(),
-      task_retry_mode: z.string().optional(),
+      pause_status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      task_retry_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       maintenance_window: z
         .lazy(() => unmarshalMaintenanceWindowSchema)
         .nullish()
@@ -7286,7 +7868,10 @@ export const unmarshalContinuousSettingsSchema: z.ZodType<ContinuousSettings> =
 export const unmarshalContinuousTriggerConfigurationSchema: z.ZodType<ContinuousTriggerConfiguration> =
   z
     .object({
-      task_retry_mode: z.string().optional(),
+      task_retry_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       maintenance_window: z
         .lazy(() => unmarshalMaintenanceWindowSchema)
         .nullish()
@@ -7300,12 +7885,20 @@ export const unmarshalContinuousTriggerConfigurationSchema: z.ZodType<Continuous
 export const unmarshalContinuousTriggerStateSchema: z.ZodType<ContinuousTriggerState> =
   z
     .object({
-      consecutive_failures: z.number().optional(),
+      consecutive_failures: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
       next_attempt_ms: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      is_backing_off: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_backing_off: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       consecutiveFailures: d.consecutive_failures,
@@ -7313,12 +7906,193 @@ export const unmarshalContinuousTriggerStateSchema: z.ZodType<ContinuousTriggerS
       isBackingOff: d.is_backing_off,
     }));
 
+export const unmarshalCreateJobRequestSchema: z.ZodType<CreateJobRequest> = z
+  .object({
+    access_control_list: z
+      .array(z.lazy(() => unmarshalAccessControlRequestSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    email_notifications: z
+      .lazy(() => unmarshalJobEmailNotificationsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    webhook_notifications: z
+      .lazy(() => unmarshalWebhookNotificationsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    notification_settings: z
+      .lazy(() => unmarshalNotificationSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    timeout_seconds: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    health: z
+      .lazy(() => unmarshalJobsHealthRulesSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    schedule: z
+      .lazy(() => unmarshalCronScheduleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    trigger: z
+      .lazy(() => unmarshalTriggerSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    continuous: z
+      .lazy(() => unmarshalContinuousSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_concurrent_runs: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tasks: z
+      .array(z.lazy(() => unmarshalTaskSettingsSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_clusters: z
+      .array(z.lazy(() => unmarshalJobClusterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_source: z
+      .lazy(() => unmarshalGitSourceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    queue: z
+      .lazy(() => unmarshalQueueSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .array(z.lazy(() => unmarshalJobLevelParameterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as: z
+      .lazy(() => unmarshalJobRunAsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    edit_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    deployment: z
+      .lazy(() => unmarshalJobDeploymentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    environments: z
+      .array(z.lazy(() => unmarshalJobEnvironmentSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    triggers: z
+      .array(z.lazy(() => unmarshalTriggerConfigurationSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    environment_variables: z
+      .array(z.lazy(() => unmarshalJobEnvironmentVariablesSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_retries: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    min_retry_interval_millis: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    retry_on_timeout: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disable_auto_optimization: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    accessControlList: d.access_control_list,
+    name: d.name,
+    description: d.description,
+    emailNotifications: d.email_notifications,
+    webhookNotifications: d.webhook_notifications,
+    notificationSettings: d.notification_settings,
+    timeoutSeconds: d.timeout_seconds,
+    health: d.health,
+    schedule: d.schedule,
+    trigger: d.trigger,
+    continuous: d.continuous,
+    maxConcurrentRuns: d.max_concurrent_runs,
+    tasks: d.tasks,
+    jobClusters: d.job_clusters,
+    gitSource: d.git_source,
+    tags: d.tags,
+    format: d.format,
+    queue: d.queue,
+    parameters: d.parameters,
+    runAs: d.run_as,
+    editMode: d.edit_mode,
+    deployment: d.deployment,
+    environments: d.environments,
+    budgetPolicyId: d.budget_policy_id,
+    usagePolicyId: d.usage_policy_id,
+    performanceTarget: d.performance_target,
+    durationTarget: d.duration_target,
+    parentPath: d.parent_path,
+    triggers: d.triggers,
+    environmentVariables: d.environment_variables,
+    maxRetries: d.max_retries,
+    minRetryIntervalMillis: d.min_retry_interval_millis,
+    retryOnTimeout: d.retry_on_timeout,
+    disableAutoOptimization: d.disable_auto_optimization,
+  }));
+
 export const unmarshalCreateJobResponseSchema: z.ZodType<CreateJobResponse> = z
   .object({
     job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobId: d.job_id,
@@ -7326,9 +8100,18 @@ export const unmarshalCreateJobResponseSchema: z.ZodType<CreateJobResponse> = z
 
 export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
   .object({
-    quartz_cron_expression: z.string().optional(),
-    timezone_id: z.string().optional(),
-    pause_status: z.string().optional(),
+    quartz_cron_expression: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timezone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     sql_condition: z
       .lazy(() => unmarshalSqlConditionConfigurationSchema)
       .nullish()
@@ -7344,8 +8127,14 @@ export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
 export const unmarshalCronTriggerConfigurationSchema: z.ZodType<CronTriggerConfiguration> =
   z
     .object({
-      quartz_cron_expression: z.string().optional(),
-      timezone_id: z.string().optional(),
+      quartz_cron_expression: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      timezone_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       quartzCronExpression: d.quartz_cron_expression,
@@ -7355,10 +8144,14 @@ export const unmarshalCronTriggerConfigurationSchema: z.ZodType<CronTriggerConfi
 export const unmarshalDashboardPageSnapshotSchema: z.ZodType<DashboardPageSnapshot> =
   z
     .object({
-      page_display_name: z.string().optional(),
+      page_display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       widget_error_details: z
         .array(z.lazy(() => unmarshalWidgetErrorDetailSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pageDisplayName: d.page_display_name,
@@ -7371,9 +8164,18 @@ export const unmarshalDashboardTaskSchema: z.ZodType<DashboardTask> = z
       .lazy(() => unmarshalSubscriptionSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    warehouse_id: z.string().optional(),
-    dashboard_id: z.string().optional(),
-    filters: z.record(z.string(), z.string()).optional(),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    filters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     subscription: d.subscription,
@@ -7387,7 +8189,8 @@ export const unmarshalDashboardTaskOutputSchema: z.ZodType<DashboardTaskOutput> 
     .object({
       page_snapshots: z
         .array(z.lazy(() => unmarshalDashboardPageSnapshotSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pageSnapshots: d.page_snapshots,
@@ -7395,7 +8198,10 @@ export const unmarshalDashboardTaskOutputSchema: z.ZodType<DashboardTaskOutput> 
 
 export const unmarshalDbfsStorageInfoSchema: z.ZodType<DbfsStorageInfo> = z
   .object({
-    destination: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -7404,10 +8210,23 @@ export const unmarshalDbfsStorageInfoSchema: z.ZodType<DbfsStorageInfo> = z
 export const unmarshalDbtCloudJobRunStepSchema: z.ZodType<DbtCloudJobRunStep> =
   z
     .object({
-      index: z.number().optional(),
-      name: z.string().optional(),
-      status: z.string().optional(),
-      logs: z.string().optional(),
+      index: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      logs: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       index: d.index,
@@ -7419,10 +8238,14 @@ export const unmarshalDbtCloudJobRunStepSchema: z.ZodType<DbtCloudJobRunStep> =
 export const unmarshalDbtCloudTaskSchema: z.ZodType<DbtCloudTask> = z
   .object({
     dbt_cloud_job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    connection_resource_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    connection_resource_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dbtCloudJobId: d.dbt_cloud_job_id,
@@ -7433,13 +8256,18 @@ export const unmarshalDbtCloudTaskOutputSchema: z.ZodType<DbtCloudTaskOutput> =
   z
     .object({
       dbt_cloud_job_run_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      dbt_cloud_job_run_url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      dbt_cloud_job_run_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       dbt_cloud_job_run_output: z
         .array(z.lazy(() => unmarshalDbtCloudJobRunStepSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dbtCloudJobRunId: d.dbt_cloud_job_run_id,
@@ -7450,12 +8278,31 @@ export const unmarshalDbtCloudTaskOutputSchema: z.ZodType<DbtCloudTaskOutput> =
 export const unmarshalDbtPlatformJobRunStepSchema: z.ZodType<DbtPlatformJobRunStep> =
   z
     .object({
-      index: z.number().optional(),
-      name: z.string().optional(),
-      status: z.string().optional(),
-      logs: z.string().optional(),
-      name_truncated: z.boolean().optional(),
-      logs_truncated: z.boolean().optional(),
+      index: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      logs: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name_truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      logs_truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       index: d.index,
@@ -7468,8 +8315,14 @@ export const unmarshalDbtPlatformJobRunStepSchema: z.ZodType<DbtPlatformJobRunSt
 
 export const unmarshalDbtPlatformTaskSchema: z.ZodType<DbtPlatformTask> = z
   .object({
-    dbt_platform_job_id: z.string().optional(),
-    connection_resource_name: z.string().optional(),
+    dbt_platform_job_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    connection_resource_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dbtPlatformJobId: d.dbt_platform_job_id,
@@ -7479,12 +8332,22 @@ export const unmarshalDbtPlatformTaskSchema: z.ZodType<DbtPlatformTask> = z
 export const unmarshalDbtPlatformTaskOutputSchema: z.ZodType<DbtPlatformTaskOutput> =
   z
     .object({
-      dbt_platform_job_run_id: z.string().optional(),
-      dbt_platform_job_run_url: z.string().optional(),
+      dbt_platform_job_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dbt_platform_job_run_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       dbt_platform_job_run_output: z
         .array(z.lazy(() => unmarshalDbtPlatformJobRunStepSchema))
-        .optional(),
-      steps_truncated: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      steps_truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dbtPlatformJobRunId: d.dbt_platform_job_run_id,
@@ -7495,13 +8358,34 @@ export const unmarshalDbtPlatformTaskOutputSchema: z.ZodType<DbtPlatformTaskOutp
 
 export const unmarshalDbtTaskSchema: z.ZodType<DbtTask> = z
   .object({
-    project_directory: z.string().optional(),
-    commands: z.array(z.string()).optional(),
-    schema: z.string().optional(),
-    warehouse_id: z.string().optional(),
-    profiles_directory: z.string().optional(),
-    catalog: z.string().optional(),
-    source: z.string().optional(),
+    project_directory: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    commands: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    profiles_directory: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     projectDirectory: d.project_directory,
@@ -7517,25 +8401,64 @@ export const unmarshalDbtTaskSchema: z.ZodType<DbtTask> = z
 export const unmarshalDbtTask_DbtTaskOutputSchema: z.ZodType<DbtTask_DbtTaskOutput> =
   z
     .object({
-      artifacts_link: z.string().optional(),
-      artifacts_headers: z.record(z.string(), z.string()).optional(),
+      artifacts_link: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      artifacts_headers: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       artifactsLink: d.artifacts_link,
       artifactsHeaders: d.artifacts_headers,
     }));
 
+export const unmarshalDeleteJobRequestSchema: z.ZodType<DeleteJobRequest> = z
+  .object({
+    job_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    jobId: d.job_id,
+  }));
+
 export const unmarshalDeleteJobResponseSchema: z.ZodType<DeleteJobResponse> =
   z.object({});
+
+export const unmarshalDeleteRunRequestSchema: z.ZodType<DeleteRunRequest> = z
+  .object({
+    run_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+  }));
 
 export const unmarshalDeleteRunResponseSchema: z.ZodType<DeleteRunResponse> =
   z.object({});
 
 export const unmarshalDeltaTableSourceSchema: z.ZodType<DeltaTableSource> = z
   .object({
-    table_name: z.string().optional(),
-    input_column: z.string().optional(),
-    merge_key_columns: z.array(z.string()).optional(),
+    table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    merge_key_columns: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tableName: d.table_name,
@@ -7545,12 +8468,18 @@ export const unmarshalDeltaTableSourceSchema: z.ZodType<DeltaTableSource> = z
 
 export const unmarshalDeploymentSpecSchema: z.ZodType<DeploymentSpec> = z
   .object({
-    command_path: z.string().optional(),
+    command_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     compute: z
       .lazy(() => unmarshalComputeSpecSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     commandPath: d.command_path,
@@ -7560,8 +8489,14 @@ export const unmarshalDeploymentSpecSchema: z.ZodType<DeploymentSpec> = z
 
 export const unmarshalDockerBasicAuthSchema: z.ZodType<DockerBasicAuth> = z
   .object({
-    username: z.string().optional(),
-    password: z.string().optional(),
+    username: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    password: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     username: d.username,
@@ -7570,8 +8505,14 @@ export const unmarshalDockerBasicAuthSchema: z.ZodType<DockerBasicAuth> = z
 
 export const unmarshalDockerImageSchema: z.ZodType<DockerImage> = z
   .object({
-    url: z.string().optional(),
-    basic_auth: z.lazy(() => unmarshalDockerBasicAuthSchema).optional(),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    basic_auth: z
+      .lazy(() => unmarshalDockerBasicAuthSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     url: d.url,
@@ -7581,10 +8522,31 @@ export const unmarshalDockerImageSchema: z.ZodType<DockerImage> = z
         : undefined,
   }));
 
+export const unmarshalEnforcePolicyComplianceForJobSchema: z.ZodType<EnforcePolicyComplianceForJob> =
+  z
+    .object({
+      job_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      validate_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      jobId: d.job_id,
+      validateOnly: d.validate_only,
+    }));
+
 export const unmarshalEnforcePolicyComplianceResponseSchema: z.ZodType<EnforcePolicyComplianceResponse> =
   z
     .object({
-      has_changes: z.boolean().optional(),
+      has_changes: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       job_cluster_changes: z
         .array(
           z.lazy(
@@ -7592,7 +8554,8 @@ export const unmarshalEnforcePolicyComplianceResponseSchema: z.ZodType<EnforcePo
               unmarshalEnforcePolicyComplianceResponse_JobClusterSettingsChangeSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       settings: z
         .lazy(() => unmarshalJobSettingsSchema)
         .nullish()
@@ -7608,9 +8571,18 @@ export const unmarshalEnforcePolicyComplianceResponseSchema: z.ZodType<EnforcePo
 export const unmarshalEnforcePolicyComplianceResponse_JobClusterSettingsChangeSchema: z.ZodType<EnforcePolicyComplianceResponse_JobClusterSettingsChange> =
   z
     .object({
-      field: z.string().optional(),
-      previous_value: z.string().optional(),
-      new_value: z.string().optional(),
+      field: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      previous_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       field: d.field,
@@ -7620,13 +8592,34 @@ export const unmarshalEnforcePolicyComplianceResponse_JobClusterSettingsChangeSc
 
 export const unmarshalEnvironmentSchema: z.ZodType<Environment> = z
   .object({
-    client: z.string().optional(),
-    dependencies: z.array(z.string()).optional(),
-    base_environment: z.string().optional(),
-    environment_version: z.string().optional(),
-    java_dependencies: z.array(z.string()).optional(),
-    project_environment: z.string().optional(),
-    image_uri: z.string().optional(),
+    client: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dependencies: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    base_environment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    environment_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    java_dependencies: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    project_environment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    image_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     client: d.client,
@@ -7638,9 +8631,29 @@ export const unmarshalEnvironmentSchema: z.ZodType<Environment> = z
     imageUri: d.image_uri,
   }));
 
+export const unmarshalExportRunRequestSchema: z.ZodType<ExportRunRequest> = z
+  .object({
+    run_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    views_to_export: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    viewsToExport: d.views_to_export,
+  }));
+
 export const unmarshalExportRunResponseSchema: z.ZodType<ExportRunResponse> = z
   .object({
-    views: z.array(z.lazy(() => unmarshalViewItemSchema)).optional(),
+    views: z
+      .array(z.lazy(() => unmarshalViewItemSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     views: d.views,
@@ -7649,9 +8662,20 @@ export const unmarshalExportRunResponseSchema: z.ZodType<ExportRunResponse> = z
 export const unmarshalFileArrivalTriggerConfigurationSchema: z.ZodType<FileArrivalTriggerConfiguration> =
   z
     .object({
-      url: z.string().optional(),
-      min_time_between_triggers_seconds: z.number().optional(),
-      wait_after_last_change_seconds: z.number().optional(),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_time_between_triggers_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      wait_after_last_change_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       url: d.url,
@@ -7662,7 +8686,10 @@ export const unmarshalFileArrivalTriggerConfigurationSchema: z.ZodType<FileArriv
 export const unmarshalFileArrivalTriggerStateSchema: z.ZodType<FileArrivalTriggerState> =
   z
     .object({
-      using_file_events: z.boolean().optional(),
+      using_file_events: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       usingFileEvents: d.using_file_events,
@@ -7670,8 +8697,15 @@ export const unmarshalFileArrivalTriggerStateSchema: z.ZodType<FileArrivalTrigge
 
 export const unmarshalForEachTaskSchema: z.ZodType<ForEachTask> = z
   .object({
-    inputs: z.string().optional(),
-    concurrency: z.number().optional(),
+    inputs: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    concurrency: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     task: z
       .lazy(() => unmarshalTaskSettingsSchema)
       .nullish()
@@ -7685,14 +8719,41 @@ export const unmarshalForEachTaskSchema: z.ZodType<ForEachTask> = z
 
 export const unmarshalGcpAttributesSchema: z.ZodType<GcpAttributes> = z
   .object({
-    use_preemptible_executors: z.boolean().optional(),
-    google_service_account: z.string().optional(),
-    boot_disk_size: z.number().optional(),
-    availability: z.string().optional(),
-    zone_id: z.string().optional(),
-    local_ssd_count: z.number().optional(),
-    first_on_demand: z.number().optional(),
-    confidential_compute_type: z.string().optional(),
+    use_preemptible_executors: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    google_service_account: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    boot_disk_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    availability: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    zone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    local_ssd_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    first_on_demand: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    confidential_compute_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     usePreemptibleExecutors: d.use_preemptible_executors,
@@ -7707,7 +8768,10 @@ export const unmarshalGcpAttributesSchema: z.ZodType<GcpAttributes> = z
 
 export const unmarshalGcsStorageInfoSchema: z.ZodType<GcsStorageInfo> = z
   .object({
-    destination: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -7715,17 +8779,38 @@ export const unmarshalGcsStorageInfoSchema: z.ZodType<GcsStorageInfo> = z
 
 export const unmarshalGenAiComputeTaskSchema: z.ZodType<GenAiComputeTask> = z
   .object({
-    dl_runtime_image: z.string().optional(),
+    dl_runtime_image: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     compute: z
       .lazy(() => unmarshalComputeConfigSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    command: z.string().optional(),
-    source: z.string().optional(),
-    training_script_path: z.string().optional(),
-    yaml_parameters_file_path: z.string().optional(),
-    yaml_parameters: z.string().optional(),
-    mlflow_experiment_name: z.string().optional(),
+    command: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    training_script_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    yaml_parameters_file_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    yaml_parameters: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mlflow_experiment_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dlRuntimeImage: d.dl_runtime_image,
@@ -7738,33 +8823,76 @@ export const unmarshalGenAiComputeTaskSchema: z.ZodType<GenAiComputeTask> = z
     mlflowExperimentName: d.mlflow_experiment_name,
   }));
 
+export const unmarshalGetJobRequestSchema: z.ZodType<GetJobRequest> = z
+  .object({
+    job_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_trigger_state: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    jobId: d.job_id,
+    includeTriggerState: d.include_trigger_state,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalGetJobResponseSchema: z.ZodType<GetJobResponse> = z
   .object({
-    next_page_token: z.string().optional(),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    creator_user_name: z.string().optional(),
-    run_as_user_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     settings: z
       .lazy(() => unmarshalJobSettingsSchema)
       .nullish()
       .transform(v => v ?? undefined),
     created_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_state: z
       .lazy(() => unmarshalTriggerStateSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    has_more: z.boolean().optional(),
-    effective_budget_policy_id: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
+    has_more: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_details: z
       .array(z.lazy(() => unmarshalTriggerDetailsSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     nextPageToken: d.next_page_token,
@@ -7780,15 +8908,47 @@ export const unmarshalGetJobResponseSchema: z.ZodType<GetJobResponse> = z
     triggerDetails: d.trigger_details,
   }));
 
+export const unmarshalGetPolicyComplianceForJobRequestSchema: z.ZodType<GetPolicyComplianceForJobRequest> =
+  z
+    .object({
+      job_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      jobId: d.job_id,
+    }));
+
 export const unmarshalGetPolicyComplianceForJobResponseSchema: z.ZodType<GetPolicyComplianceForJobResponse> =
   z
     .object({
-      is_compliant: z.boolean().optional(),
-      violations: z.record(z.string(), z.string()).optional(),
+      is_compliant: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      violations: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       isCompliant: d.is_compliant,
       violations: d.violations,
+    }));
+
+export const unmarshalGetRunOutputRequestSchema: z.ZodType<GetRunOutputRequest> =
+  z
+    .object({
+      run_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      runId: d.run_id,
     }));
 
 export const unmarshalGetRunOutputResponseSchema: z.ZodType<GetRunOutputResponse> =
@@ -7798,41 +8958,73 @@ export const unmarshalGetRunOutputResponseSchema: z.ZodType<GetRunOutputResponse
         .lazy(() => unmarshalRunSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      error: z.string().optional(),
-      info: z.string().optional(),
+      error: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      info: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       notebook_output: z
         .lazy(() => unmarshalNotebookTask_NotebookOutputSchema)
-        .optional(),
-      sql_output: z.lazy(() => unmarshalSqlTask_SqlOutputSchema).optional(),
-      dbt_output: z.lazy(() => unmarshalDbtTask_DbtTaskOutputSchema).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_output: z
+        .lazy(() => unmarshalSqlTask_SqlOutputSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      dbt_output: z
+        .lazy(() => unmarshalDbtTask_DbtTaskOutputSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       run_job_output: z
         .lazy(() => unmarshalRunJobTask_RunJobTaskOutputSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       clean_rooms_notebook_output: z
         .lazy(
           () =>
             unmarshalCleanRoomsNotebookTask_CleanRoomsNotebookTaskOutputSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       dashboard_output: z
         .lazy(() => unmarshalDashboardTaskOutputSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       dbt_cloud_output: z
         .lazy(() => unmarshalDbtCloudTaskOutputSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       dbt_platform_output: z
         .lazy(() => unmarshalDbtPlatformTaskOutputSchema)
-        .optional(),
-      alert_output: z.lazy(() => unmarshalAlertTaskOutputSchema).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      alert_output: z
+        .lazy(() => unmarshalAlertTaskOutputSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       ai_runtime_task_output: z
         .lazy(() => unmarshalAiRuntimeTaskOutputSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       ai_function_task_output: z
         .lazy(() => unmarshalAiFunctionTaskOutputSchema)
-        .optional(),
-      logs: z.string().optional(),
-      logs_truncated: z.boolean().optional(),
-      error_trace: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      logs: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      logs_truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_trace: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -7912,26 +9104,63 @@ export const unmarshalGetRunOutputResponseSchema: z.ZodType<GetRunOutputResponse
       errorTrace: d.error_trace,
     }));
 
+export const unmarshalGetRunRequestSchema: z.ZodType<GetRunRequest> = z
+  .object({
+    run_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_history: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_resolved_values: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    includeHistory: d.include_history,
+    includeResolvedValues: d.include_resolved_values,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalGetRunResponseSchema: z.ZodType<GetRunResponse> = z
   .object({
-    next_page_token: z.string().optional(),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    creator_user_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     number_in_job: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     original_attempt_run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     state: z
       .lazy(() => unmarshalRunStateSchema)
       .nullish()
@@ -7950,73 +9179,129 @@ export const unmarshalGetRunResponseSchema: z.ZodType<GetRunResponse> = z
       .transform(v => v ?? undefined),
     job_parameters: z
       .array(z.lazy(() => unmarshalRun_JobLevelParametersSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     overriding_parameters: z
       .lazy(() => unmarshalRunParametersSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    trigger: z.string().optional(),
+    trigger: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_info: z
       .lazy(() => unmarshalRunTriggerInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    run_name: z.string().optional(),
-    run_page_url: z.string().optional(),
-    run_type: z.string().optional(),
-    tasks: z.array(z.lazy(() => unmarshalRunTaskSchema)).optional(),
-    description: z.string().optional(),
-    attempt_number: z.number().optional(),
-    job_clusters: z.array(z.lazy(() => unmarshalJobClusterSchema)).optional(),
+    run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_page_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tasks: z
+      .array(z.lazy(() => unmarshalRunTaskSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    attempt_number: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_clusters: z
+      .array(z.lazy(() => unmarshalJobClusterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     git_source: z
       .lazy(() => unmarshalGitSourceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    repair_history: z.array(z.lazy(() => unmarshalRepairSchema)).optional(),
+    repair_history: z
+      .array(z.lazy(() => unmarshalRepairSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalRunStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
     job_run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    has_more: z.boolean().optional(),
-    effective_performance_target: z.string().optional(),
-    duration_target: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    has_more: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     environment_variables: z
       .array(z.lazy(() => unmarshalJobEnvironmentVariablesSchema))
-      .optional(),
-    deployment_id: z.string().optional(),
-    version_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    deployment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     setup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     execution_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     cleanup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     queue_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     nextPageToken: d.next_page_token,
@@ -8063,7 +9348,10 @@ export const unmarshalGetRunResponseSchema: z.ZodType<GetRunResponse> = z
 export const unmarshalGitMetadataSnapshotSchema: z.ZodType<GitMetadataSnapshot> =
   z
     .object({
-      used_commit: z.string().optional(),
+      used_commit: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       usedCommit: d.used_commit,
@@ -8071,11 +9359,26 @@ export const unmarshalGitMetadataSnapshotSchema: z.ZodType<GitMetadataSnapshot> 
 
 export const unmarshalGitSourceSchema: z.ZodType<GitSource> = z
   .object({
-    git_url: z.string().optional(),
-    git_provider: z.string().optional(),
-    git_branch: z.string().optional(),
-    git_tag: z.string().optional(),
-    git_commit: z.string().optional(),
+    git_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_provider: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_branch: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_tag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_commit: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     git_snapshot: z
       .lazy(() => unmarshalGitMetadataSnapshotSchema)
       .nullish()
@@ -8113,13 +9416,34 @@ export const unmarshalGitSourceSchema: z.ZodType<GitSource> = z
 
 export const unmarshalInitScriptInfoSchema: z.ZodType<InitScriptInfo> = z
   .object({
-    dbfs: z.lazy(() => unmarshalDbfsStorageInfoSchema).optional(),
-    s3: z.lazy(() => unmarshalS3StorageInfoSchema).optional(),
-    file: z.lazy(() => unmarshalLocalFileInfoSchema).optional(),
-    gcs: z.lazy(() => unmarshalGcsStorageInfoSchema).optional(),
-    abfss: z.lazy(() => unmarshalAdlsgen2InfoSchema).optional(),
-    workspace: z.lazy(() => unmarshalWorkspaceStorageInfoSchema).optional(),
-    volumes: z.lazy(() => unmarshalVolumesStorageInfoSchema).optional(),
+    dbfs: z
+      .lazy(() => unmarshalDbfsStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    s3: z
+      .lazy(() => unmarshalS3StorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    file: z
+      .lazy(() => unmarshalLocalFileInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    gcs: z
+      .lazy(() => unmarshalGcsStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    abfss: z
+      .lazy(() => unmarshalAdlsgen2InfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace: z
+      .lazy(() => unmarshalWorkspaceStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    volumes: z
+      .lazy(() => unmarshalVolumesStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -8149,12 +9473,18 @@ export const unmarshalInitScriptInfoSchema: z.ZodType<InitScriptInfo> = z
 
 export const unmarshalJobClusterSchema: z.ZodType<JobCluster> = z
   .object({
-    job_cluster_key: z.string().optional(),
+    job_cluster_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     new_cluster: z
       .lazy(() => unmarshalClusterSpec_NewClusterSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    serverless_compute_id: z.string().optional(),
+    serverless_compute_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     serverless_compute: z
       .lazy(() => unmarshalJobCluster_ServerlessComputeSchema)
       .nullish()
@@ -8171,7 +9501,10 @@ export const unmarshalJobClusterSchema: z.ZodType<JobCluster> = z
 export const unmarshalJobCluster_ServerlessComputeSchema: z.ZodType<JobCluster_ServerlessCompute> =
   z
     .object({
-      policy_id: z.string().optional(),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policyId: d.policy_id,
@@ -8186,8 +9519,12 @@ export const unmarshalJobCompletionTriggerConfigurationSchema: z.ZodType<JobComp
             () => unmarshalJobCompletionTriggerConfiguration_MonitoredJobSchema
           )
         )
-        .optional(),
-      if_status: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      if_status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       jobs: d.jobs,
@@ -8198,8 +9535,14 @@ export const unmarshalJobCompletionTriggerConfigurationSchema: z.ZodType<JobComp
 export const unmarshalJobCompletionTriggerConfiguration_MonitoredJobSchema: z.ZodType<JobCompletionTriggerConfiguration_MonitoredJob> =
   z
     .object({
-      workspace_id: z.string().optional(),
-      job_id: z.string().optional(),
+      workspace_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      job_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceId: d.workspace_id,
@@ -8211,7 +9554,8 @@ export const unmarshalJobCompletionTriggerRunInfoDetailsSchema: z.ZodType<JobCom
     .object({
       completed_jobs: z
         .array(z.lazy(() => unmarshalCompletedJobSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       completedJobs: d.completed_jobs,
@@ -8226,7 +9570,8 @@ export const unmarshalJobCompletionTriggerStateSchema: z.ZodType<JobCompletionTr
             () => unmarshalJobCompletionTriggerState_MonitoredJobStateSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       monitoredJobStates: d.monitored_job_states,
@@ -8236,17 +9581,39 @@ export const unmarshalJobCompletionTriggerStateSchema: z.ZodType<JobCompletionTr
 export const unmarshalJobCompletionTriggerState_MonitoredJobStateSchema: z.ZodType<JobCompletionTriggerState_MonitoredJobState> =
   z
     .object({
-      workspace_id: z.string().optional(),
-      job_id: z.string().optional(),
+      workspace_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      job_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       last_seen_completion_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      last_seen_run_id: z.string().optional(),
-      has_seen_completion: z.boolean().optional(),
-      last_seen_result: z.string().optional(),
-      is_deleted: z.boolean().optional(),
-      latest_non_matching_result: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_seen_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      has_seen_completion: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_seen_result: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      latest_non_matching_result: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceId: d.workspace_id,
@@ -8261,10 +9628,22 @@ export const unmarshalJobCompletionTriggerState_MonitoredJobStateSchema: z.ZodTy
 
 export const unmarshalJobDeploymentSchema: z.ZodType<JobDeployment> = z
   .object({
-    kind: z.string().optional(),
-    metadata_file_path: z.string().optional(),
-    deployment_id: z.string().optional(),
-    version_id: z.string().optional(),
+    kind: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metadata_file_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    deployment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     kind: d.kind,
@@ -8276,14 +9655,38 @@ export const unmarshalJobDeploymentSchema: z.ZodType<JobDeployment> = z
 export const unmarshalJobEmailNotificationsSchema: z.ZodType<JobEmailNotifications> =
   z
     .object({
-      on_start: z.array(z.string()).optional(),
-      on_success: z.array(z.string()).optional(),
-      on_failure: z.array(z.string()).optional(),
-      on_duration_warning_threshold_exceeded: z.array(z.string()).optional(),
-      on_streaming_backlog_exceeded: z.array(z.string()).optional(),
-      on_maintenance_start: z.array(z.string()).optional(),
-      on_maintenance_complete: z.array(z.string()).optional(),
-      no_alert_for_skipped_runs: z.boolean().optional(),
+      on_start: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_success: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_failure: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_duration_warning_threshold_exceeded: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_streaming_backlog_exceeded: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_maintenance_start: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_maintenance_complete: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      no_alert_for_skipped_runs: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       onStart: d.on_start,
@@ -8299,7 +9702,10 @@ export const unmarshalJobEmailNotificationsSchema: z.ZodType<JobEmailNotificatio
 
 export const unmarshalJobEnvironmentSchema: z.ZodType<JobEnvironment> = z
   .object({
-    environment_key: z.string().optional(),
+    environment_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     spec: z
       .lazy(() => unmarshalEnvironmentSchema)
       .nullish()
@@ -8313,7 +9719,10 @@ export const unmarshalJobEnvironmentSchema: z.ZodType<JobEnvironment> = z
 export const unmarshalJobEnvironmentVariablesSchema: z.ZodType<JobEnvironmentVariables> =
   z
     .object({
-      environment_variables_key: z.string().optional(),
+      environment_variables_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       spec: z
         .lazy(() => unmarshalJobEnvironmentVariablesSpecSchema)
         .nullish()
@@ -8327,8 +9736,14 @@ export const unmarshalJobEnvironmentVariablesSchema: z.ZodType<JobEnvironmentVar
 export const unmarshalJobEnvironmentVariablesSpecSchema: z.ZodType<JobEnvironmentVariablesSpec> =
   z
     .object({
-      variables: z.record(z.string(), z.string()).optional(),
-      files: z.array(z.string()).optional(),
+      variables: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      files: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       variables: d.variables,
@@ -8337,8 +9752,14 @@ export const unmarshalJobEnvironmentVariablesSpecSchema: z.ZodType<JobEnvironmen
 
 export const unmarshalJobLevelParameterSchema: z.ZodType<JobLevelParameter> = z
   .object({
-    name: z.string().optional(),
-    default: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -8347,9 +9768,18 @@ export const unmarshalJobLevelParameterSchema: z.ZodType<JobLevelParameter> = z
 
 export const unmarshalJobRunAsSchema: z.ZodType<JobRunAs> = z
   .object({
-    user_name: z.string().optional(),
-    service_principal_name: z.string().optional(),
-    group_name: z.string().optional(),
+    user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    group_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -8374,8 +9804,14 @@ export const unmarshalJobRunAsSchema: z.ZodType<JobRunAs> = z
 
 export const unmarshalJobSettingsSchema: z.ZodType<JobSettings> = z
   .object({
-    name: z.string().optional(),
-    description: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     email_notifications: z
       .lazy(() => unmarshalJobEmailNotificationsSchema)
       .nullish()
@@ -8388,7 +9824,11 @@ export const unmarshalJobSettingsSchema: z.ZodType<JobSettings> = z
       .lazy(() => unmarshalNotificationSettingsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    timeout_seconds: z.number().optional(),
+    timeout_seconds: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     health: z
       .lazy(() => unmarshalJobsHealthRulesSchema)
       .nullish()
@@ -8405,49 +9845,101 @@ export const unmarshalJobSettingsSchema: z.ZodType<JobSettings> = z
       .lazy(() => unmarshalContinuousSettingsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    max_concurrent_runs: z.number().optional(),
-    tasks: z.array(z.lazy(() => unmarshalTaskSettingsSchema)).optional(),
-    job_clusters: z.array(z.lazy(() => unmarshalJobClusterSchema)).optional(),
+    max_concurrent_runs: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tasks: z
+      .array(z.lazy(() => unmarshalTaskSettingsSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_clusters: z
+      .array(z.lazy(() => unmarshalJobClusterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     git_source: z
       .lazy(() => unmarshalGitSourceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    tags: z.record(z.string(), z.string()).optional(),
-    format: z.string().optional(),
+    tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     queue: z
       .lazy(() => unmarshalQueueSettingsSchema)
       .nullish()
       .transform(v => v ?? undefined),
     parameters: z
       .array(z.lazy(() => unmarshalJobLevelParameterSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_as: z
       .lazy(() => unmarshalJobRunAsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    edit_mode: z.string().optional(),
+    edit_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     deployment: z
       .lazy(() => unmarshalJobDeploymentSchema)
       .nullish()
       .transform(v => v ?? undefined),
     environments: z
       .array(z.lazy(() => unmarshalJobEnvironmentSchema))
-      .optional(),
-    budget_policy_id: z.string().optional(),
-    usage_policy_id: z.string().optional(),
-    performance_target: z.string().optional(),
-    duration_target: z.string().optional(),
-    parent_path: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     triggers: z
       .array(z.lazy(() => unmarshalTriggerConfigurationSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     environment_variables: z
       .array(z.lazy(() => unmarshalJobEnvironmentVariablesSchema))
-      .optional(),
-    max_retries: z.number().optional(),
-    min_retry_interval_millis: z.number().optional(),
-    retry_on_timeout: z.boolean().optional(),
-    disable_auto_optimization: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_retries: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    min_retry_interval_millis: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    retry_on_timeout: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disable_auto_optimization: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -8487,9 +9979,18 @@ export const unmarshalJobSettingsSchema: z.ZodType<JobSettings> = z
 
 export const unmarshalJobSourceSchema: z.ZodType<JobSource> = z
   .object({
-    job_config_path: z.string().optional(),
-    import_from_git_branch: z.string().optional(),
-    dirty_state: z.string().optional(),
+    job_config_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    import_from_git_branch: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dirty_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobConfigPath: d.job_config_path,
@@ -8505,12 +10006,19 @@ export const unmarshalJobSourceSchema: z.ZodType<JobSource> = z
 
 export const unmarshalJobsHealthRuleSchema: z.ZodType<JobsHealthRule> = z
   .object({
-    metric: z.string().optional(),
-    op: z.string().optional(),
+    metric: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    op: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     value: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     metric: d.metric,
@@ -8520,7 +10028,10 @@ export const unmarshalJobsHealthRuleSchema: z.ZodType<JobsHealthRule> = z
 
 export const unmarshalJobsHealthRulesSchema: z.ZodType<JobsHealthRules> = z
   .object({
-    rules: z.array(z.lazy(() => unmarshalJobsHealthRuleSchema)).optional(),
+    rules: z
+      .array(z.lazy(() => unmarshalJobsHealthRuleSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     rules: d.rules,
@@ -8528,13 +10039,34 @@ export const unmarshalJobsHealthRulesSchema: z.ZodType<JobsHealthRules> = z
 
 export const unmarshalLibrarySchema: z.ZodType<Library> = z
   .object({
-    jar: z.string().optional(),
-    egg: z.string().optional(),
-    pypi: z.lazy(() => unmarshalPythonPyPiLibrarySchema).optional(),
-    maven: z.lazy(() => unmarshalMavenLibrarySchema).optional(),
-    cran: z.lazy(() => unmarshalRCranLibrarySchema).optional(),
-    whl: z.string().optional(),
-    requirements: z.string().optional(),
+    jar: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    egg: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pypi: z
+      .lazy(() => unmarshalPythonPyPiLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    maven: z
+      .lazy(() => unmarshalMavenLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    cran: z
+      .lazy(() => unmarshalRCranLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    whl: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    requirements: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -8565,16 +10097,46 @@ export const unmarshalLibrarySchema: z.ZodType<Library> = z
                     : undefined,
   }));
 
+export const unmarshalListJobComplianceForPolicySchema: z.ZodType<ListJobComplianceForPolicy> =
+  z
+    .object({
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policyId: d.policy_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalListJobComplianceForPolicy_JobComplianceSchema: z.ZodType<ListJobComplianceForPolicy_JobCompliance> =
   z
     .object({
       job_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      is_compliant: z.boolean().optional(),
-      violations: z.record(z.string(), z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_compliant: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      violations: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       jobId: d.job_id,
@@ -8589,9 +10151,16 @@ export const unmarshalListJobComplianceResponseSchema: z.ZodType<ListJobComplian
         .array(
           z.lazy(() => unmarshalListJobComplianceForPolicy_JobComplianceSchema)
         )
-        .optional(),
-      next_page_token: z.string().optional(),
-      prev_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      prev_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       jobs: d.jobs,
@@ -8599,12 +10168,57 @@ export const unmarshalListJobComplianceResponseSchema: z.ZodType<ListJobComplian
       prevPageToken: d.prev_page_token,
     }));
 
+export const unmarshalListJobsRequestSchema: z.ZodType<ListJobsRequest> = z
+  .object({
+    offset: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    limit: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    expand_tasks: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    offset: d.offset,
+    limit: d.limit,
+    expandTasks: d.expand_tasks,
+    name: d.name,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalListJobsResponseSchema: z.ZodType<ListJobsResponse> = z
   .object({
-    jobs: z.array(z.lazy(() => unmarshalBaseJobSchema)).optional(),
-    has_more: z.boolean().optional(),
-    next_page_token: z.string().optional(),
-    prev_page_token: z.string().optional(),
+    jobs: z
+      .array(z.lazy(() => unmarshalBaseJobSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    has_more: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    prev_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobs: d.jobs,
@@ -8613,12 +10227,95 @@ export const unmarshalListJobsResponseSchema: z.ZodType<ListJobsResponse> = z
     prevPageToken: d.prev_page_token,
   }));
 
+export const unmarshalListRunsRequestSchema: z.ZodType<ListRunsRequest> = z
+  .object({
+    job_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    active_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    completed_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    offset: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    limit: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    expand_tasks: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    start_time_from: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    start_time_to: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .refine(
+    d =>
+      [d.active_only, d.completed_only].filter(v => v !== undefined).length <=
+      1,
+    {message: 'ListRunsRequest.StateConstraint: multiple oneof members set'}
+  )
+  .transform(d => ({
+    jobId: d.job_id,
+    stateConstraint:
+      d.active_only !== undefined
+        ? {$case: 'activeOnly' as const, activeOnly: d.active_only}
+        : d.completed_only !== undefined
+          ? {$case: 'completedOnly' as const, completedOnly: d.completed_only}
+          : undefined,
+    offset: d.offset,
+    limit: d.limit,
+    runType: d.run_type,
+    expandTasks: d.expand_tasks,
+    startTimeFrom: d.start_time_from,
+    startTimeTo: d.start_time_to,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalListRunsResponseSchema: z.ZodType<ListRunsResponse> = z
   .object({
-    runs: z.array(z.lazy(() => unmarshalBaseRunSchema)).optional(),
-    has_more: z.boolean().optional(),
-    next_page_token: z.string().optional(),
-    prev_page_token: z.string().optional(),
+    runs: z
+      .array(z.lazy(() => unmarshalBaseRunSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    has_more: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    prev_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     runs: d.runs,
@@ -8629,7 +10326,10 @@ export const unmarshalListRunsResponseSchema: z.ZodType<ListRunsResponse> = z
 
 export const unmarshalLocalFileInfoSchema: z.ZodType<LocalFileInfo> = z
   .object({
-    destination: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -8637,8 +10337,14 @@ export const unmarshalLocalFileInfoSchema: z.ZodType<LocalFileInfo> = z
 
 export const unmarshalLogAnalyticsInfoSchema: z.ZodType<LogAnalyticsInfo> = z
   .object({
-    log_analytics_workspace_id: z.string().optional(),
-    log_analytics_primary_key: z.string().optional(),
+    log_analytics_workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    log_analytics_primary_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     logAnalyticsWorkspaceId: d.log_analytics_workspace_id,
@@ -8647,9 +10353,19 @@ export const unmarshalLogAnalyticsInfoSchema: z.ZodType<LogAnalyticsInfo> = z
 
 export const unmarshalMaintenanceWindowSchema: z.ZodType<MaintenanceWindow> = z
   .object({
-    start_hour: z.number().optional(),
-    day_of_week: z.string().optional(),
-    timezone_id: z.string().optional(),
+    start_hour: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    day_of_week: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timezone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     startHour: d.start_hour,
@@ -8659,9 +10375,18 @@ export const unmarshalMaintenanceWindowSchema: z.ZodType<MaintenanceWindow> = z
 
 export const unmarshalMavenLibrarySchema: z.ZodType<MavenLibrary> = z
   .object({
-    coordinates: z.string().optional(),
-    repo: z.string().optional(),
-    exclusions: z.array(z.string()).optional(),
+    coordinates: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exclusions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     coordinates: d.coordinates,
@@ -8672,11 +10397,28 @@ export const unmarshalMavenLibrarySchema: z.ZodType<MavenLibrary> = z
 export const unmarshalModelTriggerConfigurationSchema: z.ZodType<ModelTriggerConfiguration> =
   z
     .object({
-      securable_name: z.string().optional(),
-      aliases: z.array(z.string()).optional(),
-      condition: z.string().optional(),
-      min_time_between_triggers_seconds: z.number().optional(),
-      wait_after_last_change_seconds: z.number().optional(),
+      securable_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aliases: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      condition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_time_between_triggers_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      wait_after_last_change_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       securableName: d.securable_name,
@@ -8692,8 +10434,14 @@ export const unmarshalModelTriggerStateSchema: z.ZodType<ModelTriggerState> =
 export const unmarshalNodeTypeFlexibilitySchema: z.ZodType<NodeTypeFlexibility> =
   z
     .object({
-      alternate_node_type_ids: z.array(z.string()).optional(),
-      aws_context_id: z.string().optional(),
+      alternate_node_type_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_context_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       alternateNodeTypeIds: d.alternate_node_type_ids,
@@ -8702,10 +10450,22 @@ export const unmarshalNodeTypeFlexibilitySchema: z.ZodType<NodeTypeFlexibility> 
 
 export const unmarshalNotebookTaskSchema: z.ZodType<NotebookTask> = z
   .object({
-    notebook_path: z.string().optional(),
-    base_parameters: z.record(z.string(), z.string()).optional(),
-    source: z.string().optional(),
-    warehouse_id: z.string().optional(),
+    notebook_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    base_parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     notebookPath: d.notebook_path,
@@ -8718,8 +10478,14 @@ export const unmarshalNotebookTaskSchema: z.ZodType<NotebookTask> = z
 export const unmarshalNotebookTask_NotebookOutputSchema: z.ZodType<NotebookTask_NotebookOutput> =
   z
     .object({
-      result: z.string().optional(),
-      truncated: z.boolean().optional(),
+      result: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       result: d.result,
@@ -8729,9 +10495,18 @@ export const unmarshalNotebookTask_NotebookOutputSchema: z.ZodType<NotebookTask_
 export const unmarshalNotificationSettingsSchema: z.ZodType<NotificationSettings> =
   z
     .object({
-      no_alert_for_skipped_runs: z.boolean().optional(),
-      no_alert_for_canceled_runs: z.boolean().optional(),
-      alert_on_last_attempt: z.boolean().optional(),
+      no_alert_for_skipped_runs: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      no_alert_for_canceled_runs: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alert_on_last_attempt: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       noAlertForSkippedRuns: d.no_alert_for_skipped_runs,
@@ -8741,12 +10516,19 @@ export const unmarshalNotificationSettingsSchema: z.ZodType<NotificationSettings
 
 export const unmarshalOutputSchemaInfoSchema: z.ZodType<OutputSchemaInfo> = z
   .object({
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     expiration_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     catalogName: d.catalog_name,
@@ -8756,22 +10538,42 @@ export const unmarshalOutputSchemaInfoSchema: z.ZodType<OutputSchemaInfo> = z
 
 export const unmarshalPerTriggerStateSchema: z.ZodType<PerTriggerState> = z
   .object({
-    periodic: z.lazy(() => unmarshalPeriodicTriggerStateSchema).optional(),
-    schedule: z.lazy(() => unmarshalScheduleTriggerStateSchema).optional(),
-    continuous: z.lazy(() => unmarshalContinuousTriggerStateSchema).optional(),
+    periodic: z
+      .lazy(() => unmarshalPeriodicTriggerStateSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    schedule: z
+      .lazy(() => unmarshalScheduleTriggerStateSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    continuous: z
+      .lazy(() => unmarshalContinuousTriggerStateSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     file_arrival: z
       .lazy(() => unmarshalFileArrivalTriggerStateSchema)
-      .optional(),
-    table_update: z.lazy(() => unmarshalTableTriggerStateSchema).optional(),
-    model: z.lazy(() => unmarshalModelTriggerStateSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_update: z
+      .lazy(() => unmarshalTableTriggerStateSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    model: z
+      .lazy(() => unmarshalModelTriggerStateSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     job_completion: z
       .lazy(() => unmarshalJobCompletionTriggerStateSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     sql_condition: z
       .lazy(() => unmarshalSqlConditionStateSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    pause_status: z.string().optional(),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -8810,11 +10612,21 @@ export const unmarshalPerTriggerStateSchema: z.ZodType<PerTriggerState> = z
     pauseStatus: d.pause_status,
   }));
 
+export const unmarshalPerformanceTargetSchema: z.ZodType<PerformanceTarget> =
+  z.object({});
+
 export const unmarshalPeriodicTriggerConfigurationSchema: z.ZodType<PeriodicTriggerConfiguration> =
   z
     .object({
-      interval: z.number().optional(),
-      unit: z.string().optional(),
+      interval: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      unit: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       interval: d.interval,
@@ -8825,9 +10637,10 @@ export const unmarshalPeriodicTriggerStateSchema: z.ZodType<PeriodicTriggerState
   z
     .object({
       next_run_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       nextRunTime: d.next_run_time,
@@ -8836,11 +10649,26 @@ export const unmarshalPeriodicTriggerStateSchema: z.ZodType<PeriodicTriggerState
 export const unmarshalPipelineParametersSchema: z.ZodType<PipelineParameters> =
   z
     .object({
-      full_refresh: z.boolean().optional(),
-      refresh_selection: z.array(z.string()).optional(),
-      full_refresh_selection: z.array(z.string()).optional(),
-      reset_checkpoint_selection: z.array(z.string()).optional(),
-      refresh_flow_selection: z.array(z.string()).optional(),
+      full_refresh: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_refresh_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      reset_checkpoint_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_flow_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       fullRefresh: d.full_refresh,
@@ -8852,13 +10680,34 @@ export const unmarshalPipelineParametersSchema: z.ZodType<PipelineParameters> =
 
 export const unmarshalPipelineTaskSchema: z.ZodType<PipelineTask> = z
   .object({
-    pipeline_id: z.string().optional(),
-    parameters: z.record(z.string(), z.string()).optional(),
-    full_refresh: z.boolean().optional(),
-    refresh_selection: z.array(z.string()).optional(),
-    full_refresh_selection: z.array(z.string()).optional(),
-    reset_checkpoint_selection: z.array(z.string()).optional(),
-    refresh_flow_selection: z.array(z.string()).optional(),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_refresh: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    refresh_selection: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_refresh_selection: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    reset_checkpoint_selection: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    refresh_flow_selection: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     pipelineId: d.pipeline_id,
@@ -8872,11 +10721,26 @@ export const unmarshalPipelineTaskSchema: z.ZodType<PipelineTask> = z
 
 export const unmarshalPowerBiModelSchema: z.ZodType<PowerBiModel> = z
   .object({
-    workspace_name: z.string().optional(),
-    model_name: z.string().optional(),
-    storage_mode: z.string().optional(),
-    authentication_method: z.string().optional(),
-    overwrite_existing: z.boolean().optional(),
+    workspace_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    model_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    authentication_method: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    overwrite_existing: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     workspaceName: d.workspace_name,
@@ -8888,10 +10752,22 @@ export const unmarshalPowerBiModelSchema: z.ZodType<PowerBiModel> = z
 
 export const unmarshalPowerBiTableSchema: z.ZodType<PowerBiTable> = z
   .object({
-    name: z.string().optional(),
-    catalog: z.string().optional(),
-    schema: z.string().optional(),
-    storage_mode: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -8902,14 +10778,26 @@ export const unmarshalPowerBiTableSchema: z.ZodType<PowerBiTable> = z
 
 export const unmarshalPowerBiTaskSchema: z.ZodType<PowerBiTask> = z
   .object({
-    tables: z.array(z.lazy(() => unmarshalPowerBiTableSchema)).optional(),
-    warehouse_id: z.string().optional(),
+    tables: z
+      .array(z.lazy(() => unmarshalPowerBiTableSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     power_bi_model: z
       .lazy(() => unmarshalPowerBiModelSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    connection_resource_name: z.string().optional(),
-    refresh_after_update: z.boolean().optional(),
+    connection_resource_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    refresh_after_update: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tables: d.tables,
@@ -8924,8 +10812,12 @@ export const unmarshalPythonOperatorTaskSchema: z.ZodType<PythonOperatorTask> =
     .object({
       parameters: z
         .array(z.lazy(() => unmarshalPythonOperatorTask_ParameterSchema))
-        .optional(),
-      main: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      main: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
@@ -8936,8 +10828,14 @@ export const unmarshalPythonOperatorTaskSchema: z.ZodType<PythonOperatorTask> =
 export const unmarshalPythonOperatorTask_ParameterSchema: z.ZodType<PythonOperatorTask_Parameter> =
   z
     .object({
-      name: z.string().optional(),
-      value: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -8946,8 +10844,14 @@ export const unmarshalPythonOperatorTask_ParameterSchema: z.ZodType<PythonOperat
 
 export const unmarshalPythonPyPiLibrarySchema: z.ZodType<PythonPyPiLibrary> = z
   .object({
-    package: z.string().optional(),
-    repo: z.string().optional(),
+    package: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     package: d.package,
@@ -8956,10 +10860,22 @@ export const unmarshalPythonPyPiLibrarySchema: z.ZodType<PythonPyPiLibrary> = z
 
 export const unmarshalPythonWheelTaskSchema: z.ZodType<PythonWheelTask> = z
   .object({
-    package_name: z.string().optional(),
-    entry_point: z.string().optional(),
-    parameters: z.array(z.string()).optional(),
-    named_parameters: z.record(z.string(), z.string()).optional(),
+    package_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    entry_point: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    named_parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     packageName: d.package_name,
@@ -8970,9 +10886,18 @@ export const unmarshalPythonWheelTaskSchema: z.ZodType<PythonWheelTask> = z
 
 export const unmarshalQualifiedNameSchema: z.ZodType<QualifiedName> = z
   .object({
-    catalog: z.string().optional(),
-    schema: z.string().optional(),
-    table: z.string().optional(),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     catalog: d.catalog,
@@ -8982,17 +10907,29 @@ export const unmarshalQualifiedNameSchema: z.ZodType<QualifiedName> = z
 
 export const unmarshalQueueDetailsSchema: z.ZodType<QueueDetails> = z
   .object({
-    code: z.string().optional(),
-    message: z.string().optional(),
+    code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     code: d.code,
     message: d.message,
   }));
 
+export const unmarshalQueueDetailsCodeSchema: z.ZodType<QueueDetailsCode> =
+  z.object({});
+
 export const unmarshalQueueSettingsSchema: z.ZodType<QueueSettings> = z
   .object({
-    enabled: z.boolean().optional(),
+    enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     enabled: d.enabled,
@@ -9000,8 +10937,14 @@ export const unmarshalQueueSettingsSchema: z.ZodType<QueueSettings> = z
 
 export const unmarshalRCranLibrarySchema: z.ZodType<RCranLibrary> = z
   .object({
-    package: z.string().optional(),
-    repo: z.string().optional(),
+    package: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     package: d.package,
@@ -9010,33 +10953,45 @@ export const unmarshalRCranLibrarySchema: z.ZodType<RCranLibrary> = z
 
 export const unmarshalRepairSchema: z.ZodType<Repair> = z
   .object({
-    type: z.string().optional(),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     state: z
       .lazy(() => unmarshalRunStateSchema)
       .nullish()
       .transform(v => v ?? undefined),
     id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     task_run_ids: z
       .array(
-        z.union([z.number(), z.bigint(), z.string()]).transform(v => BigInt(v))
+        z
+          .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+          .transform(v => BigInt(v))
       )
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalRunStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    effective_performance_target: z.string().optional(),
+    effective_performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     type: d.type,
@@ -9049,15 +11004,121 @@ export const unmarshalRepairSchema: z.ZodType<Repair> = z
     effectivePerformanceTarget: d.effective_performance_target,
   }));
 
+export const unmarshalRepairRunRequestSchema: z.ZodType<RepairRunRequest> = z
+  .object({
+    run_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    latest_repair_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    rerun_tasks: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    rerun_all_failed_tasks: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    rerun_dependent_tasks: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_params: z
+      .lazy(() => unmarshalPipelineParametersSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    jar_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_submit_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_named_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_commands: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    latestRepairId: d.latest_repair_id,
+    rerunTasks: d.rerun_tasks,
+    jobParameters: d.job_parameters,
+    rerunAllFailedTasks: d.rerun_all_failed_tasks,
+    rerunDependentTasks: d.rerun_dependent_tasks,
+    performanceTarget: d.performance_target,
+    durationTarget: d.duration_target,
+    pipelineParams: d.pipeline_params,
+    jarParams: d.jar_params,
+    notebookParams: d.notebook_params,
+    pythonParams: d.python_params,
+    sparkSubmitParams: d.spark_submit_params,
+    pythonNamedParams: d.python_named_params,
+    sqlParams: d.sql_params,
+    dbtCommands: d.dbt_commands,
+  }));
+
 export const unmarshalRepairRunResponseSchema: z.ZodType<RepairRunResponse> = z
   .object({
     repair_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     repairId: d.repair_id,
+  }));
+
+export const unmarshalResetJobRequestSchema: z.ZodType<ResetJobRequest> = z
+  .object({
+    job_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    new_settings: z
+      .lazy(() => unmarshalJobSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    jobId: d.job_id,
+    newSettings: d.new_settings,
   }));
 
 export const unmarshalResetJobResponseSchema: z.ZodType<ResetJobResponse> =
@@ -9067,43 +11128,56 @@ export const unmarshalResolvedValuesSchema: z.ZodType<ResolvedValues> = z
   .object({
     notebook_task: z
       .lazy(() => unmarshalResolvedValues_NotebookTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     spark_jar_task: z
       .lazy(() => unmarshalResolvedValues_SparkJarTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     spark_python_task: z
       .lazy(() => unmarshalResolvedValues_SparkPythonTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     spark_submit_task: z
       .lazy(() => unmarshalResolvedValues_SparkSubmitTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     python_wheel_task: z
       .lazy(() => unmarshalResolvedValues_PythonWheelTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     dbt_task: z
       .lazy(() => unmarshalResolvedValues_DbtTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     sql_task: z
       .lazy(() => unmarshalResolvedValues_SqlTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_job_task: z
       .lazy(() => unmarshalResolvedValues_RunJobTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     condition_task: z
       .lazy(() => unmarshalResolvedValues_ConditionTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     simulation_task: z
       .lazy(() => unmarshalResolvedValues_SimulationTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     pipeline_task: z
       .lazy(() => unmarshalResolvedValues_PipelineTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     ai_runtime_task: z
       .lazy(() => unmarshalResolvedValues_AiRuntimeTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     ai_function_task: z
       .lazy(() => unmarshalResolvedValues_AiFunctionTaskResolvedValuesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -9203,8 +11277,14 @@ export const unmarshalResolvedValues_AiRuntimeTaskResolvedValuesSchema: z.ZodTyp
 export const unmarshalResolvedValues_ConditionTaskResolvedValuesSchema: z.ZodType<ResolvedValues_ConditionTaskResolvedValues> =
   z
     .object({
-      left: z.string().optional(),
-      right: z.string().optional(),
+      left: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      right: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       left: d.left,
@@ -9215,7 +11295,10 @@ export const unmarshalResolvedValues_ConditionTaskResolvedValuesSchema: z.ZodTyp
 export const unmarshalResolvedValues_DbtTaskResolvedValuesSchema: z.ZodType<ResolvedValues_DbtTaskResolvedValues> =
   z
     .object({
-      commands: z.array(z.string()).optional(),
+      commands: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       commands: d.commands,
@@ -9225,7 +11308,10 @@ export const unmarshalResolvedValues_DbtTaskResolvedValuesSchema: z.ZodType<Reso
 export const unmarshalResolvedValues_NotebookTaskResolvedValuesSchema: z.ZodType<ResolvedValues_NotebookTaskResolvedValues> =
   z
     .object({
-      base_parameters: z.record(z.string(), z.string()).optional(),
+      base_parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       baseParameters: d.base_parameters,
@@ -9235,7 +11321,10 @@ export const unmarshalResolvedValues_NotebookTaskResolvedValuesSchema: z.ZodType
 export const unmarshalResolvedValues_PipelineTaskResolvedValuesSchema: z.ZodType<ResolvedValues_PipelineTaskResolvedValues> =
   z
     .object({
-      parameters: z.record(z.string(), z.string()).optional(),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pipelineTaskParameters: d.parameters,
@@ -9245,8 +11334,14 @@ export const unmarshalResolvedValues_PipelineTaskResolvedValuesSchema: z.ZodType
 export const unmarshalResolvedValues_PythonWheelTaskResolvedValuesSchema: z.ZodType<ResolvedValues_PythonWheelTaskResolvedValues> =
   z
     .object({
-      parameters: z.array(z.string()).optional(),
-      named_parameters: z.record(z.string(), z.string()).optional(),
+      parameters: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      named_parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
@@ -9257,8 +11352,14 @@ export const unmarshalResolvedValues_PythonWheelTaskResolvedValuesSchema: z.ZodT
 export const unmarshalResolvedValues_RunJobTaskResolvedValuesSchema: z.ZodType<ResolvedValues_RunJobTaskResolvedValues> =
   z
     .object({
-      parameters: z.record(z.string(), z.string()).optional(),
-      job_parameters: z.record(z.string(), z.string()).optional(),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      job_parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
@@ -9269,7 +11370,10 @@ export const unmarshalResolvedValues_RunJobTaskResolvedValuesSchema: z.ZodType<R
 export const unmarshalResolvedValues_SimulationTaskResolvedValuesSchema: z.ZodType<ResolvedValues_SimulationTaskResolvedValues> =
   z
     .object({
-      parameters: z.record(z.string(), z.string()).optional(),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
@@ -9279,7 +11383,10 @@ export const unmarshalResolvedValues_SimulationTaskResolvedValuesSchema: z.ZodTy
 export const unmarshalResolvedValues_SparkJarTaskResolvedValuesSchema: z.ZodType<ResolvedValues_SparkJarTaskResolvedValues> =
   z
     .object({
-      parameters: z.array(z.string()).optional(),
+      parameters: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
@@ -9297,7 +11404,10 @@ export const unmarshalResolvedValues_SparkSubmitTaskResolvedValuesSchema: z.ZodT
 export const unmarshalResolvedValues_SqlTaskResolvedValuesSchema: z.ZodType<ResolvedValues_SqlTaskResolvedValues> =
   z
     .object({
-      parameters: z.record(z.string(), z.string()).optional(),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
@@ -9306,22 +11416,29 @@ export const unmarshalResolvedValues_SqlTaskResolvedValuesSchema: z.ZodType<Reso
 export const unmarshalRunSchema: z.ZodType<Run> = z
   .object({
     job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    creator_user_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     number_in_job: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     original_attempt_run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     state: z
       .lazy(() => unmarshalRunStateSchema)
       .nullish()
@@ -9340,73 +11457,129 @@ export const unmarshalRunSchema: z.ZodType<Run> = z
       .transform(v => v ?? undefined),
     job_parameters: z
       .array(z.lazy(() => unmarshalRun_JobLevelParametersSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     overriding_parameters: z
       .lazy(() => unmarshalRunParametersSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    trigger: z.string().optional(),
+    trigger: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_info: z
       .lazy(() => unmarshalRunTriggerInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    run_name: z.string().optional(),
-    run_page_url: z.string().optional(),
-    run_type: z.string().optional(),
-    tasks: z.array(z.lazy(() => unmarshalRunTaskSchema)).optional(),
-    description: z.string().optional(),
-    attempt_number: z.number().optional(),
-    job_clusters: z.array(z.lazy(() => unmarshalJobClusterSchema)).optional(),
+    run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_page_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tasks: z
+      .array(z.lazy(() => unmarshalRunTaskSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    attempt_number: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_clusters: z
+      .array(z.lazy(() => unmarshalJobClusterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     git_source: z
       .lazy(() => unmarshalGitSourceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    repair_history: z.array(z.lazy(() => unmarshalRepairSchema)).optional(),
+    repair_history: z
+      .array(z.lazy(() => unmarshalRepairSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalRunStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
     job_run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    has_more: z.boolean().optional(),
-    effective_performance_target: z.string().optional(),
-    duration_target: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    has_more: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     environment_variables: z
       .array(z.lazy(() => unmarshalJobEnvironmentVariablesSchema))
-      .optional(),
-    deployment_id: z.string().optional(),
-    version_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    deployment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     setup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     execution_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     cleanup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     queue_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobId: d.job_id,
@@ -9453,9 +11626,18 @@ export const unmarshalRunSchema: z.ZodType<Run> = z
 export const unmarshalRun_JobLevelParametersSchema: z.ZodType<Run_JobLevelParameters> =
   z
     .object({
-      name: z.string().optional(),
-      default: z.string().optional(),
-      value: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -9466,21 +11648,46 @@ export const unmarshalRun_JobLevelParametersSchema: z.ZodType<Run_JobLevelParame
 export const unmarshalRunJobTaskSchema: z.ZodType<RunJobTask> = z
   .object({
     job_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    job_parameters: z.record(z.string(), z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     pipeline_params: z
       .lazy(() => unmarshalPipelineParametersSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    jar_params: z.array(z.string()).optional(),
-    notebook_params: z.record(z.string(), z.string()).optional(),
-    python_params: z.array(z.string()).optional(),
-    spark_submit_params: z.array(z.string()).optional(),
-    python_named_params: z.record(z.string(), z.string()).optional(),
-    sql_params: z.record(z.string(), z.string()).optional(),
-    dbt_commands: z.array(z.string()).optional(),
+    jar_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_submit_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_named_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_commands: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobId: d.job_id,
@@ -9500,24 +11707,115 @@ export const unmarshalRunJobTask_RunJobTaskOutputSchema: z.ZodType<RunJobTask_Ru
   z
     .object({
       run_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       runId: d.run_id,
     }));
 
+export const unmarshalRunLifeCycleStateSchema: z.ZodType<RunLifeCycleState> =
+  z.object({});
+
+export const unmarshalRunLifecycleStateV2Schema: z.ZodType<RunLifecycleStateV2> =
+  z.object({});
+
+export const unmarshalRunNowRequestSchema: z.ZodType<RunNowRequest> = z
+  .object({
+    job_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    idempotency_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    queue: z
+      .lazy(() => unmarshalQueueSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    only: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_params: z
+      .lazy(() => unmarshalPipelineParametersSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    jar_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_submit_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_named_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_commands: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    jobId: d.job_id,
+    jobParameters: d.job_parameters,
+    idempotencyToken: d.idempotency_token,
+    queue: d.queue,
+    only: d.only,
+    performanceTarget: d.performance_target,
+    durationTarget: d.duration_target,
+    pipelineParams: d.pipeline_params,
+    jarParams: d.jar_params,
+    notebookParams: d.notebook_params,
+    pythonParams: d.python_params,
+    sparkSubmitParams: d.spark_submit_params,
+    pythonNamedParams: d.python_named_params,
+    sqlParams: d.sql_params,
+    dbtCommands: d.dbt_commands,
+  }));
+
 export const unmarshalRunNowResponseSchema: z.ZodType<RunNowResponse> = z
   .object({
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     number_in_job: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     runId: d.run_id,
@@ -9530,13 +11828,34 @@ export const unmarshalRunParametersSchema: z.ZodType<RunParameters> = z
       .lazy(() => unmarshalPipelineParametersSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    jar_params: z.array(z.string()).optional(),
-    notebook_params: z.record(z.string(), z.string()).optional(),
-    python_params: z.array(z.string()).optional(),
-    spark_submit_params: z.array(z.string()).optional(),
-    python_named_params: z.record(z.string(), z.string()).optional(),
-    sql_params: z.record(z.string(), z.string()).optional(),
-    dbt_commands: z.array(z.string()).optional(),
+    jar_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_submit_params: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_named_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_params: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_commands: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     pipelineParams: d.pipeline_params,
@@ -9549,13 +11868,31 @@ export const unmarshalRunParametersSchema: z.ZodType<RunParameters> = z
     dbtCommands: d.dbt_commands,
   }));
 
+export const unmarshalRunResultStateSchema: z.ZodType<RunResultState> =
+  z.object({});
+
 export const unmarshalRunStateSchema: z.ZodType<RunState> = z
   .object({
-    life_cycle_state: z.string().optional(),
-    result_state: z.string().optional(),
-    state_message: z.string().optional(),
-    user_cancelled_or_timedout: z.boolean().optional(),
-    queue_reason: z.string().optional(),
+    life_cycle_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    result_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_cancelled_or_timedout: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    queue_reason: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     lifeCycleState: d.life_cycle_state,
@@ -9567,7 +11904,10 @@ export const unmarshalRunStateSchema: z.ZodType<RunState> = z
 
 export const unmarshalRunStatusSchema: z.ZodType<RunStatus> = z
   .object({
-    state: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     termination_details: z
       .lazy(() => unmarshalTerminationDetailsSchema)
       .nullish()
@@ -9586,19 +11926,27 @@ export const unmarshalRunStatusSchema: z.ZodType<RunStatus> = z
 export const unmarshalRunTaskSchema: z.ZodType<RunTask> = z
   .object({
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     state: z
       .lazy(() => unmarshalRunStateSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    run_page_url: z.string().optional(),
+    run_page_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     cluster_instance: z
       .lazy(() => unmarshalClusterInstanceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    attempt_number: z.number().optional(),
+    attempt_number: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     git_source: z
       .lazy(() => unmarshalGitSourceSchema)
       .nullish()
@@ -9611,12 +11959,31 @@ export const unmarshalRunTaskSchema: z.ZodType<RunTask> = z
       .lazy(() => unmarshalRunStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    effective_performance_target: z.string().optional(),
-    task_key: z.string().optional(),
-    description: z.string().optional(),
-    depends_on: z.array(z.lazy(() => unmarshalTaskDependencySchema)).optional(),
-    run_if: z.string().optional(),
-    timeout_seconds: z.number().optional(),
+    effective_performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    task_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    depends_on: z
+      .array(z.lazy(() => unmarshalTaskDependencySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_if: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timeout_seconds: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     email_notifications: z
       .lazy(() => unmarshalJobEmailNotificationsSchema)
       .nullish()
@@ -9633,76 +12000,175 @@ export const unmarshalRunTaskSchema: z.ZodType<RunTask> = z
       .lazy(() => unmarshalWebhookNotificationsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    environment_key: z.string().optional(),
-    disabled: z.boolean().optional(),
+    environment_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     compute: z
       .lazy(() => unmarshalComputeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    environment_variables_key: z.string().optional(),
-    notebook_task: z.lazy(() => unmarshalNotebookTaskSchema).optional(),
-    spark_jar_task: z.lazy(() => unmarshalSparkJarTaskSchema).optional(),
-    spark_python_task: z.lazy(() => unmarshalSparkPythonTaskSchema).optional(),
-    spark_submit_task: z.lazy(() => unmarshalSparkSubmitTaskSchema).optional(),
-    pipeline_task: z.lazy(() => unmarshalPipelineTaskSchema).optional(),
-    python_wheel_task: z.lazy(() => unmarshalPythonWheelTaskSchema).optional(),
-    dbt_task: z.lazy(() => unmarshalDbtTaskSchema).optional(),
-    sql_task: z.lazy(() => unmarshalSqlTaskSchema).optional(),
-    run_job_task: z.lazy(() => unmarshalRunJobTaskSchema).optional(),
-    condition_task: z.lazy(() => unmarshalConditionTaskSchema).optional(),
-    for_each_task: z.lazy(() => unmarshalForEachTaskSchema).optional(),
+    environment_variables_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook_task: z
+      .lazy(() => unmarshalNotebookTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_jar_task: z
+      .lazy(() => unmarshalSparkJarTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_python_task: z
+      .lazy(() => unmarshalSparkPythonTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_submit_task: z
+      .lazy(() => unmarshalSparkSubmitTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_task: z
+      .lazy(() => unmarshalPipelineTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_wheel_task: z
+      .lazy(() => unmarshalPythonWheelTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_task: z
+      .lazy(() => unmarshalDbtTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_task: z
+      .lazy(() => unmarshalSqlTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_job_task: z
+      .lazy(() => unmarshalRunJobTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    condition_task: z
+      .lazy(() => unmarshalConditionTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    for_each_task: z
+      .lazy(() => unmarshalForEachTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     clean_rooms_notebook_task: z
       .lazy(() => unmarshalCleanRoomsNotebookTaskSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     gen_ai_compute_task: z
       .lazy(() => unmarshalGenAiComputeTaskSchema)
-      .optional(),
-    alert_task: z.lazy(() => unmarshalAlertTaskSchema).optional(),
-    power_bi_task: z.lazy(() => unmarshalPowerBiTaskSchema).optional(),
-    dashboard_task: z.lazy(() => unmarshalDashboardTaskSchema).optional(),
-    dbt_cloud_task: z.lazy(() => unmarshalDbtCloudTaskSchema).optional(),
-    dbt_platform_task: z.lazy(() => unmarshalDbtPlatformTaskSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    alert_task: z
+      .lazy(() => unmarshalAlertTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    power_bi_task: z
+      .lazy(() => unmarshalPowerBiTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard_task: z
+      .lazy(() => unmarshalDashboardTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_cloud_task: z
+      .lazy(() => unmarshalDbtCloudTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_platform_task: z
+      .lazy(() => unmarshalDbtPlatformTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     python_operator_task: z
       .lazy(() => unmarshalPythonOperatorTaskSchema)
-      .optional(),
-    ai_runtime_task: z.lazy(() => unmarshalAiRuntimeTaskSchema).optional(),
-    ai_function_task: z.lazy(() => unmarshalAiFunctionTaskSchema).optional(),
-    existing_cluster_id: z.string().optional(),
-    new_cluster: z.lazy(() => unmarshalClusterSpec_NewClusterSchema).optional(),
-    job_cluster_key: z.string().optional(),
-    libraries: z.array(z.lazy(() => unmarshalLibrarySchema)).optional(),
-    max_retries: z.number().optional(),
-    min_retry_interval_millis: z.number().optional(),
-    retry_on_timeout: z.boolean().optional(),
-    disable_auto_optimization: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_runtime_task: z
+      .lazy(() => unmarshalAiRuntimeTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_function_task: z
+      .lazy(() => unmarshalAiFunctionTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    existing_cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    new_cluster: z
+      .lazy(() => unmarshalClusterSpec_NewClusterSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_cluster_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    libraries: z
+      .array(z.lazy(() => unmarshalLibrarySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_retries: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    min_retry_interval_millis: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    retry_on_timeout: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disable_auto_optimization: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     setup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     execution_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     cleanup_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     queue_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -9895,6 +12361,355 @@ export const unmarshalRunTaskSchema: z.ZodType<RunTask> = z
     queueDuration: d.queue_duration,
   }));
 
+export const unmarshalRunTaskSettingsSchema: z.ZodType<RunTaskSettings> = z
+  .object({
+    task_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    depends_on: z
+      .array(z.lazy(() => unmarshalTaskDependencySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_if: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timeout_seconds: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    email_notifications: z
+      .lazy(() => unmarshalJobEmailNotificationsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    health: z
+      .lazy(() => unmarshalJobsHealthRulesSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    notification_settings: z
+      .lazy(() => unmarshalNotificationSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    webhook_notifications: z
+      .lazy(() => unmarshalWebhookNotificationsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    environment_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute: z
+      .lazy(() => unmarshalComputeSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    environment_variables_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook_task: z
+      .lazy(() => unmarshalNotebookTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_jar_task: z
+      .lazy(() => unmarshalSparkJarTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_python_task: z
+      .lazy(() => unmarshalSparkPythonTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_submit_task: z
+      .lazy(() => unmarshalSparkSubmitTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_task: z
+      .lazy(() => unmarshalPipelineTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_wheel_task: z
+      .lazy(() => unmarshalPythonWheelTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_task: z
+      .lazy(() => unmarshalDbtTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_task: z
+      .lazy(() => unmarshalSqlTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_job_task: z
+      .lazy(() => unmarshalRunJobTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    condition_task: z
+      .lazy(() => unmarshalConditionTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    for_each_task: z
+      .lazy(() => unmarshalForEachTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    clean_rooms_notebook_task: z
+      .lazy(() => unmarshalCleanRoomsNotebookTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    gen_ai_compute_task: z
+      .lazy(() => unmarshalGenAiComputeTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    alert_task: z
+      .lazy(() => unmarshalAlertTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    power_bi_task: z
+      .lazy(() => unmarshalPowerBiTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard_task: z
+      .lazy(() => unmarshalDashboardTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_cloud_task: z
+      .lazy(() => unmarshalDbtCloudTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_platform_task: z
+      .lazy(() => unmarshalDbtPlatformTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_operator_task: z
+      .lazy(() => unmarshalPythonOperatorTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_runtime_task: z
+      .lazy(() => unmarshalAiRuntimeTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_function_task: z
+      .lazy(() => unmarshalAiFunctionTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    existing_cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    new_cluster: z
+      .lazy(() => unmarshalClusterSpec_NewClusterSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_cluster_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    libraries: z
+      .array(z.lazy(() => unmarshalLibrarySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_retries: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    min_retry_interval_millis: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    retry_on_timeout: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disable_auto_optimization: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .refine(
+    d =>
+      [
+        d.notebook_task,
+        d.spark_jar_task,
+        d.spark_python_task,
+        d.spark_submit_task,
+        d.pipeline_task,
+        d.python_wheel_task,
+        d.dbt_task,
+        d.sql_task,
+        d.run_job_task,
+        d.condition_task,
+        d.for_each_task,
+        d.clean_rooms_notebook_task,
+        d.gen_ai_compute_task,
+        d.alert_task,
+        d.power_bi_task,
+        d.dashboard_task,
+        d.dbt_cloud_task,
+        d.dbt_platform_task,
+        d.python_operator_task,
+        d.ai_runtime_task,
+        d.ai_function_task,
+      ].filter(v => v !== undefined).length <= 1,
+    {message: 'RunTaskSettings.Task: multiple oneof members set'}
+  )
+  .refine(
+    d =>
+      [d.existing_cluster_id, d.new_cluster, d.job_cluster_key].filter(
+        v => v !== undefined
+      ).length <= 1,
+    {message: 'RunTaskSettings.Spec: multiple oneof members set'}
+  )
+  .transform(d => ({
+    taskKey: d.task_key,
+    description: d.description,
+    dependsOn: d.depends_on,
+    runIf: d.run_if,
+    timeoutSeconds: d.timeout_seconds,
+    emailNotifications: d.email_notifications,
+    health: d.health,
+    notificationSettings: d.notification_settings,
+    webhookNotifications: d.webhook_notifications,
+    environmentRef:
+      d.environment_key !== undefined
+        ? {$case: 'environmentKey' as const, environmentKey: d.environment_key}
+        : undefined,
+    disabled: d.disabled,
+    compute: d.compute,
+    environmentVariablesKey: d.environment_variables_key,
+    task:
+      d.notebook_task !== undefined
+        ? {$case: 'notebookTask' as const, notebookTask: d.notebook_task}
+        : d.spark_jar_task !== undefined
+          ? {$case: 'sparkJarTask' as const, sparkJarTask: d.spark_jar_task}
+          : d.spark_python_task !== undefined
+            ? {
+                $case: 'sparkPythonTask' as const,
+                sparkPythonTask: d.spark_python_task,
+              }
+            : d.spark_submit_task !== undefined
+              ? {
+                  $case: 'sparkSubmitTask' as const,
+                  sparkSubmitTask: d.spark_submit_task,
+                }
+              : d.pipeline_task !== undefined
+                ? {
+                    $case: 'pipelineTask' as const,
+                    pipelineTask: d.pipeline_task,
+                  }
+                : d.python_wheel_task !== undefined
+                  ? {
+                      $case: 'pythonWheelTask' as const,
+                      pythonWheelTask: d.python_wheel_task,
+                    }
+                  : d.dbt_task !== undefined
+                    ? {$case: 'dbtTask' as const, dbtTask: d.dbt_task}
+                    : d.sql_task !== undefined
+                      ? {$case: 'sqlTask' as const, sqlTask: d.sql_task}
+                      : d.run_job_task !== undefined
+                        ? {
+                            $case: 'runJobTask' as const,
+                            runJobTask: d.run_job_task,
+                          }
+                        : d.condition_task !== undefined
+                          ? {
+                              $case: 'conditionTask' as const,
+                              conditionTask: d.condition_task,
+                            }
+                          : d.for_each_task !== undefined
+                            ? {
+                                $case: 'forEachTask' as const,
+                                forEachTask: d.for_each_task,
+                              }
+                            : d.clean_rooms_notebook_task !== undefined
+                              ? {
+                                  $case: 'cleanRoomsNotebookTask' as const,
+                                  cleanRoomsNotebookTask:
+                                    d.clean_rooms_notebook_task,
+                                }
+                              : d.gen_ai_compute_task !== undefined
+                                ? {
+                                    $case: 'genAiComputeTask' as const,
+                                    genAiComputeTask: d.gen_ai_compute_task,
+                                  }
+                                : d.alert_task !== undefined
+                                  ? {
+                                      $case: 'alertTask' as const,
+                                      alertTask: d.alert_task,
+                                    }
+                                  : d.power_bi_task !== undefined
+                                    ? {
+                                        $case: 'powerBiTask' as const,
+                                        powerBiTask: d.power_bi_task,
+                                      }
+                                    : d.dashboard_task !== undefined
+                                      ? {
+                                          $case: 'dashboardTask' as const,
+                                          dashboardTask: d.dashboard_task,
+                                        }
+                                      : d.dbt_cloud_task !== undefined
+                                        ? {
+                                            $case: 'dbtCloudTask' as const,
+                                            dbtCloudTask: d.dbt_cloud_task,
+                                          }
+                                        : d.dbt_platform_task !== undefined
+                                          ? {
+                                              $case: 'dbtPlatformTask' as const,
+                                              dbtPlatformTask:
+                                                d.dbt_platform_task,
+                                            }
+                                          : d.python_operator_task !== undefined
+                                            ? {
+                                                $case:
+                                                  'pythonOperatorTask' as const,
+                                                pythonOperatorTask:
+                                                  d.python_operator_task,
+                                              }
+                                            : d.ai_runtime_task !== undefined
+                                              ? {
+                                                  $case:
+                                                    'aiRuntimeTask' as const,
+                                                  aiRuntimeTask:
+                                                    d.ai_runtime_task,
+                                                }
+                                              : d.ai_function_task !== undefined
+                                                ? {
+                                                    $case:
+                                                      'aiFunctionTask' as const,
+                                                    aiFunctionTask:
+                                                      d.ai_function_task,
+                                                  }
+                                                : undefined,
+    spec:
+      d.existing_cluster_id !== undefined
+        ? {
+            $case: 'existingClusterId' as const,
+            existingClusterId: d.existing_cluster_id,
+          }
+        : d.new_cluster !== undefined
+          ? {$case: 'newCluster' as const, newCluster: d.new_cluster}
+          : d.job_cluster_key !== undefined
+            ? {
+                $case: 'jobClusterKey' as const,
+                jobClusterKey: d.job_cluster_key,
+              }
+            : undefined,
+    libraries: d.libraries,
+    maxRetries: d.max_retries,
+    minRetryIntervalMillis: d.min_retry_interval_millis,
+    retryOnTimeout: d.retry_on_timeout,
+    disableAutoOptimization: d.disable_auto_optimization,
+  }));
+
 export const unmarshalRunTriggerInfoSchema: z.ZodType<RunTriggerInfo> = z
   .object({
     sql_condition: z
@@ -9906,9 +12721,10 @@ export const unmarshalRunTriggerInfoSchema: z.ZodType<RunTriggerInfo> = z
       .nullish()
       .transform(v => v ?? undefined),
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     sqlCondition: d.sql_condition,
@@ -9918,13 +12734,34 @@ export const unmarshalRunTriggerInfoSchema: z.ZodType<RunTriggerInfo> = z
 
 export const unmarshalS3StorageInfoSchema: z.ZodType<S3StorageInfo> = z
   .object({
-    destination: z.string().optional(),
-    region: z.string().optional(),
-    endpoint: z.string().optional(),
-    enable_encryption: z.boolean().optional(),
-    encryption_type: z.string().optional(),
-    kms_key: z.string().optional(),
-    canned_acl: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_encryption: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    encryption_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    kms_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    canned_acl: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -9941,10 +12778,22 @@ export const unmarshalScheduleTriggerStateSchema: z.ZodType<ScheduleTriggerState
 
 export const unmarshalSparkJarTaskSchema: z.ZodType<SparkJarTask> = z
   .object({
-    jar_uri: z.string().optional(),
-    main_class_name: z.string().optional(),
-    parameters: z.array(z.string()).optional(),
-    run_as_repl: z.boolean().optional(),
+    jar_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    main_class_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as_repl: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jarUri: d.jar_uri,
@@ -9955,9 +12804,18 @@ export const unmarshalSparkJarTaskSchema: z.ZodType<SparkJarTask> = z
 
 export const unmarshalSparkPythonTaskSchema: z.ZodType<SparkPythonTask> = z
   .object({
-    python_file: z.string().optional(),
-    parameters: z.array(z.string()).optional(),
-    source: z.string().optional(),
+    python_file: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     pythonFile: d.python_file,
@@ -9967,7 +12825,10 @@ export const unmarshalSparkPythonTaskSchema: z.ZodType<SparkPythonTask> = z
 
 export const unmarshalSparkSubmitTaskSchema: z.ZodType<SparkSubmitTask> = z
   .object({
-    parameters: z.array(z.string()).optional(),
+    parameters: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     parameters: d.parameters,
@@ -9975,18 +12836,34 @@ export const unmarshalSparkSubmitTaskSchema: z.ZodType<SparkSubmitTask> = z
 
 export const unmarshalSparseCheckoutSchema: z.ZodType<SparseCheckout> = z
   .object({
-    patterns: z.array(z.string()).optional(),
+    patterns: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     patterns: d.patterns,
   }));
 
+export const unmarshalSqlAlertStateSchema: z.ZodType<SqlAlertState> = z.object(
+  {}
+);
+
 export const unmarshalSqlConditionConfigurationSchema: z.ZodType<SqlConditionConfiguration> =
   z
     .object({
-      sql_query_id: z.string().optional(),
-      warehouse_id: z.string().optional(),
-      trigger_mode: z.string().optional(),
+      sql_query_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      trigger_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sqlQueryId: d.sql_query_id,
@@ -9997,9 +12874,18 @@ export const unmarshalSqlConditionConfigurationSchema: z.ZodType<SqlConditionCon
 export const unmarshalSqlConditionRunInfoDetailsSchema: z.ZodType<SqlConditionRunInfoDetails> =
   z
     .object({
-      condition_evaluation_sql_statement_id: z.string().optional(),
-      condition_evaluation_satisfied: z.boolean().optional(),
-      condition_evaluation_sql_session_id: z.string().optional(),
+      condition_evaluation_sql_statement_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      condition_evaluation_satisfied: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      condition_evaluation_sql_session_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       conditionEvaluationSqlStatementId:
@@ -10010,9 +12896,18 @@ export const unmarshalSqlConditionRunInfoDetailsSchema: z.ZodType<SqlConditionRu
 
 export const unmarshalSqlConditionStateSchema: z.ZodType<SqlConditionState> = z
   .object({
-    latest_condition_evaluation_sql_statement_id: z.string().optional(),
-    latest_condition_evaluation_satisfied: z.boolean().optional(),
-    latest_condition_evaluation_sql_session_id: z.string().optional(),
+    latest_condition_evaluation_sql_statement_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    latest_condition_evaluation_satisfied: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    latest_condition_evaluation_sql_session_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     latestConditionEvaluationSqlStatementId:
@@ -10027,11 +12922,16 @@ export const unmarshalSqlStatementQueryResultSchema: z.ZodType<SqlStatementQuery
     .object({
       columns: z
         .array(z.lazy(() => unmarshalSqlStatementQueryResult_ColumnSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       rows: z
         .array(z.lazy(() => unmarshalSqlStatementQueryResult_RowSchema))
-        .optional(),
-      truncated: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       columns: d.columns,
@@ -10043,7 +12943,10 @@ export const unmarshalSqlStatementQueryResultSchema: z.ZodType<SqlStatementQuery
 export const unmarshalSqlStatementQueryResult_ColumnSchema: z.ZodType<SqlStatementQueryResult_Column> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -10057,7 +12960,8 @@ export const unmarshalSqlStatementQueryResult_RowSchema: z.ZodType<SqlStatementQ
         .array(
           z.lazy(() => unmarshalSqlStatementQueryResult_Row_RowValueSchema)
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       values: d.values,
@@ -10067,7 +12971,10 @@ export const unmarshalSqlStatementQueryResult_RowSchema: z.ZodType<SqlStatementQ
 export const unmarshalSqlStatementQueryResult_Row_RowValueSchema: z.ZodType<SqlStatementQueryResult_Row_RowValue> =
   z
     .object({
-      string_value: z.string().optional(),
+      string_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       stringValue: d.string_value,
@@ -10075,12 +12982,30 @@ export const unmarshalSqlStatementQueryResult_Row_RowValueSchema: z.ZodType<SqlS
 
 export const unmarshalSqlTaskSchema: z.ZodType<SqlTask> = z
   .object({
-    parameters: z.record(z.string(), z.string()).optional(),
-    query: z.lazy(() => unmarshalSqlTaskQuerySchema).optional(),
-    dashboard: z.lazy(() => unmarshalSqlTaskDashboardSchema).optional(),
-    alert: z.lazy(() => unmarshalSqlTaskAlertSchema).optional(),
-    file: z.lazy(() => unmarshalSqlTaskFileSchema).optional(),
-    warehouse_id: z.string().optional(),
+    parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    query: z
+      .lazy(() => unmarshalSqlTaskQuerySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard: z
+      .lazy(() => unmarshalSqlTaskDashboardSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    alert: z
+      .lazy(() => unmarshalSqlTaskAlertSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    file: z
+      .lazy(() => unmarshalSqlTaskFileSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -10107,13 +13032,26 @@ export const unmarshalSqlTaskSchema: z.ZodType<SqlTask> = z
 export const unmarshalSqlTask_SqlAlertOutputSchema: z.ZodType<SqlTask_SqlAlertOutput> =
   z
     .object({
-      query_text: z.string().optional(),
+      query_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       sql_statements: z
         .array(z.lazy(() => unmarshalSqlTask_SqlStatementOutputSchema))
-        .optional(),
-      output_link: z.string().optional(),
-      warehouse_id: z.string().optional(),
-      alert_state: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      output_link: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alert_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       queryText: d.query_text,
@@ -10129,8 +13067,12 @@ export const unmarshalSqlTask_SqlDashboardOutputSchema: z.ZodType<SqlTask_SqlDas
     .object({
       widgets: z
         .array(z.lazy(() => unmarshalSqlTask_SqlDashboardWidgetOutputSchema))
-        .optional(),
-      warehouse_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       widgets: d.widgets,
@@ -10141,22 +13083,36 @@ export const unmarshalSqlTask_SqlDashboardOutputSchema: z.ZodType<SqlTask_SqlDas
 export const unmarshalSqlTask_SqlDashboardWidgetOutputSchema: z.ZodType<SqlTask_SqlDashboardWidgetOutput> =
   z
     .object({
-      widget_id: z.string().optional(),
-      widget_title: z.string().optional(),
-      output_link: z.string().optional(),
-      status: z.string().optional(),
+      widget_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      widget_title: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      output_link: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       error: z
         .lazy(() => unmarshalSqlTask_SqlOutputErrorSchema)
         .nullish()
         .transform(v => v ?? undefined),
       start_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       end_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       widgetId: d.widget_id,
@@ -10172,15 +13128,22 @@ export const unmarshalSqlTask_SqlDashboardWidgetOutputSchema: z.ZodType<SqlTask_
 export const unmarshalSqlTask_SqlFileOutputSchema: z.ZodType<SqlTask_SqlFileOutput> =
   z
     .object({
-      query_text: z.string().optional(),
+      query_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       sql_statements: z
         .array(z.lazy(() => unmarshalSqlTask_SqlStatementOutputSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       query_result: z
         .lazy(() => unmarshalSqlStatementQueryResultSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      warehouse_id: z.string().optional(),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       queryText: d.query_text,
@@ -10194,14 +13157,20 @@ export const unmarshalSqlTask_SqlOutputSchema: z.ZodType<SqlTask_SqlOutput> = z
   .object({
     query_output: z
       .lazy(() => unmarshalSqlTask_SqlQueryOutputSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     dashboard_output: z
       .lazy(() => unmarshalSqlTask_SqlDashboardOutputSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     alert_output: z
       .lazy(() => unmarshalSqlTask_SqlAlertOutputSchema)
-      .optional(),
-    file_output: z.lazy(() => unmarshalSqlTask_SqlFileOutputSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_output: z
+      .lazy(() => unmarshalSqlTask_SqlFileOutputSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -10233,7 +13202,10 @@ export const unmarshalSqlTask_SqlOutputSchema: z.ZodType<SqlTask_SqlOutput> = z
 export const unmarshalSqlTask_SqlOutputErrorSchema: z.ZodType<SqlTask_SqlOutputError> =
   z
     .object({
-      message: z.string().optional(),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       message: d.message,
@@ -10243,13 +13215,26 @@ export const unmarshalSqlTask_SqlOutputErrorSchema: z.ZodType<SqlTask_SqlOutputE
 export const unmarshalSqlTask_SqlQueryOutputSchema: z.ZodType<SqlTask_SqlQueryOutput> =
   z
     .object({
-      query_text: z.string().optional(),
-      endpoint_id: z.string().optional(),
+      query_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       sql_statements: z
         .array(z.lazy(() => unmarshalSqlTask_SqlStatementOutputSchema))
-        .optional(),
-      output_link: z.string().optional(),
-      warehouse_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      output_link: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       queryText: d.query_text,
@@ -10263,7 +13248,10 @@ export const unmarshalSqlTask_SqlQueryOutputSchema: z.ZodType<SqlTask_SqlQueryOu
 export const unmarshalSqlTask_SqlStatementOutputSchema: z.ZodType<SqlTask_SqlStatementOutput> =
   z
     .object({
-      lookup_key: z.string().optional(),
+      lookup_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       lookupKey: d.lookup_key,
@@ -10271,11 +13259,18 @@ export const unmarshalSqlTask_SqlStatementOutputSchema: z.ZodType<SqlTask_SqlSta
 
 export const unmarshalSqlTaskAlertSchema: z.ZodType<SqlTaskAlert> = z
   .object({
-    alert_id: z.string().optional(),
+    alert_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     subscriptions: z
       .array(z.lazy(() => unmarshalSqlTaskSubscriptionSchema))
-      .optional(),
-    pause_subscriptions: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    pause_subscriptions: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     alertId: d.alert_id,
@@ -10285,12 +13280,22 @@ export const unmarshalSqlTaskAlertSchema: z.ZodType<SqlTaskAlert> = z
 
 export const unmarshalSqlTaskDashboardSchema: z.ZodType<SqlTaskDashboard> = z
   .object({
-    dashboard_id: z.string().optional(),
+    dashboard_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     subscriptions: z
       .array(z.lazy(() => unmarshalSqlTaskSubscriptionSchema))
-      .optional(),
-    custom_subject: z.string().optional(),
-    pause_subscriptions: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_subject: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pause_subscriptions: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dashboardId: d.dashboard_id,
@@ -10301,8 +13306,14 @@ export const unmarshalSqlTaskDashboardSchema: z.ZodType<SqlTaskDashboard> = z
 
 export const unmarshalSqlTaskFileSchema: z.ZodType<SqlTaskFile> = z
   .object({
-    path: z.string().optional(),
-    source: z.string().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
@@ -10311,7 +13322,10 @@ export const unmarshalSqlTaskFileSchema: z.ZodType<SqlTaskFile> = z
 
 export const unmarshalSqlTaskQuerySchema: z.ZodType<SqlTaskQuery> = z
   .object({
-    query_id: z.string().optional(),
+    query_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     queryType:
@@ -10323,8 +13337,14 @@ export const unmarshalSqlTaskQuerySchema: z.ZodType<SqlTaskQuery> = z
 export const unmarshalSqlTaskSubscriptionSchema: z.ZodType<SqlTaskSubscription> =
   z
     .object({
-      user_name: z.string().optional(),
-      destination_id: z.string().optional(),
+      user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -10344,12 +13364,110 @@ export const unmarshalSqlTaskSubscriptionSchema: z.ZodType<SqlTaskSubscription> 
             : undefined,
     }));
 
+export const unmarshalSubmitRunRequestSchema: z.ZodType<SubmitRunRequest> = z
+  .object({
+    access_control_list: z
+      .array(z.lazy(() => unmarshalAccessControlRequestSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    queue: z
+      .lazy(() => unmarshalQueueSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as: z
+      .lazy(() => unmarshalJobRunAsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timeout_seconds: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    health: z
+      .lazy(() => unmarshalJobsHealthRulesSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    idempotency_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tasks: z
+      .array(z.lazy(() => unmarshalRunTaskSettingsSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_source: z
+      .lazy(() => unmarshalGitSourceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    webhook_notifications: z
+      .lazy(() => unmarshalWebhookNotificationsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    email_notifications: z
+      .lazy(() => unmarshalJobEmailNotificationsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    notification_settings: z
+      .lazy(() => unmarshalNotificationSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    environments: z
+      .array(z.lazy(() => unmarshalJobEnvironmentSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    environment_variables: z
+      .array(z.lazy(() => unmarshalJobEnvironmentVariablesSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    performance_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    duration_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    accessControlList: d.access_control_list,
+    queue: d.queue,
+    runAs: d.run_as,
+    runName: d.run_name,
+    timeoutSeconds: d.timeout_seconds,
+    health: d.health,
+    idempotencyToken: d.idempotency_token,
+    tasks: d.tasks,
+    gitSource: d.git_source,
+    webhookNotifications: d.webhook_notifications,
+    emailNotifications: d.email_notifications,
+    notificationSettings: d.notification_settings,
+    environments: d.environments,
+    budgetPolicyId: d.budget_policy_id,
+    usagePolicyId: d.usage_policy_id,
+    environmentVariables: d.environment_variables,
+    performanceTarget: d.performance_target,
+    durationTarget: d.duration_target,
+  }));
+
 export const unmarshalSubmitRunResponseSchema: z.ZodType<SubmitRunResponse> = z
   .object({
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     runId: d.run_id,
@@ -10359,9 +13477,16 @@ export const unmarshalSubscriptionSchema: z.ZodType<Subscription> = z
   .object({
     subscribers: z
       .array(z.lazy(() => unmarshalSubscription_SubscriberSchema))
-      .optional(),
-    paused: z.boolean().optional(),
-    custom_subject: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    paused: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_subject: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     attachment: z
       .lazy(() => unmarshalSubscription_AttachmentSchema)
       .nullish()
@@ -10402,9 +13527,16 @@ export const unmarshalSubscription_Attachment_DataAttachmentSchema: z.ZodType<Su
             () => unmarshalSubscription_Attachment_DataAttachment_WidgetSchema
           )
         )
-        .optional(),
-      file_format: z.string().optional(),
-      include_applied_filters: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_applied_filters: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       widgets: d.widgets,
@@ -10416,8 +13548,14 @@ export const unmarshalSubscription_Attachment_DataAttachmentSchema: z.ZodType<Su
 export const unmarshalSubscription_Attachment_DataAttachment_WidgetSchema: z.ZodType<Subscription_Attachment_DataAttachment_Widget> =
   z
     .object({
-      page_id: z.string().optional(),
-      widget_id: z.string().optional(),
+      page_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      widget_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pageId: d.page_id,
@@ -10428,8 +13566,14 @@ export const unmarshalSubscription_Attachment_DataAttachment_WidgetSchema: z.Zod
 export const unmarshalSubscription_Attachment_PageAttachmentSchema: z.ZodType<Subscription_Attachment_PageAttachment> =
   z
     .object({
-      page_selection: z.string().optional(),
-      page_ids: z.array(z.string()).optional(),
+      page_selection: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pageSelection: d.page_selection,
@@ -10440,8 +13584,14 @@ export const unmarshalSubscription_Attachment_PageAttachmentSchema: z.ZodType<Su
 export const unmarshalSubscription_SubscriberSchema: z.ZodType<Subscription_Subscriber> =
   z
     .object({
-      user_name: z.string().optional(),
-      destination_id: z.string().optional(),
+      user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -10463,8 +13613,14 @@ export const unmarshalSubscription_SubscriberSchema: z.ZodType<Subscription_Subs
 
 export const unmarshalTableStateSchema: z.ZodType<TableState> = z
   .object({
-    table_name: z.string().optional(),
-    has_seen_updates: z.boolean().optional(),
+    table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    has_seen_updates: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tableName: d.table_name,
@@ -10474,10 +13630,24 @@ export const unmarshalTableStateSchema: z.ZodType<TableState> = z
 export const unmarshalTableTriggerConfigurationSchema: z.ZodType<TableTriggerConfiguration> =
   z
     .object({
-      table_names: z.array(z.string()).optional(),
-      min_time_between_triggers_seconds: z.number().optional(),
-      wait_after_last_change_seconds: z.number().optional(),
-      condition: z.string().optional(),
+      table_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_time_between_triggers_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      wait_after_last_change_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      condition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tableNames: d.table_names,
@@ -10490,8 +13660,12 @@ export const unmarshalTableTriggerStateSchema: z.ZodType<TableTriggerState> = z
   .object({
     last_seen_table_states: z
       .array(z.lazy(() => unmarshalTableStateSchema))
-      .optional(),
-    using_scalable_monitoring: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    using_scalable_monitoring: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     lastSeenTableStates: d.last_seen_table_states,
@@ -10500,8 +13674,14 @@ export const unmarshalTableTriggerStateSchema: z.ZodType<TableTriggerState> = z
 
 export const unmarshalTaskDependencySchema: z.ZodType<TaskDependency> = z
   .object({
-    task_key: z.string().optional(),
-    outcome: z.string().optional(),
+    task_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    outcome: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     taskKey: d.task_key,
@@ -10510,10 +13690,23 @@ export const unmarshalTaskDependencySchema: z.ZodType<TaskDependency> = z
 
 export const unmarshalTaskSettingsSchema: z.ZodType<TaskSettings> = z
   .object({
-    task_key: z.string().optional(),
-    depends_on: z.array(z.lazy(() => unmarshalTaskDependencySchema)).optional(),
-    run_if: z.string().optional(),
-    timeout_seconds: z.number().optional(),
+    task_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    depends_on: z
+      .array(z.lazy(() => unmarshalTaskDependencySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_if: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timeout_seconds: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     health: z
       .lazy(() => unmarshalJobsHealthRulesSchema)
       .nullish()
@@ -10530,49 +13723,144 @@ export const unmarshalTaskSettingsSchema: z.ZodType<TaskSettings> = z
       .lazy(() => unmarshalWebhookNotificationsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    description: z.string().optional(),
-    environment_key: z.string().optional(),
-    disabled: z.boolean().optional(),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    environment_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     compute: z
       .lazy(() => unmarshalComputeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    environment_variables_key: z.string().optional(),
-    notebook_task: z.lazy(() => unmarshalNotebookTaskSchema).optional(),
-    spark_jar_task: z.lazy(() => unmarshalSparkJarTaskSchema).optional(),
-    spark_python_task: z.lazy(() => unmarshalSparkPythonTaskSchema).optional(),
-    spark_submit_task: z.lazy(() => unmarshalSparkSubmitTaskSchema).optional(),
-    pipeline_task: z.lazy(() => unmarshalPipelineTaskSchema).optional(),
-    python_wheel_task: z.lazy(() => unmarshalPythonWheelTaskSchema).optional(),
-    dbt_task: z.lazy(() => unmarshalDbtTaskSchema).optional(),
-    sql_task: z.lazy(() => unmarshalSqlTaskSchema).optional(),
-    run_job_task: z.lazy(() => unmarshalRunJobTaskSchema).optional(),
-    condition_task: z.lazy(() => unmarshalConditionTaskSchema).optional(),
-    for_each_task: z.lazy(() => unmarshalForEachTaskSchema).optional(),
+    environment_variables_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook_task: z
+      .lazy(() => unmarshalNotebookTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_jar_task: z
+      .lazy(() => unmarshalSparkJarTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_python_task: z
+      .lazy(() => unmarshalSparkPythonTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_submit_task: z
+      .lazy(() => unmarshalSparkSubmitTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_task: z
+      .lazy(() => unmarshalPipelineTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    python_wheel_task: z
+      .lazy(() => unmarshalPythonWheelTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_task: z
+      .lazy(() => unmarshalDbtTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_task: z
+      .lazy(() => unmarshalSqlTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_job_task: z
+      .lazy(() => unmarshalRunJobTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    condition_task: z
+      .lazy(() => unmarshalConditionTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    for_each_task: z
+      .lazy(() => unmarshalForEachTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     clean_rooms_notebook_task: z
       .lazy(() => unmarshalCleanRoomsNotebookTaskSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     gen_ai_compute_task: z
       .lazy(() => unmarshalGenAiComputeTaskSchema)
-      .optional(),
-    alert_task: z.lazy(() => unmarshalAlertTaskSchema).optional(),
-    power_bi_task: z.lazy(() => unmarshalPowerBiTaskSchema).optional(),
-    dashboard_task: z.lazy(() => unmarshalDashboardTaskSchema).optional(),
-    dbt_cloud_task: z.lazy(() => unmarshalDbtCloudTaskSchema).optional(),
-    dbt_platform_task: z.lazy(() => unmarshalDbtPlatformTaskSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    alert_task: z
+      .lazy(() => unmarshalAlertTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    power_bi_task: z
+      .lazy(() => unmarshalPowerBiTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard_task: z
+      .lazy(() => unmarshalDashboardTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_cloud_task: z
+      .lazy(() => unmarshalDbtCloudTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbt_platform_task: z
+      .lazy(() => unmarshalDbtPlatformTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     python_operator_task: z
       .lazy(() => unmarshalPythonOperatorTaskSchema)
-      .optional(),
-    ai_runtime_task: z.lazy(() => unmarshalAiRuntimeTaskSchema).optional(),
-    ai_function_task: z.lazy(() => unmarshalAiFunctionTaskSchema).optional(),
-    existing_cluster_id: z.string().optional(),
-    new_cluster: z.lazy(() => unmarshalClusterSpec_NewClusterSchema).optional(),
-    job_cluster_key: z.string().optional(),
-    libraries: z.array(z.lazy(() => unmarshalLibrarySchema)).optional(),
-    max_retries: z.number().optional(),
-    min_retry_interval_millis: z.number().optional(),
-    retry_on_timeout: z.boolean().optional(),
-    disable_auto_optimization: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_runtime_task: z
+      .lazy(() => unmarshalAiRuntimeTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    ai_function_task: z
+      .lazy(() => unmarshalAiFunctionTaskSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    existing_cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    new_cluster: z
+      .lazy(() => unmarshalClusterSpec_NewClusterSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_cluster_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    libraries: z
+      .array(z.lazy(() => unmarshalLibrarySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_retries: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    min_retry_interval_millis: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    retry_on_timeout: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disable_auto_optimization: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -10749,12 +14037,24 @@ export const unmarshalTaskSettingsSchema: z.ZodType<TaskSettings> = z
     disableAutoOptimization: d.disable_auto_optimization,
   }));
 
+export const unmarshalTerminationCodeSchema: z.ZodType<TerminationCode> =
+  z.object({});
+
 export const unmarshalTerminationDetailsSchema: z.ZodType<TerminationDetails> =
   z
     .object({
-      code: z.string().optional(),
-      type: z.string().optional(),
-      message: z.string().optional(),
+      code: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       code: d.code,
@@ -10762,10 +14062,16 @@ export const unmarshalTerminationDetailsSchema: z.ZodType<TerminationDetails> =
       message: d.message,
     }));
 
+export const unmarshalTerminationTypeSchema: z.ZodType<TerminationType> =
+  z.object({});
+
 export const unmarshalTriggerConfigurationSchema: z.ZodType<TriggerConfiguration> =
   z
     .object({
-      pause_status: z.string().optional(),
+      pause_status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       periodic: z
         .lazy(() => unmarshalPeriodicTriggerConfigurationSchema)
         .nullish()
@@ -10830,14 +14136,19 @@ export const unmarshalTriggerDetailsSchema: z.ZodType<TriggerDetails> = z
 export const unmarshalTriggerEvaluationSchema: z.ZodType<TriggerEvaluation> = z
   .object({
     timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    description: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     run_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     timestamp: d.timestamp,
@@ -10868,20 +14179,30 @@ export const unmarshalTriggerHistorySchema: z.ZodType<TriggerHistory> = z
 
 export const unmarshalTriggerSettingsSchema: z.ZodType<TriggerSettings> = z
   .object({
-    pause_status: z.string().optional(),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     file_arrival: z
       .lazy(() => unmarshalFileArrivalTriggerConfigurationSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     periodic: z
       .lazy(() => unmarshalPeriodicTriggerConfigurationSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     table_update: z
       .lazy(() => unmarshalTableTriggerConfigurationSchema)
-      .optional(),
-    model: z.lazy(() => unmarshalModelTriggerConfigurationSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    model: z
+      .lazy(() => unmarshalModelTriggerConfigurationSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     job_completion: z
       .lazy(() => unmarshalJobCompletionTriggerConfigurationSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     sql_condition: z
       .lazy(() => unmarshalSqlConditionConfigurationSchema)
       .nullish()
@@ -10920,18 +14241,26 @@ export const unmarshalTriggerSettingsSchema: z.ZodType<TriggerSettings> = z
 
 export const unmarshalTriggerStateSchema: z.ZodType<TriggerState> = z
   .object({
-    table: z.lazy(() => unmarshalTableTriggerStateSchema).optional(),
+    table: z
+      .lazy(() => unmarshalTableTriggerStateSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     file_arrival: z
       .lazy(() => unmarshalFileArrivalTriggerStateSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     job_completion: z
       .lazy(() => unmarshalJobCompletionTriggerStateSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     sql_condition: z
       .lazy(() => unmarshalSqlConditionStateSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    pause_status: z.string().optional(),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -10952,14 +14281,45 @@ export const unmarshalTriggerStateSchema: z.ZodType<TriggerState> = z
     pauseStatus: d.pause_status,
   }));
 
+export const unmarshalUpdateJobRequestSchema: z.ZodType<UpdateJobRequest> = z
+  .object({
+    job_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    new_settings: z
+      .lazy(() => unmarshalJobSettingsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    fields_to_remove: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    jobId: d.job_id,
+    newSettings: d.new_settings,
+    fieldsToRemove: d.fields_to_remove,
+  }));
+
 export const unmarshalUpdateJobResponseSchema: z.ZodType<UpdateJobResponse> =
   z.object({});
 
 export const unmarshalViewItemSchema: z.ZodType<ViewItem> = z
   .object({
-    content: z.string().optional(),
-    name: z.string().optional(),
-    type: z.string().optional(),
+    content: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     content: d.content,
@@ -10969,7 +14329,10 @@ export const unmarshalViewItemSchema: z.ZodType<ViewItem> = z
 
 export const unmarshalVolumeSourceSchema: z.ZodType<VolumeSource> = z
   .object({
-    volume_path: z.string().optional(),
+    volume_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     volumePath: d.volume_path,
@@ -10978,7 +14341,10 @@ export const unmarshalVolumeSourceSchema: z.ZodType<VolumeSource> = z
 export const unmarshalVolumesStorageInfoSchema: z.ZodType<VolumesStorageInfo> =
   z
     .object({
-      destination: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -10986,7 +14352,10 @@ export const unmarshalVolumesStorageInfoSchema: z.ZodType<VolumesStorageInfo> =
 
 export const unmarshalWebhookSchema: z.ZodType<Webhook> = z
   .object({
-    id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -10995,21 +14364,34 @@ export const unmarshalWebhookSchema: z.ZodType<Webhook> = z
 export const unmarshalWebhookNotificationsSchema: z.ZodType<WebhookNotifications> =
   z
     .object({
-      on_start: z.array(z.lazy(() => unmarshalWebhookSchema)).optional(),
-      on_success: z.array(z.lazy(() => unmarshalWebhookSchema)).optional(),
-      on_failure: z.array(z.lazy(() => unmarshalWebhookSchema)).optional(),
+      on_start: z
+        .array(z.lazy(() => unmarshalWebhookSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_success: z
+        .array(z.lazy(() => unmarshalWebhookSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_failure: z
+        .array(z.lazy(() => unmarshalWebhookSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
       on_duration_warning_threshold_exceeded: z
         .array(z.lazy(() => unmarshalWebhookSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       on_streaming_backlog_exceeded: z
         .array(z.lazy(() => unmarshalWebhookSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       on_maintenance_start: z
         .array(z.lazy(() => unmarshalWebhookSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       on_maintenance_complete: z
         .array(z.lazy(() => unmarshalWebhookSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       onStart: d.on_start,
@@ -11024,7 +14406,10 @@ export const unmarshalWebhookNotificationsSchema: z.ZodType<WebhookNotifications
 
 export const unmarshalWidgetErrorDetailSchema: z.ZodType<WidgetErrorDetail> = z
   .object({
-    message: z.string().optional(),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     message: d.message,
@@ -11045,8 +14430,14 @@ export const unmarshalWorkloadTypeSchema: z.ZodType<WorkloadType> = z
 export const unmarshalWorkloadType_ClientsTypesSchema: z.ZodType<WorkloadType_ClientsTypes> =
   z
     .object({
-      notebooks: z.boolean().optional(),
-      jobs: z.boolean().optional(),
+      notebooks: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      jobs: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       notebooks: d.notebooks,
@@ -11056,7 +14447,10 @@ export const unmarshalWorkloadType_ClientsTypesSchema: z.ZodType<WorkloadType_Cl
 export const unmarshalWorkspaceStorageInfoSchema: z.ZodType<WorkspaceStorageInfo> =
   z
     .object({
-      destination: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -11213,6 +14607,25 @@ export const marshalAiFunctionTaskSchema: z.ZodType = z
     }),
   }));
 
+export const marshalAiFunctionTaskOutputSchema: z.ZodType = z
+  .object({
+    totalRowCount: z.bigint().optional(),
+    succeededRowCount: z.bigint().optional(),
+    failedRowCount: z.bigint().optional(),
+    estimatedTimeRemaining: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
+    outputTable: z.lazy(() => marshalQualifiedNameSchema).optional(),
+  })
+  .transform(d => ({
+    total_row_count: d.totalRowCount,
+    succeeded_row_count: d.succeededRowCount,
+    failed_row_count: d.failedRowCount,
+    estimated_time_remaining: d.estimatedTimeRemaining,
+    output_table: d.outputTable,
+  }));
+
 export const marshalAiParseDocumentFunctionSchema: z.ZodType = z
   .object({
     version: z.string().optional(),
@@ -11251,6 +14664,20 @@ export const marshalAiRuntimeTaskSchema: z.ZodType = z
     unity_catalog_image_path: d.unityCatalogImagePath,
   }));
 
+export const marshalAiRuntimeTaskOutputSchema: z.ZodType = z
+  .object({
+    mlflowExperimentId: z.string().optional(),
+    mlflowRunId: z.string().optional(),
+    statusMessage: z.string().optional(),
+  })
+  .transform(d => ({
+    mlflow_experiment_id: d.mlflowExperimentId,
+    mlflow_run_id: d.mlflowRunId,
+    status_message: d.statusMessage,
+  }));
+
+export const marshalAlertEvaluationStateSchema: z.ZodType = z.object({});
+
 export const marshalAlertTaskSchema: z.ZodType = z
   .object({
     alertId: z.string().optional(),
@@ -11267,6 +14694,14 @@ export const marshalAlertTaskSchema: z.ZodType = z
     workspace_path: d.workspacePath,
     subscribers: d.subscribers,
     parameters: d.parameters,
+  }));
+
+export const marshalAlertTaskOutputSchema: z.ZodType = z
+  .object({
+    alertState: z.string().optional(),
+  })
+  .transform(d => ({
+    alert_state: d.alertState,
   }));
 
 export const marshalAlertTaskSubscriberSchema: z.ZodType = z
@@ -11292,8 +14727,8 @@ export const marshalAlertTaskSubscriberSchema: z.ZodType = z
 
 export const marshalAutoScaleSchema: z.ZodType = z
   .object({
-    minWorkers: z.number().optional(),
-    maxWorkers: z.number().optional(),
+    minWorkers: z.number().int().optional(),
+    maxWorkers: z.number().int().optional(),
   })
   .transform(d => ({
     min_workers: d.minWorkers,
@@ -11302,16 +14737,16 @@ export const marshalAutoScaleSchema: z.ZodType = z
 
 export const marshalAwsAttributesSchema: z.ZodType = z
   .object({
-    firstOnDemand: z.number().optional(),
+    firstOnDemand: z.number().int().optional(),
     availability: z.string().optional(),
     zoneId: z.string().optional(),
     instanceProfileArn: z.string().optional(),
-    spotBidPricePercent: z.number().optional(),
+    spotBidPricePercent: z.number().int().optional(),
     ebsVolumeType: z.string().optional(),
-    ebsVolumeCount: z.number().optional(),
-    ebsVolumeSize: z.number().optional(),
-    ebsVolumeIops: z.number().optional(),
-    ebsVolumeThroughput: z.number().optional(),
+    ebsVolumeCount: z.number().int().optional(),
+    ebsVolumeSize: z.number().int().optional(),
+    ebsVolumeIops: z.number().int().optional(),
+    ebsVolumeThroughput: z.number().int().optional(),
   })
   .transform(d => ({
     first_on_demand: d.firstOnDemand,
@@ -11329,7 +14764,7 @@ export const marshalAwsAttributesSchema: z.ZodType = z
 export const marshalAzureAttributesSchema: z.ZodType = z
   .object({
     logAnalyticsInfo: z.lazy(() => marshalLogAnalyticsInfoSchema).optional(),
-    firstOnDemand: z.number().optional(),
+    firstOnDemand: z.number().int().optional(),
     availability: z.string().optional(),
     spotBidMaxPrice: z.number().optional(),
     capacityReservationGroup: z.string().optional(),
@@ -11342,6 +14777,120 @@ export const marshalAzureAttributesSchema: z.ZodType = z
     capacity_reservation_group: d.capacityReservationGroup,
   }));
 
+export const marshalBaseJobSchema: z.ZodType = z
+  .object({
+    jobId: z.bigint().optional(),
+    creatorUserName: z.string().optional(),
+    runAsUserName: z.string().optional(),
+    settings: z.lazy(() => marshalJobSettingsSchema).optional(),
+    createdTime: z.bigint().optional(),
+    triggerState: z.lazy(() => marshalTriggerStateSchema).optional(),
+    hasMore: z.boolean().optional(),
+    effectiveBudgetPolicyId: z.string().optional(),
+    effectiveUsagePolicyId: z.string().optional(),
+    triggerDetails: z
+      .array(z.lazy(() => marshalTriggerDetailsSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+    creator_user_name: d.creatorUserName,
+    run_as_user_name: d.runAsUserName,
+    settings: d.settings,
+    created_time: d.createdTime,
+    trigger_state: d.triggerState,
+    has_more: d.hasMore,
+    effective_budget_policy_id: d.effectiveBudgetPolicyId,
+    effective_usage_policy_id: d.effectiveUsagePolicyId,
+    trigger_details: d.triggerDetails,
+  }));
+
+export const marshalBaseRunSchema: z.ZodType = z
+  .object({
+    jobId: z.bigint().optional(),
+    runId: z.bigint().optional(),
+    creatorUserName: z.string().optional(),
+    numberInJob: z.bigint().optional(),
+    originalAttemptRunId: z.bigint().optional(),
+    state: z.lazy(() => marshalRunStateSchema).optional(),
+    schedule: z.lazy(() => marshalCronScheduleSchema).optional(),
+    clusterSpec: z.lazy(() => marshalClusterSpecSchema).optional(),
+    clusterInstance: z.lazy(() => marshalClusterInstanceSchema).optional(),
+    jobParameters: z
+      .array(z.lazy(() => marshalRun_JobLevelParametersSchema))
+      .optional(),
+    overridingParameters: z.lazy(() => marshalRunParametersSchema).optional(),
+    trigger: z.string().optional(),
+    triggerInfo: z.lazy(() => marshalRunTriggerInfoSchema).optional(),
+    runName: z.string().optional(),
+    runPageUrl: z.string().optional(),
+    runType: z.string().optional(),
+    tasks: z.array(z.lazy(() => marshalRunTaskSchema)).optional(),
+    description: z.string().optional(),
+    attemptNumber: z.number().int().optional(),
+    jobClusters: z.array(z.lazy(() => marshalJobClusterSchema)).optional(),
+    gitSource: z.lazy(() => marshalGitSourceSchema).optional(),
+    repairHistory: z.array(z.lazy(() => marshalRepairSchema)).optional(),
+    status: z.lazy(() => marshalRunStatusSchema).optional(),
+    jobRunId: z.bigint().optional(),
+    hasMore: z.boolean().optional(),
+    effectivePerformanceTarget: z.string().optional(),
+    durationTarget: z.string().optional(),
+    effectiveUsagePolicyId: z.string().optional(),
+    environmentVariables: z
+      .array(z.lazy(() => marshalJobEnvironmentVariablesSchema))
+      .optional(),
+    deploymentId: z.string().optional(),
+    versionId: z.string().optional(),
+    startTime: z.bigint().optional(),
+    setupDuration: z.bigint().optional(),
+    executionDuration: z.bigint().optional(),
+    cleanupDuration: z.bigint().optional(),
+    endTime: z.bigint().optional(),
+    runDuration: z.bigint().optional(),
+    queueDuration: z.bigint().optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+    run_id: d.runId,
+    creator_user_name: d.creatorUserName,
+    number_in_job: d.numberInJob,
+    original_attempt_run_id: d.originalAttemptRunId,
+    state: d.state,
+    schedule: d.schedule,
+    cluster_spec: d.clusterSpec,
+    cluster_instance: d.clusterInstance,
+    job_parameters: d.jobParameters,
+    overriding_parameters: d.overridingParameters,
+    trigger: d.trigger,
+    trigger_info: d.triggerInfo,
+    run_name: d.runName,
+    run_page_url: d.runPageUrl,
+    run_type: d.runType,
+    tasks: d.tasks,
+    description: d.description,
+    attempt_number: d.attemptNumber,
+    job_clusters: d.jobClusters,
+    git_source: d.gitSource,
+    repair_history: d.repairHistory,
+    status: d.status,
+    job_run_id: d.jobRunId,
+    has_more: d.hasMore,
+    effective_performance_target: d.effectivePerformanceTarget,
+    duration_target: d.durationTarget,
+    effective_usage_policy_id: d.effectiveUsagePolicyId,
+    environment_variables: d.environmentVariables,
+    deployment_id: d.deploymentId,
+    version_id: d.versionId,
+    start_time: d.startTime,
+    setup_duration: d.setupDuration,
+    execution_duration: d.executionDuration,
+    cleanup_duration: d.cleanupDuration,
+    end_time: d.endTime,
+    run_duration: d.runDuration,
+    queue_duration: d.queueDuration,
+  }));
+
 export const marshalCancelAllRunsRequestSchema: z.ZodType = z
   .object({
     jobId: z.bigint().optional(),
@@ -11352,12 +14901,32 @@ export const marshalCancelAllRunsRequestSchema: z.ZodType = z
     all_queued_runs: d.allQueuedRuns,
   }));
 
+export const marshalCancelAllRunsResponseSchema: z.ZodType = z.object({});
+
 export const marshalCancelRunRequestSchema: z.ZodType = z
   .object({
     runId: z.bigint().optional(),
   })
   .transform(d => ({
     run_id: d.runId,
+  }));
+
+export const marshalCancelRunResponseSchema: z.ZodType = z.object({});
+
+export const marshalCleanRoomTaskRunLifeCycleStateSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalCleanRoomTaskRunResultStateSchema: z.ZodType = z.object({});
+
+export const marshalCleanRoomTaskRunStateSchema: z.ZodType = z
+  .object({
+    lifeCycleState: z.string().optional(),
+    resultState: z.string().optional(),
+  })
+  .transform(d => ({
+    life_cycle_state: d.lifeCycleState,
+    result_state: d.resultState,
   }));
 
 export const marshalCleanRoomsNotebookTaskSchema: z.ZodType = z
@@ -11372,6 +14941,34 @@ export const marshalCleanRoomsNotebookTaskSchema: z.ZodType = z
     notebook_name: d.notebookName,
     etag: d.etag,
     notebook_base_parameters: d.notebookBaseParameters,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCleanRoomsNotebookTask_CleanRoomsNotebookTaskOutputSchema: z.ZodType =
+  z
+    .object({
+      cleanRoomJobRunState: z
+        .lazy(() => marshalCleanRoomTaskRunStateSchema)
+        .optional(),
+      notebookOutput: z
+        .lazy(() => marshalNotebookTask_NotebookOutputSchema)
+        .optional(),
+      outputSchemaInfo: z.lazy(() => marshalOutputSchemaInfoSchema).optional(),
+    })
+    .transform(d => ({
+      clean_room_job_run_state: d.cleanRoomJobRunState,
+      notebook_output: d.notebookOutput,
+      output_schema_info: d.outputSchemaInfo,
+    }));
+
+export const marshalClusterInstanceSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+    sparkContextId: z.string().optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+    spark_context_id: d.sparkContextId,
   }));
 
 export const marshalClusterLogConfSchema: z.ZodType = z
@@ -11399,6 +14996,37 @@ export const marshalClusterLogConfSchema: z.ZodType = z
     ...(d.storageInfo?.$case === 'volumes' && {volumes: d.storageInfo.volumes}),
   }));
 
+export const marshalClusterSpecSchema: z.ZodType = z
+  .object({
+    spec: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('existingClusterId'),
+          existingClusterId: z.string(),
+        }),
+        z.object({
+          $case: z.literal('newCluster'),
+          newCluster: z.lazy(() => marshalClusterSpec_NewClusterSchema),
+        }),
+        z.object({
+          $case: z.literal('jobClusterKey'),
+          jobClusterKey: z.string(),
+        }),
+      ])
+      .optional(),
+    libraries: z.array(z.lazy(() => marshalLibrarySchema)).optional(),
+  })
+  .transform(d => ({
+    ...(d.spec?.$case === 'existingClusterId' && {
+      existing_cluster_id: d.spec.existingClusterId,
+    }),
+    ...(d.spec?.$case === 'newCluster' && {new_cluster: d.spec.newCluster}),
+    ...(d.spec?.$case === 'jobClusterKey' && {
+      job_cluster_key: d.spec.jobClusterKey,
+    }),
+    libraries: d.libraries,
+  }));
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const marshalClusterSpec_NewClusterSchema: z.ZodType = z
   .object({
@@ -11421,7 +15049,7 @@ export const marshalClusterSpec_NewClusterSchema: z.ZodType = z
     customTags: z.record(z.string(), z.string()).optional(),
     clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
     sparkEnvVars: z.record(z.string(), z.string()).optional(),
-    autoterminationMinutes: z.number().optional(),
+    autoterminationMinutes: z.number().int().optional(),
     enableElasticDisk: z.boolean().optional(),
     initScripts: z.array(z.lazy(() => marshalInitScriptInfoSchema)).optional(),
     dockerImage: z.lazy(() => marshalDockerImageSchema).optional(),
@@ -11436,12 +15064,15 @@ export const marshalClusterSpec_NewClusterSchema: z.ZodType = z
     kind: z.string().optional(),
     useMlRuntime: z.boolean().optional(),
     isSingleNode: z.boolean().optional(),
-    remoteDiskThroughput: z.number().optional(),
-    totalInitialRemoteDiskSize: z.number().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
     dependencyMode: z.string().optional(),
     size: z
       .discriminatedUnion('$case', [
-        z.object({$case: z.literal('numWorkers'), numWorkers: z.number()}),
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
         z.object({
           $case: z.literal('autoscale'),
           autoscale: z.lazy(() => marshalAutoScaleSchema),
@@ -11487,6 +15118,25 @@ export const marshalClusterSpec_NewClusterSchema: z.ZodType = z
     ...(d.size?.$case === 'autoscale' && {autoscale: d.size.autoscale}),
   }));
 
+export const marshalCompletedJobSchema: z.ZodType = z
+  .object({
+    workspaceId: z.string().optional(),
+    jobId: z.string().optional(),
+    runId: z.string().optional(),
+    terminationCode: z.string().optional(),
+    completionTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    workspace_id: d.workspaceId,
+    job_id: d.jobId,
+    run_id: d.runId,
+    termination_code: d.terminationCode,
+    completion_time: d.completionTime,
+  }));
+
 export const marshalComputeSchema: z.ZodType = z
   .object({
     hardwareAccelerator: z.string().optional(),
@@ -11497,7 +15147,7 @@ export const marshalComputeSchema: z.ZodType = z
 
 export const marshalComputeConfigSchema: z.ZodType = z
   .object({
-    numGpus: z.number().optional(),
+    numGpus: z.number().int().optional(),
     gpuNodePoolId: z.string().optional(),
     gpuType: z.string().optional(),
   })
@@ -11510,7 +15160,7 @@ export const marshalComputeConfigSchema: z.ZodType = z
 export const marshalComputeSpecSchema: z.ZodType = z
   .object({
     acceleratorType: z.string().optional(),
-    acceleratorCount: z.number().optional(),
+    acceleratorCount: z.number().int().optional(),
     provisionedCapacityId: z.string().optional(),
   })
   .transform(d => ({
@@ -11555,6 +15205,18 @@ export const marshalContinuousTriggerConfigurationSchema: z.ZodType = z
     maintenance_window: d.maintenanceWindow,
   }));
 
+export const marshalContinuousTriggerStateSchema: z.ZodType = z
+  .object({
+    consecutiveFailures: z.number().int().optional(),
+    nextAttemptMs: z.bigint().optional(),
+    isBackingOff: z.boolean().optional(),
+  })
+  .transform(d => ({
+    consecutive_failures: d.consecutiveFailures,
+    next_attempt_ms: d.nextAttemptMs,
+    is_backing_off: d.isBackingOff,
+  }));
+
 export const marshalCreateJobRequestSchema: z.ZodType = z
   .object({
     accessControlList: z
@@ -11571,12 +15233,12 @@ export const marshalCreateJobRequestSchema: z.ZodType = z
     notificationSettings: z
       .lazy(() => marshalNotificationSettingsSchema)
       .optional(),
-    timeoutSeconds: z.number().optional(),
+    timeoutSeconds: z.number().int().optional(),
     health: z.lazy(() => marshalJobsHealthRulesSchema).optional(),
     schedule: z.lazy(() => marshalCronScheduleSchema).optional(),
     trigger: z.lazy(() => marshalTriggerSettingsSchema).optional(),
     continuous: z.lazy(() => marshalContinuousSettingsSchema).optional(),
-    maxConcurrentRuns: z.number().optional(),
+    maxConcurrentRuns: z.number().int().optional(),
     tasks: z.array(z.lazy(() => marshalTaskSettingsSchema)).optional(),
     jobClusters: z.array(z.lazy(() => marshalJobClusterSchema)).optional(),
     gitSource: z.lazy(() => marshalGitSourceSchema).optional(),
@@ -11601,8 +15263,8 @@ export const marshalCreateJobRequestSchema: z.ZodType = z
     environmentVariables: z
       .array(z.lazy(() => marshalJobEnvironmentVariablesSchema))
       .optional(),
-    maxRetries: z.number().optional(),
-    minRetryIntervalMillis: z.number().optional(),
+    maxRetries: z.number().int().optional(),
+    minRetryIntervalMillis: z.number().int().optional(),
     retryOnTimeout: z.boolean().optional(),
     disableAutoOptimization: z.boolean().optional(),
   })
@@ -11643,6 +15305,14 @@ export const marshalCreateJobRequestSchema: z.ZodType = z
     disable_auto_optimization: d.disableAutoOptimization,
   }));
 
+export const marshalCreateJobResponseSchema: z.ZodType = z
+  .object({
+    jobId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+  }));
+
 export const marshalCronScheduleSchema: z.ZodType = z
   .object({
     quartzCronExpression: z.string().optional(),
@@ -11669,6 +15339,18 @@ export const marshalCronTriggerConfigurationSchema: z.ZodType = z
     timezone_id: d.timezoneId,
   }));
 
+export const marshalDashboardPageSnapshotSchema: z.ZodType = z
+  .object({
+    pageDisplayName: z.string().optional(),
+    widgetErrorDetails: z
+      .array(z.lazy(() => marshalWidgetErrorDetailSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    page_display_name: d.pageDisplayName,
+    widget_error_details: d.widgetErrorDetails,
+  }));
+
 export const marshalDashboardTaskSchema: z.ZodType = z
   .object({
     subscription: z.lazy(() => marshalSubscriptionSchema).optional(),
@@ -11683,12 +15365,36 @@ export const marshalDashboardTaskSchema: z.ZodType = z
     filters: d.filters,
   }));
 
+export const marshalDashboardTaskOutputSchema: z.ZodType = z
+  .object({
+    pageSnapshots: z
+      .array(z.lazy(() => marshalDashboardPageSnapshotSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    page_snapshots: d.pageSnapshots,
+  }));
+
 export const marshalDbfsStorageInfoSchema: z.ZodType = z
   .object({
     destination: z.string().optional(),
   })
   .transform(d => ({
     destination: d.destination,
+  }));
+
+export const marshalDbtCloudJobRunStepSchema: z.ZodType = z
+  .object({
+    index: z.number().int().optional(),
+    name: z.string().optional(),
+    status: z.string().optional(),
+    logs: z.string().optional(),
+  })
+  .transform(d => ({
+    index: d.index,
+    name: d.name,
+    status: d.status,
+    logs: d.logs,
   }));
 
 export const marshalDbtCloudTaskSchema: z.ZodType = z
@@ -11701,6 +15407,38 @@ export const marshalDbtCloudTaskSchema: z.ZodType = z
     connection_resource_name: d.connectionResourceName,
   }));
 
+export const marshalDbtCloudTaskOutputSchema: z.ZodType = z
+  .object({
+    dbtCloudJobRunId: z.bigint().optional(),
+    dbtCloudJobRunUrl: z.string().optional(),
+    dbtCloudJobRunOutput: z
+      .array(z.lazy(() => marshalDbtCloudJobRunStepSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    dbt_cloud_job_run_id: d.dbtCloudJobRunId,
+    dbt_cloud_job_run_url: d.dbtCloudJobRunUrl,
+    dbt_cloud_job_run_output: d.dbtCloudJobRunOutput,
+  }));
+
+export const marshalDbtPlatformJobRunStepSchema: z.ZodType = z
+  .object({
+    index: z.number().int().optional(),
+    name: z.string().optional(),
+    status: z.string().optional(),
+    logs: z.string().optional(),
+    nameTruncated: z.boolean().optional(),
+    logsTruncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    index: d.index,
+    name: d.name,
+    status: d.status,
+    logs: d.logs,
+    name_truncated: d.nameTruncated,
+    logs_truncated: d.logsTruncated,
+  }));
+
 export const marshalDbtPlatformTaskSchema: z.ZodType = z
   .object({
     dbtPlatformJobId: z.string().optional(),
@@ -11709,6 +15447,22 @@ export const marshalDbtPlatformTaskSchema: z.ZodType = z
   .transform(d => ({
     dbt_platform_job_id: d.dbtPlatformJobId,
     connection_resource_name: d.connectionResourceName,
+  }));
+
+export const marshalDbtPlatformTaskOutputSchema: z.ZodType = z
+  .object({
+    dbtPlatformJobRunId: z.string().optional(),
+    dbtPlatformJobRunUrl: z.string().optional(),
+    dbtPlatformJobRunOutput: z
+      .array(z.lazy(() => marshalDbtPlatformJobRunStepSchema))
+      .optional(),
+    stepsTruncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    dbt_platform_job_run_id: d.dbtPlatformJobRunId,
+    dbt_platform_job_run_url: d.dbtPlatformJobRunUrl,
+    dbt_platform_job_run_output: d.dbtPlatformJobRunOutput,
+    steps_truncated: d.stepsTruncated,
   }));
 
 export const marshalDbtTaskSchema: z.ZodType = z
@@ -11731,6 +15485,17 @@ export const marshalDbtTaskSchema: z.ZodType = z
     source: d.source,
   }));
 
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalDbtTask_DbtTaskOutputSchema: z.ZodType = z
+  .object({
+    artifactsLink: z.string().optional(),
+    artifactsHeaders: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    artifacts_link: d.artifactsLink,
+    artifacts_headers: d.artifactsHeaders,
+  }));
+
 export const marshalDeleteJobRequestSchema: z.ZodType = z
   .object({
     jobId: z.bigint().optional(),
@@ -11739,6 +15504,8 @@ export const marshalDeleteJobRequestSchema: z.ZodType = z
     job_id: d.jobId,
   }));
 
+export const marshalDeleteJobResponseSchema: z.ZodType = z.object({});
+
 export const marshalDeleteRunRequestSchema: z.ZodType = z
   .object({
     runId: z.bigint().optional(),
@@ -11746,6 +15513,8 @@ export const marshalDeleteRunRequestSchema: z.ZodType = z
   .transform(d => ({
     run_id: d.runId,
   }));
+
+export const marshalDeleteRunResponseSchema: z.ZodType = z.object({});
 
 export const marshalDeltaTableSourceSchema: z.ZodType = z
   .object({
@@ -11810,6 +15579,39 @@ export const marshalEnforcePolicyComplianceForJobSchema: z.ZodType = z
     validate_only: d.validateOnly,
   }));
 
+export const marshalEnforcePolicyComplianceResponseSchema: z.ZodType = z
+  .object({
+    hasChanges: z.boolean().optional(),
+    jobClusterChanges: z
+      .array(
+        z.lazy(
+          () =>
+            marshalEnforcePolicyComplianceResponse_JobClusterSettingsChangeSchema
+        )
+      )
+      .optional(),
+    settings: z.lazy(() => marshalJobSettingsSchema).optional(),
+  })
+  .transform(d => ({
+    has_changes: d.hasChanges,
+    job_cluster_changes: d.jobClusterChanges,
+    settings: d.settings,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalEnforcePolicyComplianceResponse_JobClusterSettingsChangeSchema: z.ZodType =
+  z
+    .object({
+      field: z.string().optional(),
+      previousValue: z.string().optional(),
+      newValue: z.string().optional(),
+    })
+    .transform(d => ({
+      field: d.field,
+      previous_value: d.previousValue,
+      new_value: d.newValue,
+    }));
+
 export const marshalEnvironmentSchema: z.ZodType = z
   .object({
     client: z.string().optional(),
@@ -11830,11 +15632,29 @@ export const marshalEnvironmentSchema: z.ZodType = z
     image_uri: d.imageUri,
   }));
 
+export const marshalExportRunRequestSchema: z.ZodType = z
+  .object({
+    runId: z.bigint().optional(),
+    viewsToExport: z.string().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    views_to_export: d.viewsToExport,
+  }));
+
+export const marshalExportRunResponseSchema: z.ZodType = z
+  .object({
+    views: z.array(z.lazy(() => marshalViewItemSchema)).optional(),
+  })
+  .transform(d => ({
+    views: d.views,
+  }));
+
 export const marshalFileArrivalTriggerConfigurationSchema: z.ZodType = z
   .object({
     url: z.string().optional(),
-    minTimeBetweenTriggersSeconds: z.number().optional(),
-    waitAfterLastChangeSeconds: z.number().optional(),
+    minTimeBetweenTriggersSeconds: z.number().int().optional(),
+    waitAfterLastChangeSeconds: z.number().int().optional(),
   })
   .transform(d => ({
     url: d.url,
@@ -11842,10 +15662,18 @@ export const marshalFileArrivalTriggerConfigurationSchema: z.ZodType = z
     wait_after_last_change_seconds: d.waitAfterLastChangeSeconds,
   }));
 
+export const marshalFileArrivalTriggerStateSchema: z.ZodType = z
+  .object({
+    usingFileEvents: z.boolean().optional(),
+  })
+  .transform(d => ({
+    using_file_events: d.usingFileEvents,
+  }));
+
 export const marshalForEachTaskSchema: z.ZodType = z
   .object({
     inputs: z.string().optional(),
-    concurrency: z.number().optional(),
+    concurrency: z.number().int().optional(),
     task: z.lazy(() => marshalTaskSettingsSchema).optional(),
   })
   .transform(d => ({
@@ -11858,11 +15686,11 @@ export const marshalGcpAttributesSchema: z.ZodType = z
   .object({
     usePreemptibleExecutors: z.boolean().optional(),
     googleServiceAccount: z.string().optional(),
-    bootDiskSize: z.number().optional(),
+    bootDiskSize: z.number().int().optional(),
     availability: z.string().optional(),
     zoneId: z.string().optional(),
-    localSsdCount: z.number().optional(),
-    firstOnDemand: z.number().optional(),
+    localSsdCount: z.number().int().optional(),
+    firstOnDemand: z.number().int().optional(),
     confidentialComputeType: z.string().optional(),
   })
   .transform(d => ({
@@ -11904,6 +15732,276 @@ export const marshalGenAiComputeTaskSchema: z.ZodType = z
     yaml_parameters_file_path: d.yamlParametersFilePath,
     yaml_parameters: d.yamlParameters,
     mlflow_experiment_name: d.mlflowExperimentName,
+  }));
+
+export const marshalGetJobRequestSchema: z.ZodType = z
+  .object({
+    jobId: z.bigint().optional(),
+    includeTriggerState: z.boolean().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+    include_trigger_state: d.includeTriggerState,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGetJobResponseSchema: z.ZodType = z
+  .object({
+    nextPageToken: z.string().optional(),
+    jobId: z.bigint().optional(),
+    creatorUserName: z.string().optional(),
+    runAsUserName: z.string().optional(),
+    settings: z.lazy(() => marshalJobSettingsSchema).optional(),
+    createdTime: z.bigint().optional(),
+    triggerState: z.lazy(() => marshalTriggerStateSchema).optional(),
+    hasMore: z.boolean().optional(),
+    effectiveBudgetPolicyId: z.string().optional(),
+    effectiveUsagePolicyId: z.string().optional(),
+    triggerDetails: z
+      .array(z.lazy(() => marshalTriggerDetailsSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    next_page_token: d.nextPageToken,
+    job_id: d.jobId,
+    creator_user_name: d.creatorUserName,
+    run_as_user_name: d.runAsUserName,
+    settings: d.settings,
+    created_time: d.createdTime,
+    trigger_state: d.triggerState,
+    has_more: d.hasMore,
+    effective_budget_policy_id: d.effectiveBudgetPolicyId,
+    effective_usage_policy_id: d.effectiveUsagePolicyId,
+    trigger_details: d.triggerDetails,
+  }));
+
+export const marshalGetPolicyComplianceForJobRequestSchema: z.ZodType = z
+  .object({
+    jobId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+  }));
+
+export const marshalGetPolicyComplianceForJobResponseSchema: z.ZodType = z
+  .object({
+    isCompliant: z.boolean().optional(),
+    violations: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    is_compliant: d.isCompliant,
+    violations: d.violations,
+  }));
+
+export const marshalGetRunOutputRequestSchema: z.ZodType = z
+  .object({
+    runId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+  }));
+
+export const marshalGetRunOutputResponseSchema: z.ZodType = z
+  .object({
+    metadata: z.lazy(() => marshalRunSchema).optional(),
+    error: z.string().optional(),
+    info: z.string().optional(),
+    result: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('notebookOutput'),
+          notebookOutput: z.lazy(
+            () => marshalNotebookTask_NotebookOutputSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('sqlOutput'),
+          sqlOutput: z.lazy(() => marshalSqlTask_SqlOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('dbtOutput'),
+          dbtOutput: z.lazy(() => marshalDbtTask_DbtTaskOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('runJobOutput'),
+          runJobOutput: z.lazy(() => marshalRunJobTask_RunJobTaskOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('cleanRoomsNotebookOutput'),
+          cleanRoomsNotebookOutput: z.lazy(
+            () =>
+              marshalCleanRoomsNotebookTask_CleanRoomsNotebookTaskOutputSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('dashboardOutput'),
+          dashboardOutput: z.lazy(() => marshalDashboardTaskOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('dbtCloudOutput'),
+          dbtCloudOutput: z.lazy(() => marshalDbtCloudTaskOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('dbtPlatformOutput'),
+          dbtPlatformOutput: z.lazy(() => marshalDbtPlatformTaskOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('alertOutput'),
+          alertOutput: z.lazy(() => marshalAlertTaskOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('aiRuntimeTaskOutput'),
+          aiRuntimeTaskOutput: z.lazy(() => marshalAiRuntimeTaskOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('aiFunctionTaskOutput'),
+          aiFunctionTaskOutput: z.lazy(() => marshalAiFunctionTaskOutputSchema),
+        }),
+      ])
+      .optional(),
+    logs: z.string().optional(),
+    logsTruncated: z.boolean().optional(),
+    errorTrace: z.string().optional(),
+  })
+  .transform(d => ({
+    metadata: d.metadata,
+    error: d.error,
+    info: d.info,
+    ...(d.result?.$case === 'notebookOutput' && {
+      notebook_output: d.result.notebookOutput,
+    }),
+    ...(d.result?.$case === 'sqlOutput' && {sql_output: d.result.sqlOutput}),
+    ...(d.result?.$case === 'dbtOutput' && {dbt_output: d.result.dbtOutput}),
+    ...(d.result?.$case === 'runJobOutput' && {
+      run_job_output: d.result.runJobOutput,
+    }),
+    ...(d.result?.$case === 'cleanRoomsNotebookOutput' && {
+      clean_rooms_notebook_output: d.result.cleanRoomsNotebookOutput,
+    }),
+    ...(d.result?.$case === 'dashboardOutput' && {
+      dashboard_output: d.result.dashboardOutput,
+    }),
+    ...(d.result?.$case === 'dbtCloudOutput' && {
+      dbt_cloud_output: d.result.dbtCloudOutput,
+    }),
+    ...(d.result?.$case === 'dbtPlatformOutput' && {
+      dbt_platform_output: d.result.dbtPlatformOutput,
+    }),
+    ...(d.result?.$case === 'alertOutput' && {
+      alert_output: d.result.alertOutput,
+    }),
+    ...(d.result?.$case === 'aiRuntimeTaskOutput' && {
+      ai_runtime_task_output: d.result.aiRuntimeTaskOutput,
+    }),
+    ...(d.result?.$case === 'aiFunctionTaskOutput' && {
+      ai_function_task_output: d.result.aiFunctionTaskOutput,
+    }),
+    logs: d.logs,
+    logs_truncated: d.logsTruncated,
+    error_trace: d.errorTrace,
+  }));
+
+export const marshalGetRunRequestSchema: z.ZodType = z
+  .object({
+    runId: z.bigint().optional(),
+    includeHistory: z.boolean().optional(),
+    includeResolvedValues: z.boolean().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    include_history: d.includeHistory,
+    include_resolved_values: d.includeResolvedValues,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGetRunResponseSchema: z.ZodType = z
+  .object({
+    nextPageToken: z.string().optional(),
+    jobId: z.bigint().optional(),
+    runId: z.bigint().optional(),
+    creatorUserName: z.string().optional(),
+    numberInJob: z.bigint().optional(),
+    originalAttemptRunId: z.bigint().optional(),
+    state: z.lazy(() => marshalRunStateSchema).optional(),
+    schedule: z.lazy(() => marshalCronScheduleSchema).optional(),
+    clusterSpec: z.lazy(() => marshalClusterSpecSchema).optional(),
+    clusterInstance: z.lazy(() => marshalClusterInstanceSchema).optional(),
+    jobParameters: z
+      .array(z.lazy(() => marshalRun_JobLevelParametersSchema))
+      .optional(),
+    overridingParameters: z.lazy(() => marshalRunParametersSchema).optional(),
+    trigger: z.string().optional(),
+    triggerInfo: z.lazy(() => marshalRunTriggerInfoSchema).optional(),
+    runName: z.string().optional(),
+    runPageUrl: z.string().optional(),
+    runType: z.string().optional(),
+    tasks: z.array(z.lazy(() => marshalRunTaskSchema)).optional(),
+    description: z.string().optional(),
+    attemptNumber: z.number().int().optional(),
+    jobClusters: z.array(z.lazy(() => marshalJobClusterSchema)).optional(),
+    gitSource: z.lazy(() => marshalGitSourceSchema).optional(),
+    repairHistory: z.array(z.lazy(() => marshalRepairSchema)).optional(),
+    status: z.lazy(() => marshalRunStatusSchema).optional(),
+    jobRunId: z.bigint().optional(),
+    hasMore: z.boolean().optional(),
+    effectivePerformanceTarget: z.string().optional(),
+    durationTarget: z.string().optional(),
+    effectiveUsagePolicyId: z.string().optional(),
+    environmentVariables: z
+      .array(z.lazy(() => marshalJobEnvironmentVariablesSchema))
+      .optional(),
+    deploymentId: z.string().optional(),
+    versionId: z.string().optional(),
+    startTime: z.bigint().optional(),
+    setupDuration: z.bigint().optional(),
+    executionDuration: z.bigint().optional(),
+    cleanupDuration: z.bigint().optional(),
+    endTime: z.bigint().optional(),
+    runDuration: z.bigint().optional(),
+    queueDuration: z.bigint().optional(),
+  })
+  .transform(d => ({
+    next_page_token: d.nextPageToken,
+    job_id: d.jobId,
+    run_id: d.runId,
+    creator_user_name: d.creatorUserName,
+    number_in_job: d.numberInJob,
+    original_attempt_run_id: d.originalAttemptRunId,
+    state: d.state,
+    schedule: d.schedule,
+    cluster_spec: d.clusterSpec,
+    cluster_instance: d.clusterInstance,
+    job_parameters: d.jobParameters,
+    overriding_parameters: d.overridingParameters,
+    trigger: d.trigger,
+    trigger_info: d.triggerInfo,
+    run_name: d.runName,
+    run_page_url: d.runPageUrl,
+    run_type: d.runType,
+    tasks: d.tasks,
+    description: d.description,
+    attempt_number: d.attemptNumber,
+    job_clusters: d.jobClusters,
+    git_source: d.gitSource,
+    repair_history: d.repairHistory,
+    status: d.status,
+    job_run_id: d.jobRunId,
+    has_more: d.hasMore,
+    effective_performance_target: d.effectivePerformanceTarget,
+    duration_target: d.durationTarget,
+    effective_usage_policy_id: d.effectiveUsagePolicyId,
+    environment_variables: d.environmentVariables,
+    deployment_id: d.deploymentId,
+    version_id: d.versionId,
+    start_time: d.startTime,
+    setup_duration: d.setupDuration,
+    execution_duration: d.executionDuration,
+    cleanup_duration: d.cleanupDuration,
+    end_time: d.endTime,
+    run_duration: d.runDuration,
+    queue_duration: d.queueDuration,
   }));
 
 export const marshalGitMetadataSnapshotSchema: z.ZodType = z
@@ -12044,6 +16142,53 @@ export const marshalJobCompletionTriggerConfiguration_MonitoredJobSchema: z.ZodT
       job_id: d.jobId,
     }));
 
+export const marshalJobCompletionTriggerRunInfoDetailsSchema: z.ZodType = z
+  .object({
+    completedJobs: z.array(z.lazy(() => marshalCompletedJobSchema)).optional(),
+  })
+  .transform(d => ({
+    completed_jobs: d.completedJobs,
+  }));
+
+export const marshalJobCompletionTriggerStateSchema: z.ZodType = z
+  .object({
+    monitoredJobStates: z
+      .array(
+        z.lazy(() => marshalJobCompletionTriggerState_MonitoredJobStateSchema)
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    monitored_job_states: d.monitoredJobStates,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalJobCompletionTriggerState_MonitoredJobStateSchema: z.ZodType =
+  z
+    .object({
+      workspaceId: z.string().optional(),
+      jobId: z.string().optional(),
+      lastSeenCompletionTime: z
+        .any()
+        .transform((d: Temporal.Instant) => d.toString())
+        .optional(),
+      lastSeenRunId: z.string().optional(),
+      hasSeenCompletion: z.boolean().optional(),
+      lastSeenResult: z.string().optional(),
+      isDeleted: z.boolean().optional(),
+      latestNonMatchingResult: z.string().optional(),
+    })
+    .transform(d => ({
+      workspace_id: d.workspaceId,
+      job_id: d.jobId,
+      last_seen_completion_time: d.lastSeenCompletionTime,
+      last_seen_run_id: d.lastSeenRunId,
+      has_seen_completion: d.hasSeenCompletion,
+      last_seen_result: d.lastSeenResult,
+      is_deleted: d.isDeleted,
+      latest_non_matching_result: d.latestNonMatchingResult,
+    }));
+
 export const marshalJobDeploymentSchema: z.ZodType = z
   .object({
     kind: z.string().optional(),
@@ -12157,12 +16302,12 @@ export const marshalJobSettingsSchema: z.ZodType = z
     notificationSettings: z
       .lazy(() => marshalNotificationSettingsSchema)
       .optional(),
-    timeoutSeconds: z.number().optional(),
+    timeoutSeconds: z.number().int().optional(),
     health: z.lazy(() => marshalJobsHealthRulesSchema).optional(),
     schedule: z.lazy(() => marshalCronScheduleSchema).optional(),
     trigger: z.lazy(() => marshalTriggerSettingsSchema).optional(),
     continuous: z.lazy(() => marshalContinuousSettingsSchema).optional(),
-    maxConcurrentRuns: z.number().optional(),
+    maxConcurrentRuns: z.number().int().optional(),
     tasks: z.array(z.lazy(() => marshalTaskSettingsSchema)).optional(),
     jobClusters: z.array(z.lazy(() => marshalJobClusterSchema)).optional(),
     gitSource: z.lazy(() => marshalGitSourceSchema).optional(),
@@ -12187,8 +16332,8 @@ export const marshalJobSettingsSchema: z.ZodType = z
     environmentVariables: z
       .array(z.lazy(() => marshalJobEnvironmentVariablesSchema))
       .optional(),
-    maxRetries: z.number().optional(),
-    minRetryIntervalMillis: z.number().optional(),
+    maxRetries: z.number().int().optional(),
+    minRetryIntervalMillis: z.number().int().optional(),
     retryOnTimeout: z.boolean().optional(),
     disableAutoOptimization: z.boolean().optional(),
   })
@@ -12302,6 +16447,129 @@ export const marshalLibrarySchema: z.ZodType = z
     ...(d.lib?.$case === 'requirements' && {requirements: d.lib.requirements}),
   }));
 
+export const marshalListJobComplianceForPolicySchema: z.ZodType = z
+  .object({
+    policyId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    policy_id: d.policyId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalListJobComplianceForPolicy_JobComplianceSchema: z.ZodType =
+  z
+    .object({
+      jobId: z.bigint().optional(),
+      isCompliant: z.boolean().optional(),
+      violations: z.record(z.string(), z.string()).optional(),
+    })
+    .transform(d => ({
+      job_id: d.jobId,
+      is_compliant: d.isCompliant,
+      violations: d.violations,
+    }));
+
+export const marshalListJobComplianceResponseSchema: z.ZodType = z
+  .object({
+    jobs: z
+      .array(
+        z.lazy(() => marshalListJobComplianceForPolicy_JobComplianceSchema)
+      )
+      .optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    jobs: d.jobs,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
+export const marshalListJobsRequestSchema: z.ZodType = z
+  .object({
+    offset: z.number().int().optional(),
+    limit: z.number().int().optional(),
+    expandTasks: z.boolean().optional(),
+    name: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    offset: d.offset,
+    limit: d.limit,
+    expand_tasks: d.expandTasks,
+    name: d.name,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListJobsResponseSchema: z.ZodType = z
+  .object({
+    jobs: z.array(z.lazy(() => marshalBaseJobSchema)).optional(),
+    hasMore: z.boolean().optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    jobs: d.jobs,
+    has_more: d.hasMore,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
+export const marshalListRunsRequestSchema: z.ZodType = z
+  .object({
+    jobId: z.bigint().optional(),
+    stateConstraint: z
+      .discriminatedUnion('$case', [
+        z.object({$case: z.literal('activeOnly'), activeOnly: z.boolean()}),
+        z.object({
+          $case: z.literal('completedOnly'),
+          completedOnly: z.boolean(),
+        }),
+      ])
+      .optional(),
+    offset: z.number().int().optional(),
+    limit: z.number().int().optional(),
+    runType: z.string().optional(),
+    expandTasks: z.boolean().optional(),
+    startTimeFrom: z.bigint().optional(),
+    startTimeTo: z.bigint().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+    ...(d.stateConstraint?.$case === 'activeOnly' && {
+      active_only: d.stateConstraint.activeOnly,
+    }),
+    ...(d.stateConstraint?.$case === 'completedOnly' && {
+      completed_only: d.stateConstraint.completedOnly,
+    }),
+    offset: d.offset,
+    limit: d.limit,
+    run_type: d.runType,
+    expand_tasks: d.expandTasks,
+    start_time_from: d.startTimeFrom,
+    start_time_to: d.startTimeTo,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListRunsResponseSchema: z.ZodType = z
+  .object({
+    runs: z.array(z.lazy(() => marshalBaseRunSchema)).optional(),
+    hasMore: z.boolean().optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    runs: d.runs,
+    has_more: d.hasMore,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
 export const marshalLocalFileInfoSchema: z.ZodType = z
   .object({
     destination: z.string().optional(),
@@ -12322,7 +16590,7 @@ export const marshalLogAnalyticsInfoSchema: z.ZodType = z
 
 export const marshalMaintenanceWindowSchema: z.ZodType = z
   .object({
-    startHour: z.number().optional(),
+    startHour: z.number().int().optional(),
     dayOfWeek: z.string().optional(),
     timezoneId: z.string().optional(),
   })
@@ -12349,8 +16617,8 @@ export const marshalModelTriggerConfigurationSchema: z.ZodType = z
     securableName: z.string().optional(),
     aliases: z.array(z.string()).optional(),
     condition: z.string().optional(),
-    minTimeBetweenTriggersSeconds: z.number().optional(),
-    waitAfterLastChangeSeconds: z.number().optional(),
+    minTimeBetweenTriggersSeconds: z.number().int().optional(),
+    waitAfterLastChangeSeconds: z.number().int().optional(),
   })
   .transform(d => ({
     securable_name: d.securableName,
@@ -12359,6 +16627,8 @@ export const marshalModelTriggerConfigurationSchema: z.ZodType = z
     min_time_between_triggers_seconds: d.minTimeBetweenTriggersSeconds,
     wait_after_last_change_seconds: d.waitAfterLastChangeSeconds,
   }));
+
+export const marshalModelTriggerStateSchema: z.ZodType = z.object({});
 
 export const marshalNodeTypeFlexibilitySchema: z.ZodType = z
   .object({
@@ -12384,6 +16654,17 @@ export const marshalNotebookTaskSchema: z.ZodType = z
     warehouse_id: d.warehouseId,
   }));
 
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalNotebookTask_NotebookOutputSchema: z.ZodType = z
+  .object({
+    result: z.string().optional(),
+    truncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    result: d.result,
+    truncated: d.truncated,
+  }));
+
 export const marshalNotificationSettingsSchema: z.ZodType = z
   .object({
     noAlertForSkippedRuns: z.boolean().optional(),
@@ -12396,14 +16677,97 @@ export const marshalNotificationSettingsSchema: z.ZodType = z
     alert_on_last_attempt: d.alertOnLastAttempt,
   }));
 
+export const marshalOutputSchemaInfoSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    expirationTime: z.bigint().optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    expiration_time: d.expirationTime,
+  }));
+
+export const marshalPerTriggerStateSchema: z.ZodType = z
+  .object({
+    triggerType: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('periodic'),
+          periodic: z.lazy(() => marshalPeriodicTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('schedule'),
+          schedule: z.lazy(() => marshalScheduleTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('continuous'),
+          continuous: z.lazy(() => marshalContinuousTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('fileArrival'),
+          fileArrival: z.lazy(() => marshalFileArrivalTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('tableUpdate'),
+          tableUpdate: z.lazy(() => marshalTableTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('model'),
+          model: z.lazy(() => marshalModelTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('jobCompletion'),
+          jobCompletion: z.lazy(() => marshalJobCompletionTriggerStateSchema),
+        }),
+      ])
+      .optional(),
+    sqlCondition: z.lazy(() => marshalSqlConditionStateSchema).optional(),
+    pauseStatus: z.string().optional(),
+  })
+  .transform(d => ({
+    ...(d.triggerType?.$case === 'periodic' && {
+      periodic: d.triggerType.periodic,
+    }),
+    ...(d.triggerType?.$case === 'schedule' && {
+      schedule: d.triggerType.schedule,
+    }),
+    ...(d.triggerType?.$case === 'continuous' && {
+      continuous: d.triggerType.continuous,
+    }),
+    ...(d.triggerType?.$case === 'fileArrival' && {
+      file_arrival: d.triggerType.fileArrival,
+    }),
+    ...(d.triggerType?.$case === 'tableUpdate' && {
+      table_update: d.triggerType.tableUpdate,
+    }),
+    ...(d.triggerType?.$case === 'model' && {model: d.triggerType.model}),
+    ...(d.triggerType?.$case === 'jobCompletion' && {
+      job_completion: d.triggerType.jobCompletion,
+    }),
+    sql_condition: d.sqlCondition,
+    pause_status: d.pauseStatus,
+  }));
+
+export const marshalPerformanceTargetSchema: z.ZodType = z.object({});
+
 export const marshalPeriodicTriggerConfigurationSchema: z.ZodType = z
   .object({
-    interval: z.number().optional(),
+    interval: z.number().int().optional(),
     unit: z.string().optional(),
   })
   .transform(d => ({
     interval: d.interval,
     unit: d.unit,
+  }));
+
+export const marshalPeriodicTriggerStateSchema: z.ZodType = z
+  .object({
+    nextRunTime: z.bigint().optional(),
+  })
+  .transform(d => ({
+    next_run_time: d.nextRunTime,
   }));
 
 export const marshalPipelineParametersSchema: z.ZodType = z
@@ -12547,6 +16911,18 @@ export const marshalQualifiedNameSchema: z.ZodType = z
     table: d.table,
   }));
 
+export const marshalQueueDetailsSchema: z.ZodType = z
+  .object({
+    code: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    code: d.code,
+    message: d.message,
+  }));
+
+export const marshalQueueDetailsCodeSchema: z.ZodType = z.object({});
+
 export const marshalQueueSettingsSchema: z.ZodType = z
   .object({
     enabled: z.boolean().optional(),
@@ -12563,6 +16939,28 @@ export const marshalRCranLibrarySchema: z.ZodType = z
   .transform(d => ({
     package: d.package,
     repo: d.repo,
+  }));
+
+export const marshalRepairSchema: z.ZodType = z
+  .object({
+    type: z.string().optional(),
+    startTime: z.bigint().optional(),
+    endTime: z.bigint().optional(),
+    state: z.lazy(() => marshalRunStateSchema).optional(),
+    id: z.bigint().optional(),
+    taskRunIds: z.array(z.bigint()).optional(),
+    status: z.lazy(() => marshalRunStatusSchema).optional(),
+    effectivePerformanceTarget: z.string().optional(),
+  })
+  .transform(d => ({
+    type: d.type,
+    start_time: d.startTime,
+    end_time: d.endTime,
+    state: d.state,
+    id: d.id,
+    task_run_ids: d.taskRunIds,
+    status: d.status,
+    effective_performance_target: d.effectivePerformanceTarget,
   }));
 
 export const marshalRepairRunRequestSchema: z.ZodType = z
@@ -12603,6 +17001,14 @@ export const marshalRepairRunRequestSchema: z.ZodType = z
     dbt_commands: d.dbtCommands,
   }));
 
+export const marshalRepairRunResponseSchema: z.ZodType = z
+  .object({
+    repairId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    repair_id: d.repairId,
+  }));
+
 export const marshalResetJobRequestSchema: z.ZodType = z
   .object({
     jobId: z.bigint().optional(),
@@ -12611,6 +17017,345 @@ export const marshalResetJobRequestSchema: z.ZodType = z
   .transform(d => ({
     job_id: d.jobId,
     new_settings: d.newSettings,
+  }));
+
+export const marshalResetJobResponseSchema: z.ZodType = z.object({});
+
+export const marshalResolvedValuesSchema: z.ZodType = z
+  .object({
+    resolved: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('notebookTask'),
+          notebookTask: z.lazy(
+            () => marshalResolvedValues_NotebookTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('sparkJarTask'),
+          sparkJarTask: z.lazy(
+            () => marshalResolvedValues_SparkJarTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('sparkPythonTask'),
+          sparkPythonTask: z.lazy(
+            () => marshalResolvedValues_SparkPythonTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('sparkSubmitTask'),
+          sparkSubmitTask: z.lazy(
+            () => marshalResolvedValues_SparkSubmitTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('pythonWheelTask'),
+          pythonWheelTask: z.lazy(
+            () => marshalResolvedValues_PythonWheelTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('dbtTask'),
+          dbtTask: z.lazy(
+            () => marshalResolvedValues_DbtTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('sqlTask'),
+          sqlTask: z.lazy(
+            () => marshalResolvedValues_SqlTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('runJobTask'),
+          runJobTask: z.lazy(
+            () => marshalResolvedValues_RunJobTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('conditionTask'),
+          conditionTask: z.lazy(
+            () => marshalResolvedValues_ConditionTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('simulationTask'),
+          simulationTask: z.lazy(
+            () => marshalResolvedValues_SimulationTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('pipelineTask'),
+          pipelineTask: z.lazy(
+            () => marshalResolvedValues_PipelineTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('aiRuntimeTask'),
+          aiRuntimeTask: z.lazy(
+            () => marshalResolvedValues_AiRuntimeTaskResolvedValuesSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('aiFunctionTask'),
+          aiFunctionTask: z.lazy(
+            () => marshalResolvedValues_AiFunctionTaskResolvedValuesSchema
+          ),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.resolved?.$case === 'notebookTask' && {
+      notebook_task: d.resolved.notebookTask,
+    }),
+    ...(d.resolved?.$case === 'sparkJarTask' && {
+      spark_jar_task: d.resolved.sparkJarTask,
+    }),
+    ...(d.resolved?.$case === 'sparkPythonTask' && {
+      spark_python_task: d.resolved.sparkPythonTask,
+    }),
+    ...(d.resolved?.$case === 'sparkSubmitTask' && {
+      spark_submit_task: d.resolved.sparkSubmitTask,
+    }),
+    ...(d.resolved?.$case === 'pythonWheelTask' && {
+      python_wheel_task: d.resolved.pythonWheelTask,
+    }),
+    ...(d.resolved?.$case === 'dbtTask' && {dbt_task: d.resolved.dbtTask}),
+    ...(d.resolved?.$case === 'sqlTask' && {sql_task: d.resolved.sqlTask}),
+    ...(d.resolved?.$case === 'runJobTask' && {
+      run_job_task: d.resolved.runJobTask,
+    }),
+    ...(d.resolved?.$case === 'conditionTask' && {
+      condition_task: d.resolved.conditionTask,
+    }),
+    ...(d.resolved?.$case === 'simulationTask' && {
+      simulation_task: d.resolved.simulationTask,
+    }),
+    ...(d.resolved?.$case === 'pipelineTask' && {
+      pipeline_task: d.resolved.pipelineTask,
+    }),
+    ...(d.resolved?.$case === 'aiRuntimeTask' && {
+      ai_runtime_task: d.resolved.aiRuntimeTask,
+    }),
+    ...(d.resolved?.$case === 'aiFunctionTask' && {
+      ai_function_task: d.resolved.aiFunctionTask,
+    }),
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_AiFunctionTaskResolvedValuesSchema: z.ZodType =
+  z
+    .object({
+      deltaTable: z.lazy(() => marshalDeltaTableSourceSchema).optional(),
+    })
+    .transform(d => ({
+      delta_table: d.deltaTable,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_AiRuntimeTaskResolvedValuesSchema: z.ZodType =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_ConditionTaskResolvedValuesSchema: z.ZodType =
+  z
+    .object({
+      left: z.string().optional(),
+      right: z.string().optional(),
+    })
+    .transform(d => ({
+      left: d.left,
+      right: d.right,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_DbtTaskResolvedValuesSchema: z.ZodType = z
+  .object({
+    commands: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    commands: d.commands,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_NotebookTaskResolvedValuesSchema: z.ZodType =
+  z
+    .object({
+      baseParameters: z.record(z.string(), z.string()).optional(),
+    })
+    .transform(d => ({
+      base_parameters: d.baseParameters,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_PipelineTaskResolvedValuesSchema: z.ZodType =
+  z
+    .object({
+      pipelineTaskParameters: z.record(z.string(), z.string()).optional(),
+    })
+    .transform(d => ({
+      parameters: d.pipelineTaskParameters,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_PythonWheelTaskResolvedValuesSchema: z.ZodType =
+  z
+    .object({
+      parameters: z.array(z.string()).optional(),
+      namedParameters: z.record(z.string(), z.string()).optional(),
+    })
+    .transform(d => ({
+      parameters: d.parameters,
+      named_parameters: d.namedParameters,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_RunJobTaskResolvedValuesSchema: z.ZodType = z
+  .object({
+    parameters: z.record(z.string(), z.string()).optional(),
+    jobParameters: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    parameters: d.parameters,
+    job_parameters: d.jobParameters,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_SimulationTaskResolvedValuesSchema: z.ZodType =
+  z
+    .object({
+      parameters: z.record(z.string(), z.string()).optional(),
+    })
+    .transform(d => ({
+      parameters: d.parameters,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_SparkJarTaskResolvedValuesSchema: z.ZodType =
+  z
+    .object({
+      parameters: z.array(z.string()).optional(),
+    })
+    .transform(d => ({
+      parameters: d.parameters,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_SparkPythonTaskResolvedValuesSchema: z.ZodType =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_SparkSubmitTaskResolvedValuesSchema: z.ZodType =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalResolvedValues_SqlTaskResolvedValuesSchema: z.ZodType = z
+  .object({
+    parameters: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    parameters: d.parameters,
+  }));
+
+export const marshalRunSchema: z.ZodType = z
+  .object({
+    jobId: z.bigint().optional(),
+    runId: z.bigint().optional(),
+    creatorUserName: z.string().optional(),
+    numberInJob: z.bigint().optional(),
+    originalAttemptRunId: z.bigint().optional(),
+    state: z.lazy(() => marshalRunStateSchema).optional(),
+    schedule: z.lazy(() => marshalCronScheduleSchema).optional(),
+    clusterSpec: z.lazy(() => marshalClusterSpecSchema).optional(),
+    clusterInstance: z.lazy(() => marshalClusterInstanceSchema).optional(),
+    jobParameters: z
+      .array(z.lazy(() => marshalRun_JobLevelParametersSchema))
+      .optional(),
+    overridingParameters: z.lazy(() => marshalRunParametersSchema).optional(),
+    trigger: z.string().optional(),
+    triggerInfo: z.lazy(() => marshalRunTriggerInfoSchema).optional(),
+    runName: z.string().optional(),
+    runPageUrl: z.string().optional(),
+    runType: z.string().optional(),
+    tasks: z.array(z.lazy(() => marshalRunTaskSchema)).optional(),
+    description: z.string().optional(),
+    attemptNumber: z.number().int().optional(),
+    jobClusters: z.array(z.lazy(() => marshalJobClusterSchema)).optional(),
+    gitSource: z.lazy(() => marshalGitSourceSchema).optional(),
+    repairHistory: z.array(z.lazy(() => marshalRepairSchema)).optional(),
+    status: z.lazy(() => marshalRunStatusSchema).optional(),
+    jobRunId: z.bigint().optional(),
+    hasMore: z.boolean().optional(),
+    effectivePerformanceTarget: z.string().optional(),
+    durationTarget: z.string().optional(),
+    effectiveUsagePolicyId: z.string().optional(),
+    environmentVariables: z
+      .array(z.lazy(() => marshalJobEnvironmentVariablesSchema))
+      .optional(),
+    deploymentId: z.string().optional(),
+    versionId: z.string().optional(),
+    startTime: z.bigint().optional(),
+    setupDuration: z.bigint().optional(),
+    executionDuration: z.bigint().optional(),
+    cleanupDuration: z.bigint().optional(),
+    endTime: z.bigint().optional(),
+    runDuration: z.bigint().optional(),
+    queueDuration: z.bigint().optional(),
+  })
+  .transform(d => ({
+    job_id: d.jobId,
+    run_id: d.runId,
+    creator_user_name: d.creatorUserName,
+    number_in_job: d.numberInJob,
+    original_attempt_run_id: d.originalAttemptRunId,
+    state: d.state,
+    schedule: d.schedule,
+    cluster_spec: d.clusterSpec,
+    cluster_instance: d.clusterInstance,
+    job_parameters: d.jobParameters,
+    overriding_parameters: d.overridingParameters,
+    trigger: d.trigger,
+    trigger_info: d.triggerInfo,
+    run_name: d.runName,
+    run_page_url: d.runPageUrl,
+    run_type: d.runType,
+    tasks: d.tasks,
+    description: d.description,
+    attempt_number: d.attemptNumber,
+    job_clusters: d.jobClusters,
+    git_source: d.gitSource,
+    repair_history: d.repairHistory,
+    status: d.status,
+    job_run_id: d.jobRunId,
+    has_more: d.hasMore,
+    effective_performance_target: d.effectivePerformanceTarget,
+    duration_target: d.durationTarget,
+    effective_usage_policy_id: d.effectiveUsagePolicyId,
+    environment_variables: d.environmentVariables,
+    deployment_id: d.deploymentId,
+    version_id: d.versionId,
+    start_time: d.startTime,
+    setup_duration: d.setupDuration,
+    execution_duration: d.executionDuration,
+    cleanup_duration: d.cleanupDuration,
+    end_time: d.endTime,
+    run_duration: d.runDuration,
+    queue_duration: d.queueDuration,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalRun_JobLevelParametersSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    default: z.string().optional(),
+    value: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    default: d.default,
+    value: d.value,
   }));
 
 export const marshalRunJobTaskSchema: z.ZodType = z
@@ -12638,6 +17383,19 @@ export const marshalRunJobTaskSchema: z.ZodType = z
     sql_params: d.sqlParams,
     dbt_commands: d.dbtCommands,
   }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalRunJobTask_RunJobTaskOutputSchema: z.ZodType = z
+  .object({
+    runId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+  }));
+
+export const marshalRunLifeCycleStateSchema: z.ZodType = z.object({});
+
+export const marshalRunLifecycleStateV2Schema: z.ZodType = z.object({});
 
 export const marshalRunNowRequestSchema: z.ZodType = z
   .object({
@@ -12675,13 +17433,86 @@ export const marshalRunNowRequestSchema: z.ZodType = z
     dbt_commands: d.dbtCommands,
   }));
 
-export const marshalRunTaskSettingsSchema: z.ZodType = z
+export const marshalRunNowResponseSchema: z.ZodType = z
   .object({
+    runId: z.bigint().optional(),
+    numberInJob: z.bigint().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    number_in_job: d.numberInJob,
+  }));
+
+export const marshalRunParametersSchema: z.ZodType = z
+  .object({
+    pipelineParams: z.lazy(() => marshalPipelineParametersSchema).optional(),
+    jarParams: z.array(z.string()).optional(),
+    notebookParams: z.record(z.string(), z.string()).optional(),
+    pythonParams: z.array(z.string()).optional(),
+    sparkSubmitParams: z.array(z.string()).optional(),
+    pythonNamedParams: z.record(z.string(), z.string()).optional(),
+    sqlParams: z.record(z.string(), z.string()).optional(),
+    dbtCommands: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    pipeline_params: d.pipelineParams,
+    jar_params: d.jarParams,
+    notebook_params: d.notebookParams,
+    python_params: d.pythonParams,
+    spark_submit_params: d.sparkSubmitParams,
+    python_named_params: d.pythonNamedParams,
+    sql_params: d.sqlParams,
+    dbt_commands: d.dbtCommands,
+  }));
+
+export const marshalRunResultStateSchema: z.ZodType = z.object({});
+
+export const marshalRunStateSchema: z.ZodType = z
+  .object({
+    lifeCycleState: z.string().optional(),
+    resultState: z.string().optional(),
+    stateMessage: z.string().optional(),
+    userCancelledOrTimedout: z.boolean().optional(),
+    queueReason: z.string().optional(),
+  })
+  .transform(d => ({
+    life_cycle_state: d.lifeCycleState,
+    result_state: d.resultState,
+    state_message: d.stateMessage,
+    user_cancelled_or_timedout: d.userCancelledOrTimedout,
+    queue_reason: d.queueReason,
+  }));
+
+export const marshalRunStatusSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+    terminationDetails: z
+      .lazy(() => marshalTerminationDetailsSchema)
+      .optional(),
+    queueDetails: z.lazy(() => marshalQueueDetailsSchema).optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    termination_details: d.terminationDetails,
+    queue_details: d.queueDetails,
+  }));
+
+export const marshalRunTaskSchema: z.ZodType = z
+  .object({
+    runId: z.bigint().optional(),
+    state: z.lazy(() => marshalRunStateSchema).optional(),
+    runPageUrl: z.string().optional(),
+    clusterInstance: z.lazy(() => marshalClusterInstanceSchema).optional(),
+    attemptNumber: z.number().int().optional(),
+    gitSource: z.lazy(() => marshalGitSourceSchema).optional(),
+    resolvedValues: z.lazy(() => marshalResolvedValuesSchema).optional(),
+    status: z.lazy(() => marshalRunStatusSchema).optional(),
+    effectivePerformanceTarget: z.string().optional(),
     taskKey: z.string().optional(),
     description: z.string().optional(),
     dependsOn: z.array(z.lazy(() => marshalTaskDependencySchema)).optional(),
     runIf: z.string().optional(),
-    timeoutSeconds: z.number().optional(),
+    timeoutSeconds: z.number().int().optional(),
     emailNotifications: z
       .lazy(() => marshalJobEmailNotificationsSchema)
       .optional(),
@@ -12810,8 +17641,252 @@ export const marshalRunTaskSettingsSchema: z.ZodType = z
       ])
       .optional(),
     libraries: z.array(z.lazy(() => marshalLibrarySchema)).optional(),
-    maxRetries: z.number().optional(),
-    minRetryIntervalMillis: z.number().optional(),
+    maxRetries: z.number().int().optional(),
+    minRetryIntervalMillis: z.number().int().optional(),
+    retryOnTimeout: z.boolean().optional(),
+    disableAutoOptimization: z.boolean().optional(),
+    startTime: z.bigint().optional(),
+    setupDuration: z.bigint().optional(),
+    executionDuration: z.bigint().optional(),
+    cleanupDuration: z.bigint().optional(),
+    endTime: z.bigint().optional(),
+    runDuration: z.bigint().optional(),
+    queueDuration: z.bigint().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    state: d.state,
+    run_page_url: d.runPageUrl,
+    cluster_instance: d.clusterInstance,
+    attempt_number: d.attemptNumber,
+    git_source: d.gitSource,
+    resolved_values: d.resolvedValues,
+    status: d.status,
+    effective_performance_target: d.effectivePerformanceTarget,
+    task_key: d.taskKey,
+    description: d.description,
+    depends_on: d.dependsOn,
+    run_if: d.runIf,
+    timeout_seconds: d.timeoutSeconds,
+    email_notifications: d.emailNotifications,
+    health: d.health,
+    notification_settings: d.notificationSettings,
+    webhook_notifications: d.webhookNotifications,
+    ...(d.environmentRef?.$case === 'environmentKey' && {
+      environment_key: d.environmentRef.environmentKey,
+    }),
+    disabled: d.disabled,
+    compute: d.compute,
+    environment_variables_key: d.environmentVariablesKey,
+    ...(d.task?.$case === 'notebookTask' && {
+      notebook_task: d.task.notebookTask,
+    }),
+    ...(d.task?.$case === 'sparkJarTask' && {
+      spark_jar_task: d.task.sparkJarTask,
+    }),
+    ...(d.task?.$case === 'sparkPythonTask' && {
+      spark_python_task: d.task.sparkPythonTask,
+    }),
+    ...(d.task?.$case === 'sparkSubmitTask' && {
+      spark_submit_task: d.task.sparkSubmitTask,
+    }),
+    ...(d.task?.$case === 'pipelineTask' && {
+      pipeline_task: d.task.pipelineTask,
+    }),
+    ...(d.task?.$case === 'pythonWheelTask' && {
+      python_wheel_task: d.task.pythonWheelTask,
+    }),
+    ...(d.task?.$case === 'dbtTask' && {dbt_task: d.task.dbtTask}),
+    ...(d.task?.$case === 'sqlTask' && {sql_task: d.task.sqlTask}),
+    ...(d.task?.$case === 'runJobTask' && {run_job_task: d.task.runJobTask}),
+    ...(d.task?.$case === 'conditionTask' && {
+      condition_task: d.task.conditionTask,
+    }),
+    ...(d.task?.$case === 'forEachTask' && {for_each_task: d.task.forEachTask}),
+    ...(d.task?.$case === 'cleanRoomsNotebookTask' && {
+      clean_rooms_notebook_task: d.task.cleanRoomsNotebookTask,
+    }),
+    ...(d.task?.$case === 'genAiComputeTask' && {
+      gen_ai_compute_task: d.task.genAiComputeTask,
+    }),
+    ...(d.task?.$case === 'alertTask' && {alert_task: d.task.alertTask}),
+    ...(d.task?.$case === 'powerBiTask' && {power_bi_task: d.task.powerBiTask}),
+    ...(d.task?.$case === 'dashboardTask' && {
+      dashboard_task: d.task.dashboardTask,
+    }),
+    ...(d.task?.$case === 'dbtCloudTask' && {
+      dbt_cloud_task: d.task.dbtCloudTask,
+    }),
+    ...(d.task?.$case === 'dbtPlatformTask' && {
+      dbt_platform_task: d.task.dbtPlatformTask,
+    }),
+    ...(d.task?.$case === 'pythonOperatorTask' && {
+      python_operator_task: d.task.pythonOperatorTask,
+    }),
+    ...(d.task?.$case === 'aiRuntimeTask' && {
+      ai_runtime_task: d.task.aiRuntimeTask,
+    }),
+    ...(d.task?.$case === 'aiFunctionTask' && {
+      ai_function_task: d.task.aiFunctionTask,
+    }),
+    ...(d.spec?.$case === 'existingClusterId' && {
+      existing_cluster_id: d.spec.existingClusterId,
+    }),
+    ...(d.spec?.$case === 'newCluster' && {new_cluster: d.spec.newCluster}),
+    ...(d.spec?.$case === 'jobClusterKey' && {
+      job_cluster_key: d.spec.jobClusterKey,
+    }),
+    libraries: d.libraries,
+    max_retries: d.maxRetries,
+    min_retry_interval_millis: d.minRetryIntervalMillis,
+    retry_on_timeout: d.retryOnTimeout,
+    disable_auto_optimization: d.disableAutoOptimization,
+    start_time: d.startTime,
+    setup_duration: d.setupDuration,
+    execution_duration: d.executionDuration,
+    cleanup_duration: d.cleanupDuration,
+    end_time: d.endTime,
+    run_duration: d.runDuration,
+    queue_duration: d.queueDuration,
+  }));
+
+export const marshalRunTaskSettingsSchema: z.ZodType = z
+  .object({
+    taskKey: z.string().optional(),
+    description: z.string().optional(),
+    dependsOn: z.array(z.lazy(() => marshalTaskDependencySchema)).optional(),
+    runIf: z.string().optional(),
+    timeoutSeconds: z.number().int().optional(),
+    emailNotifications: z
+      .lazy(() => marshalJobEmailNotificationsSchema)
+      .optional(),
+    health: z.lazy(() => marshalJobsHealthRulesSchema).optional(),
+    notificationSettings: z
+      .lazy(() => marshalNotificationSettingsSchema)
+      .optional(),
+    webhookNotifications: z
+      .lazy(() => marshalWebhookNotificationsSchema)
+      .optional(),
+    environmentRef: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('environmentKey'),
+          environmentKey: z.string(),
+        }),
+      ])
+      .optional(),
+    disabled: z.boolean().optional(),
+    compute: z.lazy(() => marshalComputeSchema).optional(),
+    environmentVariablesKey: z.string().optional(),
+    task: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('notebookTask'),
+          notebookTask: z.lazy(() => marshalNotebookTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('sparkJarTask'),
+          sparkJarTask: z.lazy(() => marshalSparkJarTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('sparkPythonTask'),
+          sparkPythonTask: z.lazy(() => marshalSparkPythonTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('sparkSubmitTask'),
+          sparkSubmitTask: z.lazy(() => marshalSparkSubmitTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('pipelineTask'),
+          pipelineTask: z.lazy(() => marshalPipelineTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('pythonWheelTask'),
+          pythonWheelTask: z.lazy(() => marshalPythonWheelTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('dbtTask'),
+          dbtTask: z.lazy(() => marshalDbtTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('sqlTask'),
+          sqlTask: z.lazy(() => marshalSqlTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('runJobTask'),
+          runJobTask: z.lazy(() => marshalRunJobTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('conditionTask'),
+          conditionTask: z.lazy(() => marshalConditionTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('forEachTask'),
+          forEachTask: z.lazy(() => marshalForEachTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('cleanRoomsNotebookTask'),
+          cleanRoomsNotebookTask: z.lazy(
+            () => marshalCleanRoomsNotebookTaskSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('genAiComputeTask'),
+          genAiComputeTask: z.lazy(() => marshalGenAiComputeTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('alertTask'),
+          alertTask: z.lazy(() => marshalAlertTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('powerBiTask'),
+          powerBiTask: z.lazy(() => marshalPowerBiTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('dashboardTask'),
+          dashboardTask: z.lazy(() => marshalDashboardTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('dbtCloudTask'),
+          dbtCloudTask: z.lazy(() => marshalDbtCloudTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('dbtPlatformTask'),
+          dbtPlatformTask: z.lazy(() => marshalDbtPlatformTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('pythonOperatorTask'),
+          pythonOperatorTask: z.lazy(() => marshalPythonOperatorTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('aiRuntimeTask'),
+          aiRuntimeTask: z.lazy(() => marshalAiRuntimeTaskSchema),
+        }),
+        z.object({
+          $case: z.literal('aiFunctionTask'),
+          aiFunctionTask: z.lazy(() => marshalAiFunctionTaskSchema),
+        }),
+      ])
+      .optional(),
+    spec: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('existingClusterId'),
+          existingClusterId: z.string(),
+        }),
+        z.object({
+          $case: z.literal('newCluster'),
+          newCluster: z.lazy(() => marshalClusterSpec_NewClusterSchema),
+        }),
+        z.object({
+          $case: z.literal('jobClusterKey'),
+          jobClusterKey: z.string(),
+        }),
+      ])
+      .optional(),
+    libraries: z.array(z.lazy(() => marshalLibrarySchema)).optional(),
+    maxRetries: z.number().int().optional(),
+    minRetryIntervalMillis: z.number().int().optional(),
     retryOnTimeout: z.boolean().optional(),
     disableAutoOptimization: z.boolean().optional(),
   })
@@ -12896,6 +17971,22 @@ export const marshalRunTaskSettingsSchema: z.ZodType = z
     disable_auto_optimization: d.disableAutoOptimization,
   }));
 
+export const marshalRunTriggerInfoSchema: z.ZodType = z
+  .object({
+    sqlCondition: z
+      .lazy(() => marshalSqlConditionRunInfoDetailsSchema)
+      .optional(),
+    jobCompletion: z
+      .lazy(() => marshalJobCompletionTriggerRunInfoDetailsSchema)
+      .optional(),
+    runId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    sql_condition: d.sqlCondition,
+    job_completion: d.jobCompletion,
+    run_id: d.runId,
+  }));
+
 export const marshalS3StorageInfoSchema: z.ZodType = z
   .object({
     destination: z.string().optional(),
@@ -12915,6 +18006,8 @@ export const marshalS3StorageInfoSchema: z.ZodType = z
     kms_key: d.kmsKey,
     canned_acl: d.cannedAcl,
   }));
+
+export const marshalScheduleTriggerStateSchema: z.ZodType = z.object({});
 
 export const marshalSparkJarTaskSchema: z.ZodType = z
   .object({
@@ -12958,6 +18051,8 @@ export const marshalSparseCheckoutSchema: z.ZodType = z
     patterns: d.patterns,
   }));
 
+export const marshalSqlAlertStateSchema: z.ZodType = z.object({});
+
 export const marshalSqlConditionConfigurationSchema: z.ZodType = z
   .object({
     sqlQueryId: z.string().optional(),
@@ -12968,6 +18063,77 @@ export const marshalSqlConditionConfigurationSchema: z.ZodType = z
     sql_query_id: d.sqlQueryId,
     warehouse_id: d.warehouseId,
     trigger_mode: d.triggerMode,
+  }));
+
+export const marshalSqlConditionRunInfoDetailsSchema: z.ZodType = z
+  .object({
+    conditionEvaluationSqlStatementId: z.string().optional(),
+    conditionEvaluationSatisfied: z.boolean().optional(),
+    conditionEvaluationSqlSessionId: z.string().optional(),
+  })
+  .transform(d => ({
+    condition_evaluation_sql_statement_id: d.conditionEvaluationSqlStatementId,
+    condition_evaluation_satisfied: d.conditionEvaluationSatisfied,
+    condition_evaluation_sql_session_id: d.conditionEvaluationSqlSessionId,
+  }));
+
+export const marshalSqlConditionStateSchema: z.ZodType = z
+  .object({
+    latestConditionEvaluationSqlStatementId: z.string().optional(),
+    latestConditionEvaluationSatisfied: z.boolean().optional(),
+    latestConditionEvaluationSqlSessionId: z.string().optional(),
+  })
+  .transform(d => ({
+    latest_condition_evaluation_sql_statement_id:
+      d.latestConditionEvaluationSqlStatementId,
+    latest_condition_evaluation_satisfied: d.latestConditionEvaluationSatisfied,
+    latest_condition_evaluation_sql_session_id:
+      d.latestConditionEvaluationSqlSessionId,
+  }));
+
+export const marshalSqlStatementQueryResultSchema: z.ZodType = z
+  .object({
+    columns: z
+      .array(z.lazy(() => marshalSqlStatementQueryResult_ColumnSchema))
+      .optional(),
+    rows: z
+      .array(z.lazy(() => marshalSqlStatementQueryResult_RowSchema))
+      .optional(),
+    truncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    columns: d.columns,
+    rows: d.rows,
+    truncated: d.truncated,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlStatementQueryResult_ColumnSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlStatementQueryResult_RowSchema: z.ZodType = z
+  .object({
+    values: z
+      .array(z.lazy(() => marshalSqlStatementQueryResult_Row_RowValueSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    values: d.values,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlStatementQueryResult_Row_RowValueSchema: z.ZodType = z
+  .object({
+    stringValue: z.string().optional(),
+  })
+  .transform(d => ({
+    string_value: d.stringValue,
   }));
 
 export const marshalSqlTaskSchema: z.ZodType = z
@@ -13004,6 +18170,154 @@ export const marshalSqlTaskSchema: z.ZodType = z
     ...(d.sqlTaskType?.$case === 'alert' && {alert: d.sqlTaskType.alert}),
     ...(d.sqlTaskType?.$case === 'file' && {file: d.sqlTaskType.file}),
     warehouse_id: d.warehouseId,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlAlertOutputSchema: z.ZodType = z
+  .object({
+    queryText: z.string().optional(),
+    sqlStatements: z
+      .array(z.lazy(() => marshalSqlTask_SqlStatementOutputSchema))
+      .optional(),
+    outputLink: z.string().optional(),
+    warehouseId: z.string().optional(),
+    alertState: z.string().optional(),
+  })
+  .transform(d => ({
+    query_text: d.queryText,
+    sql_statements: d.sqlStatements,
+    output_link: d.outputLink,
+    warehouse_id: d.warehouseId,
+    alert_state: d.alertState,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlDashboardOutputSchema: z.ZodType = z
+  .object({
+    widgets: z
+      .array(z.lazy(() => marshalSqlTask_SqlDashboardWidgetOutputSchema))
+      .optional(),
+    warehouseId: z.string().optional(),
+  })
+  .transform(d => ({
+    widgets: d.widgets,
+    warehouse_id: d.warehouseId,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlDashboardWidgetOutputSchema: z.ZodType = z
+  .object({
+    widgetId: z.string().optional(),
+    widgetTitle: z.string().optional(),
+    outputLink: z.string().optional(),
+    status: z.string().optional(),
+    error: z.lazy(() => marshalSqlTask_SqlOutputErrorSchema).optional(),
+    startTime: z.bigint().optional(),
+    endTime: z.bigint().optional(),
+  })
+  .transform(d => ({
+    widget_id: d.widgetId,
+    widget_title: d.widgetTitle,
+    output_link: d.outputLink,
+    status: d.status,
+    error: d.error,
+    start_time: d.startTime,
+    end_time: d.endTime,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlFileOutputSchema: z.ZodType = z
+  .object({
+    queryText: z.string().optional(),
+    sqlStatements: z
+      .array(z.lazy(() => marshalSqlTask_SqlStatementOutputSchema))
+      .optional(),
+    queryResult: z.lazy(() => marshalSqlStatementQueryResultSchema).optional(),
+    warehouseId: z.string().optional(),
+  })
+  .transform(d => ({
+    query_text: d.queryText,
+    sql_statements: d.sqlStatements,
+    query_result: d.queryResult,
+    warehouse_id: d.warehouseId,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlOutputSchema: z.ZodType = z
+  .object({
+    sqlOutputType: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('queryOutput'),
+          queryOutput: z.lazy(() => marshalSqlTask_SqlQueryOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('dashboardOutput'),
+          dashboardOutput: z.lazy(
+            () => marshalSqlTask_SqlDashboardOutputSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('alertOutput'),
+          alertOutput: z.lazy(() => marshalSqlTask_SqlAlertOutputSchema),
+        }),
+        z.object({
+          $case: z.literal('fileOutput'),
+          fileOutput: z.lazy(() => marshalSqlTask_SqlFileOutputSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.sqlOutputType?.$case === 'queryOutput' && {
+      query_output: d.sqlOutputType.queryOutput,
+    }),
+    ...(d.sqlOutputType?.$case === 'dashboardOutput' && {
+      dashboard_output: d.sqlOutputType.dashboardOutput,
+    }),
+    ...(d.sqlOutputType?.$case === 'alertOutput' && {
+      alert_output: d.sqlOutputType.alertOutput,
+    }),
+    ...(d.sqlOutputType?.$case === 'fileOutput' && {
+      file_output: d.sqlOutputType.fileOutput,
+    }),
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlOutputErrorSchema: z.ZodType = z
+  .object({
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    message: d.message,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlQueryOutputSchema: z.ZodType = z
+  .object({
+    queryText: z.string().optional(),
+    endpointId: z.string().optional(),
+    sqlStatements: z
+      .array(z.lazy(() => marshalSqlTask_SqlStatementOutputSchema))
+      .optional(),
+    outputLink: z.string().optional(),
+    warehouseId: z.string().optional(),
+  })
+  .transform(d => ({
+    query_text: d.queryText,
+    endpoint_id: d.endpointId,
+    sql_statements: d.sqlStatements,
+    output_link: d.outputLink,
+    warehouse_id: d.warehouseId,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSqlTask_SqlStatementOutputSchema: z.ZodType = z
+  .object({
+    lookupKey: z.string().optional(),
+  })
+  .transform(d => ({
+    lookup_key: d.lookupKey,
   }));
 
 export const marshalSqlTaskAlertSchema: z.ZodType = z
@@ -13087,7 +18401,7 @@ export const marshalSubmitRunRequestSchema: z.ZodType = z
     queue: z.lazy(() => marshalQueueSettingsSchema).optional(),
     runAs: z.lazy(() => marshalJobRunAsSchema).optional(),
     runName: z.string().optional(),
-    timeoutSeconds: z.number().optional(),
+    timeoutSeconds: z.number().int().optional(),
     health: z.lazy(() => marshalJobsHealthRulesSchema).optional(),
     idempotencyToken: z.string().optional(),
     tasks: z.array(z.lazy(() => marshalRunTaskSettingsSchema)).optional(),
@@ -13129,6 +18443,14 @@ export const marshalSubmitRunRequestSchema: z.ZodType = z
     environment_variables: d.environmentVariables,
     performance_target: d.performanceTarget,
     duration_target: d.durationTarget,
+  }));
+
+export const marshalSubmitRunResponseSchema: z.ZodType = z
+  .object({
+    runId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
   }));
 
 export const marshalSubscriptionSchema: z.ZodType = z
@@ -13224,11 +18546,21 @@ export const marshalSubscription_SubscriberSchema: z.ZodType = z
     }),
   }));
 
+export const marshalTableStateSchema: z.ZodType = z
+  .object({
+    tableName: z.string().optional(),
+    hasSeenUpdates: z.boolean().optional(),
+  })
+  .transform(d => ({
+    table_name: d.tableName,
+    has_seen_updates: d.hasSeenUpdates,
+  }));
+
 export const marshalTableTriggerConfigurationSchema: z.ZodType = z
   .object({
     tableNames: z.array(z.string()).optional(),
-    minTimeBetweenTriggersSeconds: z.number().optional(),
-    waitAfterLastChangeSeconds: z.number().optional(),
+    minTimeBetweenTriggersSeconds: z.number().int().optional(),
+    waitAfterLastChangeSeconds: z.number().int().optional(),
     condition: z.string().optional(),
   })
   .transform(d => ({
@@ -13236,6 +18568,18 @@ export const marshalTableTriggerConfigurationSchema: z.ZodType = z
     min_time_between_triggers_seconds: d.minTimeBetweenTriggersSeconds,
     wait_after_last_change_seconds: d.waitAfterLastChangeSeconds,
     condition: d.condition,
+  }));
+
+export const marshalTableTriggerStateSchema: z.ZodType = z
+  .object({
+    lastSeenTableStates: z
+      .array(z.lazy(() => marshalTableStateSchema))
+      .optional(),
+    usingScalableMonitoring: z.boolean().optional(),
+  })
+  .transform(d => ({
+    last_seen_table_states: d.lastSeenTableStates,
+    using_scalable_monitoring: d.usingScalableMonitoring,
   }));
 
 export const marshalTaskDependencySchema: z.ZodType = z
@@ -13253,7 +18597,7 @@ export const marshalTaskSettingsSchema: z.ZodType = z
     taskKey: z.string().optional(),
     dependsOn: z.array(z.lazy(() => marshalTaskDependencySchema)).optional(),
     runIf: z.string().optional(),
-    timeoutSeconds: z.number().optional(),
+    timeoutSeconds: z.number().int().optional(),
     health: z.lazy(() => marshalJobsHealthRulesSchema).optional(),
     emailNotifications: z
       .lazy(() => marshalJobEmailNotificationsSchema)
@@ -13383,8 +18727,8 @@ export const marshalTaskSettingsSchema: z.ZodType = z
       ])
       .optional(),
     libraries: z.array(z.lazy(() => marshalLibrarySchema)).optional(),
-    maxRetries: z.number().optional(),
-    minRetryIntervalMillis: z.number().optional(),
+    maxRetries: z.number().int().optional(),
+    minRetryIntervalMillis: z.number().int().optional(),
     retryOnTimeout: z.boolean().optional(),
     disableAutoOptimization: z.boolean().optional(),
   })
@@ -13469,6 +18813,22 @@ export const marshalTaskSettingsSchema: z.ZodType = z
     disable_auto_optimization: d.disableAutoOptimization,
   }));
 
+export const marshalTerminationCodeSchema: z.ZodType = z.object({});
+
+export const marshalTerminationDetailsSchema: z.ZodType = z
+  .object({
+    code: z.string().optional(),
+    type: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    code: d.code,
+    type: d.type,
+    message: d.message,
+  }));
+
+export const marshalTerminationTypeSchema: z.ZodType = z.object({});
+
 export const marshalTriggerConfigurationSchema: z.ZodType = z
   .object({
     pauseStatus: z.string().optional(),
@@ -13503,6 +18863,40 @@ export const marshalTriggerConfigurationSchema: z.ZodType = z
     model: d.model,
     job_completion: d.jobCompletion,
     sql_condition: d.sqlCondition,
+  }));
+
+export const marshalTriggerDetailsSchema: z.ZodType = z
+  .object({
+    state: z.lazy(() => marshalPerTriggerStateSchema).optional(),
+    history: z.lazy(() => marshalTriggerHistorySchema).optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    history: d.history,
+  }));
+
+export const marshalTriggerEvaluationSchema: z.ZodType = z
+  .object({
+    timestamp: z.bigint().optional(),
+    description: z.string().optional(),
+    runId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    timestamp: d.timestamp,
+    description: d.description,
+    run_id: d.runId,
+  }));
+
+export const marshalTriggerHistorySchema: z.ZodType = z
+  .object({
+    lastTriggered: z.lazy(() => marshalTriggerEvaluationSchema).optional(),
+    lastNotTriggered: z.lazy(() => marshalTriggerEvaluationSchema).optional(),
+    lastFailed: z.lazy(() => marshalTriggerEvaluationSchema).optional(),
+  })
+  .transform(d => ({
+    last_triggered: d.lastTriggered,
+    last_not_triggered: d.lastNotTriggered,
+    last_failed: d.lastFailed,
   }));
 
 export const marshalTriggerSettingsSchema: z.ZodType = z
@@ -13558,6 +18952,39 @@ export const marshalTriggerSettingsSchema: z.ZodType = z
     sql_condition: d.sqlCondition,
   }));
 
+export const marshalTriggerStateSchema: z.ZodType = z
+  .object({
+    triggerType: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('table'),
+          table: z.lazy(() => marshalTableTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('fileArrival'),
+          fileArrival: z.lazy(() => marshalFileArrivalTriggerStateSchema),
+        }),
+        z.object({
+          $case: z.literal('jobCompletion'),
+          jobCompletion: z.lazy(() => marshalJobCompletionTriggerStateSchema),
+        }),
+      ])
+      .optional(),
+    sqlCondition: z.lazy(() => marshalSqlConditionStateSchema).optional(),
+    pauseStatus: z.string().optional(),
+  })
+  .transform(d => ({
+    ...(d.triggerType?.$case === 'table' && {table: d.triggerType.table}),
+    ...(d.triggerType?.$case === 'fileArrival' && {
+      file_arrival: d.triggerType.fileArrival,
+    }),
+    ...(d.triggerType?.$case === 'jobCompletion' && {
+      job_completion: d.triggerType.jobCompletion,
+    }),
+    sql_condition: d.sqlCondition,
+    pause_status: d.pauseStatus,
+  }));
+
 export const marshalUpdateJobRequestSchema: z.ZodType = z
   .object({
     jobId: z.bigint().optional(),
@@ -13568,6 +18995,20 @@ export const marshalUpdateJobRequestSchema: z.ZodType = z
     job_id: d.jobId,
     new_settings: d.newSettings,
     fields_to_remove: d.fieldsToRemove,
+  }));
+
+export const marshalUpdateJobResponseSchema: z.ZodType = z.object({});
+
+export const marshalViewItemSchema: z.ZodType = z
+  .object({
+    content: z.string().optional(),
+    name: z.string().optional(),
+    type: z.string().optional(),
+  })
+  .transform(d => ({
+    content: d.content,
+    name: d.name,
+    type: d.type,
   }));
 
 export const marshalVolumeSourceSchema: z.ZodType = z
@@ -13621,6 +19062,14 @@ export const marshalWebhookNotificationsSchema: z.ZodType = z
     on_maintenance_complete: d.onMaintenanceComplete,
   }));
 
+export const marshalWidgetErrorDetailSchema: z.ZodType = z
+  .object({
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    message: d.message,
+  }));
+
 export const marshalWorkloadTypeSchema: z.ZodType = z
   .object({
     clients: z.lazy(() => marshalWorkloadType_ClientsTypesSchema).optional(),
@@ -13647,3 +19096,2051 @@ export const marshalWorkspaceStorageInfoSchema: z.ZodType = z
   .transform(d => ({
     destination: d.destination,
   }));
+
+// Returns a duration's total nanoseconds. A day counts as 24 hours, as in Temporal without
+// a reference date. Throws a RangeError on years, months, or weeks, and on more seconds
+// than a ProtoJSON duration holds.
+export function checkDuration(d: Temporal.Duration): bigint {
+  if (d.years !== 0 || d.months !== 0 || d.weeks !== 0) {
+    throw new RangeError(
+      `Duration ${d.toString()} has years, months, or weeks, which a JSON duration cannot hold`
+    );
+  }
+  const nanos =
+    (((BigInt(d.days) * 24n + BigInt(d.hours)) * 60n + BigInt(d.minutes)) *
+      60n +
+      BigInt(d.seconds)) *
+      1_000_000_000n +
+    BigInt(d.milliseconds) * 1_000_000n +
+    BigInt(d.microseconds) * 1_000n +
+    BigInt(d.nanoseconds);
+  if ((nanos < 0n ? -nanos : nanos) / 1_000_000_000n > 315_576_000_000n) {
+    throw new RangeError(
+      `Duration ${d.toString()} is longer than the 315576000000 seconds of a JSON duration`
+    );
+  }
+  return nanos;
+}
+
+// Writes a duration as ProtoJSON and the Go SDK do: its total seconds, with 0, 3, 6, or 9
+// fractional digits.
+function durationToWire(d: Temporal.Duration): string {
+  const nanos = checkDuration(d);
+  const abs = nanos < 0n ? -nanos : nanos;
+  const seconds = abs / 1_000_000_000n;
+  const fraction = (abs % 1_000_000_000n).toString().padStart(9, '0');
+  let text = seconds.toString();
+  if (fraction !== '000000000') {
+    text +=
+      '.' +
+      fraction.slice(
+        0,
+        fraction.endsWith('000000') ? 3 : fraction.endsWith('000') ? 6 : 9
+      );
+  }
+  return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+/** Converts AccessControlRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccessControlRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccessControlRequest): string =>
+    jsonBigint.stringify(marshalAccessControlRequestSchema.parse(message)),
+};
+
+/** Converts Adlsgen2Info messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Adlsgen2Info = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Adlsgen2Info): string =>
+    jsonBigint.stringify(marshalAdlsgen2InfoSchema.parse(message)),
+};
+
+/** Converts AiClassifyFunction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiClassifyFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiClassifyFunction): string =>
+    jsonBigint.stringify(marshalAiClassifyFunctionSchema.parse(message)),
+};
+
+/** Converts AiClassifyFunction_InlineLabels messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiClassifyFunction_InlineLabels = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiClassifyFunction_InlineLabels): string =>
+    jsonBigint.stringify(
+      marshalAiClassifyFunction_InlineLabelsSchema.parse(message)
+    ),
+};
+
+/** Converts AiClassifyFunction_Label messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiClassifyFunction_Label = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiClassifyFunction_Label): string =>
+    jsonBigint.stringify(marshalAiClassifyFunction_LabelSchema.parse(message)),
+};
+
+/** Converts AiExtractFunction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiExtractFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiExtractFunction): string =>
+    jsonBigint.stringify(marshalAiExtractFunctionSchema.parse(message)),
+};
+
+/** Converts AiFunctionTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiFunctionTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiFunctionTask): string =>
+    jsonBigint.stringify(marshalAiFunctionTaskSchema.parse(message)),
+};
+
+/** Converts AiFunctionTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiFunctionTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiFunctionTaskOutput): string =>
+    jsonBigint.stringify(marshalAiFunctionTaskOutputSchema.parse(message)),
+};
+
+/** Converts AiParseDocumentFunction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiParseDocumentFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiParseDocumentFunction): string =>
+    jsonBigint.stringify(marshalAiParseDocumentFunctionSchema.parse(message)),
+};
+
+/** Converts AiRuntimeTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiRuntimeTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiRuntimeTask): string =>
+    jsonBigint.stringify(marshalAiRuntimeTaskSchema.parse(message)),
+};
+
+/** Converts AiRuntimeTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiRuntimeTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiRuntimeTaskOutput): string =>
+    jsonBigint.stringify(marshalAiRuntimeTaskOutputSchema.parse(message)),
+};
+
+/** Converts AlertEvaluationState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertEvaluationState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertEvaluationState): string =>
+    jsonBigint.stringify(marshalAlertEvaluationStateSchema.parse(message)),
+};
+
+/** Converts AlertTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertTask): string =>
+    jsonBigint.stringify(marshalAlertTaskSchema.parse(message)),
+};
+
+/** Converts AlertTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertTaskOutput): string =>
+    jsonBigint.stringify(marshalAlertTaskOutputSchema.parse(message)),
+};
+
+/** Converts AlertTaskSubscriber messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertTaskSubscriber = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertTaskSubscriber): string =>
+    jsonBigint.stringify(marshalAlertTaskSubscriberSchema.parse(message)),
+};
+
+/** Converts AutoScale messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AutoScale = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AutoScale): string =>
+    jsonBigint.stringify(marshalAutoScaleSchema.parse(message)),
+};
+
+/** Converts AwsAttributes messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AwsAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AwsAttributes): string =>
+    jsonBigint.stringify(marshalAwsAttributesSchema.parse(message)),
+};
+
+/** Converts AzureAttributes messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureAttributes): string =>
+    jsonBigint.stringify(marshalAzureAttributesSchema.parse(message)),
+};
+
+/** Converts BaseJob messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BaseJob = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BaseJob): string =>
+    jsonBigint.stringify(marshalBaseJobSchema.parse(message)),
+};
+
+/** Converts BaseRun messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BaseRun = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BaseRun): string =>
+    jsonBigint.stringify(marshalBaseRunSchema.parse(message)),
+};
+
+/** Converts CancelAllRunsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelAllRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelAllRunsRequest): string =>
+    jsonBigint.stringify(marshalCancelAllRunsRequestSchema.parse(message)),
+};
+
+/** Converts CancelAllRunsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelAllRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelAllRunsResponse): string =>
+    jsonBigint.stringify(marshalCancelAllRunsResponseSchema.parse(message)),
+};
+
+/** Converts CancelRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelRunRequest): string =>
+    jsonBigint.stringify(marshalCancelRunRequestSchema.parse(message)),
+};
+
+/** Converts CancelRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelRunResponse): string =>
+    jsonBigint.stringify(marshalCancelRunResponseSchema.parse(message)),
+};
+
+/** Converts CleanRoomTaskRunLifeCycleState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomTaskRunLifeCycleState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomTaskRunLifeCycleState): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomTaskRunLifeCycleStateSchema.parse(message)
+    ),
+};
+
+/** Converts CleanRoomTaskRunResultState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomTaskRunResultState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomTaskRunResultState): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomTaskRunResultStateSchema.parse(message)
+    ),
+};
+
+/** Converts CleanRoomTaskRunState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomTaskRunState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomTaskRunState): string =>
+    jsonBigint.stringify(marshalCleanRoomTaskRunStateSchema.parse(message)),
+};
+
+/** Converts CleanRoomsNotebookTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomsNotebookTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomsNotebookTask): string =>
+    jsonBigint.stringify(marshalCleanRoomsNotebookTaskSchema.parse(message)),
+};
+
+/** Converts CleanRoomsNotebookTask_CleanRoomsNotebookTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomsNotebookTask_CleanRoomsNotebookTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: CleanRoomsNotebookTask_CleanRoomsNotebookTaskOutput
+  ): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomsNotebookTask_CleanRoomsNotebookTaskOutputSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts ClusterInstance messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterInstance = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterInstance): string =>
+    jsonBigint.stringify(marshalClusterInstanceSchema.parse(message)),
+};
+
+/** Converts ClusterLogConf messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterLogConf = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterLogConf): string =>
+    jsonBigint.stringify(marshalClusterLogConfSchema.parse(message)),
+};
+
+/** Converts ClusterSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterSpec): string =>
+    jsonBigint.stringify(marshalClusterSpecSchema.parse(message)),
+};
+
+/** Converts ClusterSpec_NewCluster messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterSpec_NewCluster = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterSpec_NewCluster): string =>
+    jsonBigint.stringify(marshalClusterSpec_NewClusterSchema.parse(message)),
+};
+
+/** Converts CompletedJob messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CompletedJob = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CompletedJob): string =>
+    jsonBigint.stringify(marshalCompletedJobSchema.parse(message)),
+};
+
+/** Converts Compute messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Compute = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Compute): string =>
+    jsonBigint.stringify(marshalComputeSchema.parse(message)),
+};
+
+/** Converts ComputeConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ComputeConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ComputeConfig): string =>
+    jsonBigint.stringify(marshalComputeConfigSchema.parse(message)),
+};
+
+/** Converts ComputeSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ComputeSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ComputeSpec): string =>
+    jsonBigint.stringify(marshalComputeSpecSchema.parse(message)),
+};
+
+/** Converts ConditionTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConditionTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConditionTask): string =>
+    jsonBigint.stringify(marshalConditionTaskSchema.parse(message)),
+};
+
+/** Converts ContinuousSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContinuousSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContinuousSettings): string =>
+    jsonBigint.stringify(marshalContinuousSettingsSchema.parse(message)),
+};
+
+/** Converts ContinuousTriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContinuousTriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContinuousTriggerConfiguration): string =>
+    jsonBigint.stringify(
+      marshalContinuousTriggerConfigurationSchema.parse(message)
+    ),
+};
+
+/** Converts ContinuousTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContinuousTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContinuousTriggerState): string =>
+    jsonBigint.stringify(marshalContinuousTriggerStateSchema.parse(message)),
+};
+
+/** Converts CreateJobRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateJobRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateJobRequest): string =>
+    jsonBigint.stringify(marshalCreateJobRequestSchema.parse(message)),
+};
+
+/** Converts CreateJobResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateJobResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateJobResponse): string =>
+    jsonBigint.stringify(marshalCreateJobResponseSchema.parse(message)),
+};
+
+/** Converts CronSchedule messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CronSchedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CronSchedule): string =>
+    jsonBigint.stringify(marshalCronScheduleSchema.parse(message)),
+};
+
+/** Converts CronTriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CronTriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CronTriggerConfiguration): string =>
+    jsonBigint.stringify(marshalCronTriggerConfigurationSchema.parse(message)),
+};
+
+/** Converts DashboardPageSnapshot messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardPageSnapshot = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardPageSnapshot): string =>
+    jsonBigint.stringify(marshalDashboardPageSnapshotSchema.parse(message)),
+};
+
+/** Converts DashboardTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTask): string =>
+    jsonBigint.stringify(marshalDashboardTaskSchema.parse(message)),
+};
+
+/** Converts DashboardTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTaskOutput): string =>
+    jsonBigint.stringify(marshalDashboardTaskOutputSchema.parse(message)),
+};
+
+/** Converts DbfsStorageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbfsStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbfsStorageInfo): string =>
+    jsonBigint.stringify(marshalDbfsStorageInfoSchema.parse(message)),
+};
+
+/** Converts DbtCloudJobRunStep messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtCloudJobRunStep = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtCloudJobRunStep): string =>
+    jsonBigint.stringify(marshalDbtCloudJobRunStepSchema.parse(message)),
+};
+
+/** Converts DbtCloudTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtCloudTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtCloudTask): string =>
+    jsonBigint.stringify(marshalDbtCloudTaskSchema.parse(message)),
+};
+
+/** Converts DbtCloudTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtCloudTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtCloudTaskOutput): string =>
+    jsonBigint.stringify(marshalDbtCloudTaskOutputSchema.parse(message)),
+};
+
+/** Converts DbtPlatformJobRunStep messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtPlatformJobRunStep = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtPlatformJobRunStep): string =>
+    jsonBigint.stringify(marshalDbtPlatformJobRunStepSchema.parse(message)),
+};
+
+/** Converts DbtPlatformTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtPlatformTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtPlatformTask): string =>
+    jsonBigint.stringify(marshalDbtPlatformTaskSchema.parse(message)),
+};
+
+/** Converts DbtPlatformTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtPlatformTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtPlatformTaskOutput): string =>
+    jsonBigint.stringify(marshalDbtPlatformTaskOutputSchema.parse(message)),
+};
+
+/** Converts DbtTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtTask): string =>
+    jsonBigint.stringify(marshalDbtTaskSchema.parse(message)),
+};
+
+/** Converts DbtTask_DbtTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbtTask_DbtTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbtTask_DbtTaskOutput): string =>
+    jsonBigint.stringify(marshalDbtTask_DbtTaskOutputSchema.parse(message)),
+};
+
+/** Converts DeleteJobRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteJobRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteJobRequest): string =>
+    jsonBigint.stringify(marshalDeleteJobRequestSchema.parse(message)),
+};
+
+/** Converts DeleteJobResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteJobResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteJobResponse): string =>
+    jsonBigint.stringify(marshalDeleteJobResponseSchema.parse(message)),
+};
+
+/** Converts DeleteRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRunRequest): string =>
+    jsonBigint.stringify(marshalDeleteRunRequestSchema.parse(message)),
+};
+
+/** Converts DeleteRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRunResponse): string =>
+    jsonBigint.stringify(marshalDeleteRunResponseSchema.parse(message)),
+};
+
+/** Converts DeltaTableSource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeltaTableSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeltaTableSource): string =>
+    jsonBigint.stringify(marshalDeltaTableSourceSchema.parse(message)),
+};
+
+/** Converts DeploymentSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeploymentSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeploymentSpec): string =>
+    jsonBigint.stringify(marshalDeploymentSpecSchema.parse(message)),
+};
+
+/** Converts DockerBasicAuth messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DockerBasicAuth = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DockerBasicAuth): string =>
+    jsonBigint.stringify(marshalDockerBasicAuthSchema.parse(message)),
+};
+
+/** Converts DockerImage messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DockerImage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DockerImage): string =>
+    jsonBigint.stringify(marshalDockerImageSchema.parse(message)),
+};
+
+/** Converts EnforcePolicyComplianceForJob messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnforcePolicyComplianceForJob = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnforcePolicyComplianceForJob): string =>
+    jsonBigint.stringify(
+      marshalEnforcePolicyComplianceForJobSchema.parse(message)
+    ),
+};
+
+/** Converts EnforcePolicyComplianceResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnforcePolicyComplianceResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnforcePolicyComplianceResponse): string =>
+    jsonBigint.stringify(
+      marshalEnforcePolicyComplianceResponseSchema.parse(message)
+    ),
+};
+
+/** Converts EnforcePolicyComplianceResponse_JobClusterSettingsChange messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnforcePolicyComplianceResponse_JobClusterSettingsChange = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EnforcePolicyComplianceResponse_JobClusterSettingsChange
+  ): string =>
+    jsonBigint.stringify(
+      marshalEnforcePolicyComplianceResponse_JobClusterSettingsChangeSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts Environment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Environment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Environment): string =>
+    jsonBigint.stringify(marshalEnvironmentSchema.parse(message)),
+};
+
+/** Converts ExportRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExportRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExportRunRequest): string =>
+    jsonBigint.stringify(marshalExportRunRequestSchema.parse(message)),
+};
+
+/** Converts ExportRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExportRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExportRunResponse): string =>
+    jsonBigint.stringify(marshalExportRunResponseSchema.parse(message)),
+};
+
+/** Converts FileArrivalTriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileArrivalTriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileArrivalTriggerConfiguration): string =>
+    jsonBigint.stringify(
+      marshalFileArrivalTriggerConfigurationSchema.parse(message)
+    ),
+};
+
+/** Converts FileArrivalTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileArrivalTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileArrivalTriggerState): string =>
+    jsonBigint.stringify(marshalFileArrivalTriggerStateSchema.parse(message)),
+};
+
+/** Converts ForEachTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ForEachTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ForEachTask): string =>
+    jsonBigint.stringify(marshalForEachTaskSchema.parse(message)),
+};
+
+/** Converts GcpAttributes messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpAttributes): string =>
+    jsonBigint.stringify(marshalGcpAttributesSchema.parse(message)),
+};
+
+/** Converts GcsStorageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcsStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcsStorageInfo): string =>
+    jsonBigint.stringify(marshalGcsStorageInfoSchema.parse(message)),
+};
+
+/** Converts GenAiComputeTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenAiComputeTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenAiComputeTask): string =>
+    jsonBigint.stringify(marshalGenAiComputeTaskSchema.parse(message)),
+};
+
+/** Converts GetJobRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetJobRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetJobRequest): string =>
+    jsonBigint.stringify(marshalGetJobRequestSchema.parse(message)),
+};
+
+/** Converts GetJobResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetJobResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetJobResponse): string =>
+    jsonBigint.stringify(marshalGetJobResponseSchema.parse(message)),
+};
+
+/** Converts GetPolicyComplianceForJobRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPolicyComplianceForJobRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPolicyComplianceForJobRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPolicyComplianceForJobRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetPolicyComplianceForJobResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPolicyComplianceForJobResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPolicyComplianceForJobResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPolicyComplianceForJobResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetRunOutputRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRunOutputRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRunOutputRequest): string =>
+    jsonBigint.stringify(marshalGetRunOutputRequestSchema.parse(message)),
+};
+
+/** Converts GetRunOutputResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRunOutputResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRunOutputResponse): string =>
+    jsonBigint.stringify(marshalGetRunOutputResponseSchema.parse(message)),
+};
+
+/** Converts GetRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRunRequest): string =>
+    jsonBigint.stringify(marshalGetRunRequestSchema.parse(message)),
+};
+
+/** Converts GetRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRunResponse): string =>
+    jsonBigint.stringify(marshalGetRunResponseSchema.parse(message)),
+};
+
+/** Converts GitMetadataSnapshot messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GitMetadataSnapshot = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GitMetadataSnapshot): string =>
+    jsonBigint.stringify(marshalGitMetadataSnapshotSchema.parse(message)),
+};
+
+/** Converts GitSource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GitSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GitSource): string =>
+    jsonBigint.stringify(marshalGitSourceSchema.parse(message)),
+};
+
+/** Converts InitScriptInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InitScriptInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InitScriptInfo): string =>
+    jsonBigint.stringify(marshalInitScriptInfoSchema.parse(message)),
+};
+
+/** Converts JobCluster messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobCluster = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobCluster): string =>
+    jsonBigint.stringify(marshalJobClusterSchema.parse(message)),
+};
+
+/** Converts JobCluster_ServerlessCompute messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobCluster_ServerlessCompute = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobCluster_ServerlessCompute): string =>
+    jsonBigint.stringify(
+      marshalJobCluster_ServerlessComputeSchema.parse(message)
+    ),
+};
+
+/** Converts JobCompletionTriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobCompletionTriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobCompletionTriggerConfiguration): string =>
+    jsonBigint.stringify(
+      marshalJobCompletionTriggerConfigurationSchema.parse(message)
+    ),
+};
+
+/** Converts JobCompletionTriggerConfiguration_MonitoredJob messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobCompletionTriggerConfiguration_MonitoredJob = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobCompletionTriggerConfiguration_MonitoredJob): string =>
+    jsonBigint.stringify(
+      marshalJobCompletionTriggerConfiguration_MonitoredJobSchema.parse(message)
+    ),
+};
+
+/** Converts JobCompletionTriggerRunInfoDetails messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobCompletionTriggerRunInfoDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobCompletionTriggerRunInfoDetails): string =>
+    jsonBigint.stringify(
+      marshalJobCompletionTriggerRunInfoDetailsSchema.parse(message)
+    ),
+};
+
+/** Converts JobCompletionTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobCompletionTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobCompletionTriggerState): string =>
+    jsonBigint.stringify(marshalJobCompletionTriggerStateSchema.parse(message)),
+};
+
+/** Converts JobCompletionTriggerState_MonitoredJobState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobCompletionTriggerState_MonitoredJobState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobCompletionTriggerState_MonitoredJobState): string =>
+    jsonBigint.stringify(
+      marshalJobCompletionTriggerState_MonitoredJobStateSchema.parse(message)
+    ),
+};
+
+/** Converts JobDeployment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobDeployment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobDeployment): string =>
+    jsonBigint.stringify(marshalJobDeploymentSchema.parse(message)),
+};
+
+/** Converts JobEmailNotifications messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobEmailNotifications = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobEmailNotifications): string =>
+    jsonBigint.stringify(marshalJobEmailNotificationsSchema.parse(message)),
+};
+
+/** Converts JobEnvironment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobEnvironment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobEnvironment): string =>
+    jsonBigint.stringify(marshalJobEnvironmentSchema.parse(message)),
+};
+
+/** Converts JobEnvironmentVariables messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobEnvironmentVariables = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobEnvironmentVariables): string =>
+    jsonBigint.stringify(marshalJobEnvironmentVariablesSchema.parse(message)),
+};
+
+/** Converts JobEnvironmentVariablesSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobEnvironmentVariablesSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobEnvironmentVariablesSpec): string =>
+    jsonBigint.stringify(
+      marshalJobEnvironmentVariablesSpecSchema.parse(message)
+    ),
+};
+
+/** Converts JobLevelParameter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobLevelParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobLevelParameter): string =>
+    jsonBigint.stringify(marshalJobLevelParameterSchema.parse(message)),
+};
+
+/** Converts JobRunAs messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobRunAs = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobRunAs): string =>
+    jsonBigint.stringify(marshalJobRunAsSchema.parse(message)),
+};
+
+/** Converts JobSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobSettings): string =>
+    jsonBigint.stringify(marshalJobSettingsSchema.parse(message)),
+};
+
+/** Converts JobSource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobSource): string =>
+    jsonBigint.stringify(marshalJobSourceSchema.parse(message)),
+};
+
+/** Converts JobsHealthRule messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobsHealthRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobsHealthRule): string =>
+    jsonBigint.stringify(marshalJobsHealthRuleSchema.parse(message)),
+};
+
+/** Converts JobsHealthRules messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobsHealthRules = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobsHealthRules): string =>
+    jsonBigint.stringify(marshalJobsHealthRulesSchema.parse(message)),
+};
+
+/** Converts Library messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Library = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Library): string =>
+    jsonBigint.stringify(marshalLibrarySchema.parse(message)),
+};
+
+/** Converts ListJobComplianceForPolicy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListJobComplianceForPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListJobComplianceForPolicy): string =>
+    jsonBigint.stringify(
+      marshalListJobComplianceForPolicySchema.parse(message)
+    ),
+};
+
+/** Converts ListJobComplianceForPolicy_JobCompliance messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListJobComplianceForPolicy_JobCompliance = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListJobComplianceForPolicy_JobCompliance): string =>
+    jsonBigint.stringify(
+      marshalListJobComplianceForPolicy_JobComplianceSchema.parse(message)
+    ),
+};
+
+/** Converts ListJobComplianceResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListJobComplianceResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListJobComplianceResponse): string =>
+    jsonBigint.stringify(marshalListJobComplianceResponseSchema.parse(message)),
+};
+
+/** Converts ListJobsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListJobsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListJobsRequest): string =>
+    jsonBigint.stringify(marshalListJobsRequestSchema.parse(message)),
+};
+
+/** Converts ListJobsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListJobsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListJobsResponse): string =>
+    jsonBigint.stringify(marshalListJobsResponseSchema.parse(message)),
+};
+
+/** Converts ListRunsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRunsRequest): string =>
+    jsonBigint.stringify(marshalListRunsRequestSchema.parse(message)),
+};
+
+/** Converts ListRunsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRunsResponse): string =>
+    jsonBigint.stringify(marshalListRunsResponseSchema.parse(message)),
+};
+
+/** Converts LocalFileInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LocalFileInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LocalFileInfo): string =>
+    jsonBigint.stringify(marshalLocalFileInfoSchema.parse(message)),
+};
+
+/** Converts LogAnalyticsInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogAnalyticsInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogAnalyticsInfo): string =>
+    jsonBigint.stringify(marshalLogAnalyticsInfoSchema.parse(message)),
+};
+
+/** Converts MaintenanceWindow messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MaintenanceWindow = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MaintenanceWindow): string =>
+    jsonBigint.stringify(marshalMaintenanceWindowSchema.parse(message)),
+};
+
+/** Converts MavenLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MavenLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MavenLibrary): string =>
+    jsonBigint.stringify(marshalMavenLibrarySchema.parse(message)),
+};
+
+/** Converts ModelTriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelTriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelTriggerConfiguration): string =>
+    jsonBigint.stringify(marshalModelTriggerConfigurationSchema.parse(message)),
+};
+
+/** Converts ModelTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelTriggerState): string =>
+    jsonBigint.stringify(marshalModelTriggerStateSchema.parse(message)),
+};
+
+/** Converts NodeTypeFlexibility messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NodeTypeFlexibility = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NodeTypeFlexibility): string =>
+    jsonBigint.stringify(marshalNodeTypeFlexibilitySchema.parse(message)),
+};
+
+/** Converts NotebookTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotebookTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotebookTask): string =>
+    jsonBigint.stringify(marshalNotebookTaskSchema.parse(message)),
+};
+
+/** Converts NotebookTask_NotebookOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotebookTask_NotebookOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotebookTask_NotebookOutput): string =>
+    jsonBigint.stringify(
+      marshalNotebookTask_NotebookOutputSchema.parse(message)
+    ),
+};
+
+/** Converts NotificationSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotificationSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotificationSettings): string =>
+    jsonBigint.stringify(marshalNotificationSettingsSchema.parse(message)),
+};
+
+/** Converts OutputSchemaInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OutputSchemaInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OutputSchemaInfo): string =>
+    jsonBigint.stringify(marshalOutputSchemaInfoSchema.parse(message)),
+};
+
+/** Converts PerTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PerTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PerTriggerState): string =>
+    jsonBigint.stringify(marshalPerTriggerStateSchema.parse(message)),
+};
+
+/** Converts PerformanceTarget messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PerformanceTarget = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PerformanceTarget): string =>
+    jsonBigint.stringify(marshalPerformanceTargetSchema.parse(message)),
+};
+
+/** Converts PeriodicTriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PeriodicTriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PeriodicTriggerConfiguration): string =>
+    jsonBigint.stringify(
+      marshalPeriodicTriggerConfigurationSchema.parse(message)
+    ),
+};
+
+/** Converts PeriodicTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PeriodicTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PeriodicTriggerState): string =>
+    jsonBigint.stringify(marshalPeriodicTriggerStateSchema.parse(message)),
+};
+
+/** Converts PipelineParameters messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineParameters = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineParameters): string =>
+    jsonBigint.stringify(marshalPipelineParametersSchema.parse(message)),
+};
+
+/** Converts PipelineTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineTask): string =>
+    jsonBigint.stringify(marshalPipelineTaskSchema.parse(message)),
+};
+
+/** Converts PowerBiModel messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PowerBiModel = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PowerBiModel): string =>
+    jsonBigint.stringify(marshalPowerBiModelSchema.parse(message)),
+};
+
+/** Converts PowerBiTable messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PowerBiTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PowerBiTable): string =>
+    jsonBigint.stringify(marshalPowerBiTableSchema.parse(message)),
+};
+
+/** Converts PowerBiTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PowerBiTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PowerBiTask): string =>
+    jsonBigint.stringify(marshalPowerBiTaskSchema.parse(message)),
+};
+
+/** Converts PythonOperatorTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PythonOperatorTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PythonOperatorTask): string =>
+    jsonBigint.stringify(marshalPythonOperatorTaskSchema.parse(message)),
+};
+
+/** Converts PythonOperatorTask_Parameter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PythonOperatorTask_Parameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PythonOperatorTask_Parameter): string =>
+    jsonBigint.stringify(
+      marshalPythonOperatorTask_ParameterSchema.parse(message)
+    ),
+};
+
+/** Converts PythonPyPiLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PythonPyPiLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PythonPyPiLibrary): string =>
+    jsonBigint.stringify(marshalPythonPyPiLibrarySchema.parse(message)),
+};
+
+/** Converts PythonWheelTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PythonWheelTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PythonWheelTask): string =>
+    jsonBigint.stringify(marshalPythonWheelTaskSchema.parse(message)),
+};
+
+/** Converts QualifiedName messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QualifiedName = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QualifiedName): string =>
+    jsonBigint.stringify(marshalQualifiedNameSchema.parse(message)),
+};
+
+/** Converts QueueDetails messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueueDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueueDetails): string =>
+    jsonBigint.stringify(marshalQueueDetailsSchema.parse(message)),
+};
+
+/** Converts QueueDetailsCode messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueueDetailsCode = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueueDetailsCode): string =>
+    jsonBigint.stringify(marshalQueueDetailsCodeSchema.parse(message)),
+};
+
+/** Converts QueueSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueueSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueueSettings): string =>
+    jsonBigint.stringify(marshalQueueSettingsSchema.parse(message)),
+};
+
+/** Converts RCranLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RCranLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RCranLibrary): string =>
+    jsonBigint.stringify(marshalRCranLibrarySchema.parse(message)),
+};
+
+/** Converts Repair messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Repair = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Repair): string =>
+    jsonBigint.stringify(marshalRepairSchema.parse(message)),
+};
+
+/** Converts RepairRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepairRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepairRunRequest): string =>
+    jsonBigint.stringify(marshalRepairRunRequestSchema.parse(message)),
+};
+
+/** Converts RepairRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepairRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepairRunResponse): string =>
+    jsonBigint.stringify(marshalRepairRunResponseSchema.parse(message)),
+};
+
+/** Converts ResetJobRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResetJobRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResetJobRequest): string =>
+    jsonBigint.stringify(marshalResetJobRequestSchema.parse(message)),
+};
+
+/** Converts ResetJobResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResetJobResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResetJobResponse): string =>
+    jsonBigint.stringify(marshalResetJobResponseSchema.parse(message)),
+};
+
+/** Converts ResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues): string =>
+    jsonBigint.stringify(marshalResolvedValuesSchema.parse(message)),
+};
+
+/** Converts ResolvedValues_AiFunctionTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_AiFunctionTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_AiFunctionTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_AiFunctionTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_AiRuntimeTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_AiRuntimeTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_AiRuntimeTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_AiRuntimeTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_ConditionTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_ConditionTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_ConditionTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_ConditionTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_DbtTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_DbtTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_DbtTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_DbtTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_NotebookTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_NotebookTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_NotebookTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_NotebookTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_PipelineTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_PipelineTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_PipelineTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_PipelineTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_PythonWheelTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_PythonWheelTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_PythonWheelTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_PythonWheelTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_RunJobTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_RunJobTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_RunJobTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_RunJobTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_SimulationTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_SimulationTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_SimulationTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_SimulationTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_SparkJarTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_SparkJarTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_SparkJarTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_SparkJarTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_SparkPythonTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_SparkPythonTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_SparkPythonTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_SparkPythonTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_SparkSubmitTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_SparkSubmitTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_SparkSubmitTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_SparkSubmitTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts ResolvedValues_SqlTaskResolvedValues messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResolvedValues_SqlTaskResolvedValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResolvedValues_SqlTaskResolvedValues): string =>
+    jsonBigint.stringify(
+      marshalResolvedValues_SqlTaskResolvedValuesSchema.parse(message)
+    ),
+};
+
+/** Converts Run messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Run = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Run): string =>
+    jsonBigint.stringify(marshalRunSchema.parse(message)),
+};
+
+/** Converts Run_JobLevelParameters messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Run_JobLevelParameters = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Run_JobLevelParameters): string =>
+    jsonBigint.stringify(marshalRun_JobLevelParametersSchema.parse(message)),
+};
+
+/** Converts RunJobTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunJobTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunJobTask): string =>
+    jsonBigint.stringify(marshalRunJobTaskSchema.parse(message)),
+};
+
+/** Converts RunJobTask_RunJobTaskOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunJobTask_RunJobTaskOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunJobTask_RunJobTaskOutput): string =>
+    jsonBigint.stringify(
+      marshalRunJobTask_RunJobTaskOutputSchema.parse(message)
+    ),
+};
+
+/** Converts RunLifeCycleState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunLifeCycleState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunLifeCycleState): string =>
+    jsonBigint.stringify(marshalRunLifeCycleStateSchema.parse(message)),
+};
+
+/** Converts RunLifecycleStateV2 messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunLifecycleStateV2 = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunLifecycleStateV2): string =>
+    jsonBigint.stringify(marshalRunLifecycleStateV2Schema.parse(message)),
+};
+
+/** Converts RunNowRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunNowRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunNowRequest): string =>
+    jsonBigint.stringify(marshalRunNowRequestSchema.parse(message)),
+};
+
+/** Converts RunNowResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunNowResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunNowResponse): string =>
+    jsonBigint.stringify(marshalRunNowResponseSchema.parse(message)),
+};
+
+/** Converts RunParameters messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunParameters = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunParameters): string =>
+    jsonBigint.stringify(marshalRunParametersSchema.parse(message)),
+};
+
+/** Converts RunResultState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunResultState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunResultState): string =>
+    jsonBigint.stringify(marshalRunResultStateSchema.parse(message)),
+};
+
+/** Converts RunState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunState): string =>
+    jsonBigint.stringify(marshalRunStateSchema.parse(message)),
+};
+
+/** Converts RunStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunStatus): string =>
+    jsonBigint.stringify(marshalRunStatusSchema.parse(message)),
+};
+
+/** Converts RunTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunTask): string =>
+    jsonBigint.stringify(marshalRunTaskSchema.parse(message)),
+};
+
+/** Converts RunTaskSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunTaskSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunTaskSettings): string =>
+    jsonBigint.stringify(marshalRunTaskSettingsSchema.parse(message)),
+};
+
+/** Converts RunTriggerInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunTriggerInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunTriggerInfo): string =>
+    jsonBigint.stringify(marshalRunTriggerInfoSchema.parse(message)),
+};
+
+/** Converts S3StorageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const S3StorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: S3StorageInfo): string =>
+    jsonBigint.stringify(marshalS3StorageInfoSchema.parse(message)),
+};
+
+/** Converts ScheduleTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ScheduleTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ScheduleTriggerState): string =>
+    jsonBigint.stringify(marshalScheduleTriggerStateSchema.parse(message)),
+};
+
+/** Converts SparkJarTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparkJarTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparkJarTask): string =>
+    jsonBigint.stringify(marshalSparkJarTaskSchema.parse(message)),
+};
+
+/** Converts SparkPythonTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparkPythonTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparkPythonTask): string =>
+    jsonBigint.stringify(marshalSparkPythonTaskSchema.parse(message)),
+};
+
+/** Converts SparkSubmitTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparkSubmitTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparkSubmitTask): string =>
+    jsonBigint.stringify(marshalSparkSubmitTaskSchema.parse(message)),
+};
+
+/** Converts SparseCheckout messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparseCheckout = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparseCheckout): string =>
+    jsonBigint.stringify(marshalSparseCheckoutSchema.parse(message)),
+};
+
+/** Converts SqlAlertState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlAlertState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlAlertState): string =>
+    jsonBigint.stringify(marshalSqlAlertStateSchema.parse(message)),
+};
+
+/** Converts SqlConditionConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlConditionConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlConditionConfiguration): string =>
+    jsonBigint.stringify(marshalSqlConditionConfigurationSchema.parse(message)),
+};
+
+/** Converts SqlConditionRunInfoDetails messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlConditionRunInfoDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlConditionRunInfoDetails): string =>
+    jsonBigint.stringify(
+      marshalSqlConditionRunInfoDetailsSchema.parse(message)
+    ),
+};
+
+/** Converts SqlConditionState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlConditionState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlConditionState): string =>
+    jsonBigint.stringify(marshalSqlConditionStateSchema.parse(message)),
+};
+
+/** Converts SqlStatementQueryResult messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlStatementQueryResult = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlStatementQueryResult): string =>
+    jsonBigint.stringify(marshalSqlStatementQueryResultSchema.parse(message)),
+};
+
+/** Converts SqlStatementQueryResult_Column messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlStatementQueryResult_Column = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlStatementQueryResult_Column): string =>
+    jsonBigint.stringify(
+      marshalSqlStatementQueryResult_ColumnSchema.parse(message)
+    ),
+};
+
+/** Converts SqlStatementQueryResult_Row messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlStatementQueryResult_Row = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlStatementQueryResult_Row): string =>
+    jsonBigint.stringify(
+      marshalSqlStatementQueryResult_RowSchema.parse(message)
+    ),
+};
+
+/** Converts SqlStatementQueryResult_Row_RowValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlStatementQueryResult_Row_RowValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlStatementQueryResult_Row_RowValue): string =>
+    jsonBigint.stringify(
+      marshalSqlStatementQueryResult_Row_RowValueSchema.parse(message)
+    ),
+};
+
+/** Converts SqlTask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask): string =>
+    jsonBigint.stringify(marshalSqlTaskSchema.parse(message)),
+};
+
+/** Converts SqlTask_SqlAlertOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlAlertOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlAlertOutput): string =>
+    jsonBigint.stringify(marshalSqlTask_SqlAlertOutputSchema.parse(message)),
+};
+
+/** Converts SqlTask_SqlDashboardOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlDashboardOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlDashboardOutput): string =>
+    jsonBigint.stringify(
+      marshalSqlTask_SqlDashboardOutputSchema.parse(message)
+    ),
+};
+
+/** Converts SqlTask_SqlDashboardWidgetOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlDashboardWidgetOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlDashboardWidgetOutput): string =>
+    jsonBigint.stringify(
+      marshalSqlTask_SqlDashboardWidgetOutputSchema.parse(message)
+    ),
+};
+
+/** Converts SqlTask_SqlFileOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlFileOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlFileOutput): string =>
+    jsonBigint.stringify(marshalSqlTask_SqlFileOutputSchema.parse(message)),
+};
+
+/** Converts SqlTask_SqlOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlOutput): string =>
+    jsonBigint.stringify(marshalSqlTask_SqlOutputSchema.parse(message)),
+};
+
+/** Converts SqlTask_SqlOutputError messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlOutputError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlOutputError): string =>
+    jsonBigint.stringify(marshalSqlTask_SqlOutputErrorSchema.parse(message)),
+};
+
+/** Converts SqlTask_SqlQueryOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlQueryOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlQueryOutput): string =>
+    jsonBigint.stringify(marshalSqlTask_SqlQueryOutputSchema.parse(message)),
+};
+
+/** Converts SqlTask_SqlStatementOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTask_SqlStatementOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTask_SqlStatementOutput): string =>
+    jsonBigint.stringify(
+      marshalSqlTask_SqlStatementOutputSchema.parse(message)
+    ),
+};
+
+/** Converts SqlTaskAlert messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTaskAlert = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTaskAlert): string =>
+    jsonBigint.stringify(marshalSqlTaskAlertSchema.parse(message)),
+};
+
+/** Converts SqlTaskDashboard messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTaskDashboard = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTaskDashboard): string =>
+    jsonBigint.stringify(marshalSqlTaskDashboardSchema.parse(message)),
+};
+
+/** Converts SqlTaskFile messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTaskFile = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTaskFile): string =>
+    jsonBigint.stringify(marshalSqlTaskFileSchema.parse(message)),
+};
+
+/** Converts SqlTaskQuery messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTaskQuery = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTaskQuery): string =>
+    jsonBigint.stringify(marshalSqlTaskQuerySchema.parse(message)),
+};
+
+/** Converts SqlTaskSubscription messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlTaskSubscription = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlTaskSubscription): string =>
+    jsonBigint.stringify(marshalSqlTaskSubscriptionSchema.parse(message)),
+};
+
+/** Converts SubmitRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SubmitRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SubmitRunRequest): string =>
+    jsonBigint.stringify(marshalSubmitRunRequestSchema.parse(message)),
+};
+
+/** Converts SubmitRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SubmitRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SubmitRunResponse): string =>
+    jsonBigint.stringify(marshalSubmitRunResponseSchema.parse(message)),
+};
+
+/** Converts Subscription messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription): string =>
+    jsonBigint.stringify(marshalSubscriptionSchema.parse(message)),
+};
+
+/** Converts Subscription_Attachment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Attachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Attachment): string =>
+    jsonBigint.stringify(marshalSubscription_AttachmentSchema.parse(message)),
+};
+
+/** Converts Subscription_Attachment_DataAttachment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Attachment_DataAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Attachment_DataAttachment): string =>
+    jsonBigint.stringify(
+      marshalSubscription_Attachment_DataAttachmentSchema.parse(message)
+    ),
+};
+
+/** Converts Subscription_Attachment_DataAttachment_Widget messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Attachment_DataAttachment_Widget = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Attachment_DataAttachment_Widget): string =>
+    jsonBigint.stringify(
+      marshalSubscription_Attachment_DataAttachment_WidgetSchema.parse(message)
+    ),
+};
+
+/** Converts Subscription_Attachment_PageAttachment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Attachment_PageAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Attachment_PageAttachment): string =>
+    jsonBigint.stringify(
+      marshalSubscription_Attachment_PageAttachmentSchema.parse(message)
+    ),
+};
+
+/** Converts Subscription_Subscriber messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Subscriber = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Subscriber): string =>
+    jsonBigint.stringify(marshalSubscription_SubscriberSchema.parse(message)),
+};
+
+/** Converts TableState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableState): string =>
+    jsonBigint.stringify(marshalTableStateSchema.parse(message)),
+};
+
+/** Converts TableTriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableTriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableTriggerConfiguration): string =>
+    jsonBigint.stringify(marshalTableTriggerConfigurationSchema.parse(message)),
+};
+
+/** Converts TableTriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableTriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableTriggerState): string =>
+    jsonBigint.stringify(marshalTableTriggerStateSchema.parse(message)),
+};
+
+/** Converts TaskDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TaskDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TaskDependency): string =>
+    jsonBigint.stringify(marshalTaskDependencySchema.parse(message)),
+};
+
+/** Converts TaskSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TaskSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TaskSettings): string =>
+    jsonBigint.stringify(marshalTaskSettingsSchema.parse(message)),
+};
+
+/** Converts TerminationCode messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TerminationCode = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TerminationCode): string =>
+    jsonBigint.stringify(marshalTerminationCodeSchema.parse(message)),
+};
+
+/** Converts TerminationDetails messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TerminationDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TerminationDetails): string =>
+    jsonBigint.stringify(marshalTerminationDetailsSchema.parse(message)),
+};
+
+/** Converts TerminationType messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TerminationType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TerminationType): string =>
+    jsonBigint.stringify(marshalTerminationTypeSchema.parse(message)),
+};
+
+/** Converts TriggerConfiguration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggerConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggerConfiguration): string =>
+    jsonBigint.stringify(marshalTriggerConfigurationSchema.parse(message)),
+};
+
+/** Converts TriggerDetails messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggerDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggerDetails): string =>
+    jsonBigint.stringify(marshalTriggerDetailsSchema.parse(message)),
+};
+
+/** Converts TriggerEvaluation messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggerEvaluation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggerEvaluation): string =>
+    jsonBigint.stringify(marshalTriggerEvaluationSchema.parse(message)),
+};
+
+/** Converts TriggerHistory messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggerHistory = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggerHistory): string =>
+    jsonBigint.stringify(marshalTriggerHistorySchema.parse(message)),
+};
+
+/** Converts TriggerSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggerSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggerSettings): string =>
+    jsonBigint.stringify(marshalTriggerSettingsSchema.parse(message)),
+};
+
+/** Converts TriggerState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggerState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggerState): string =>
+    jsonBigint.stringify(marshalTriggerStateSchema.parse(message)),
+};
+
+/** Converts UpdateJobRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateJobRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateJobRequest): string =>
+    jsonBigint.stringify(marshalUpdateJobRequestSchema.parse(message)),
+};
+
+/** Converts UpdateJobResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateJobResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateJobResponse): string =>
+    jsonBigint.stringify(marshalUpdateJobResponseSchema.parse(message)),
+};
+
+/** Converts ViewItem messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ViewItem = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ViewItem): string =>
+    jsonBigint.stringify(marshalViewItemSchema.parse(message)),
+};
+
+/** Converts VolumeSource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const VolumeSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: VolumeSource): string =>
+    jsonBigint.stringify(marshalVolumeSourceSchema.parse(message)),
+};
+
+/** Converts VolumesStorageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const VolumesStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: VolumesStorageInfo): string =>
+    jsonBigint.stringify(marshalVolumesStorageInfoSchema.parse(message)),
+};
+
+/** Converts Webhook messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Webhook = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Webhook): string =>
+    jsonBigint.stringify(marshalWebhookSchema.parse(message)),
+};
+
+/** Converts WebhookNotifications messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WebhookNotifications = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WebhookNotifications): string =>
+    jsonBigint.stringify(marshalWebhookNotificationsSchema.parse(message)),
+};
+
+/** Converts WidgetErrorDetail messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WidgetErrorDetail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WidgetErrorDetail): string =>
+    jsonBigint.stringify(marshalWidgetErrorDetailSchema.parse(message)),
+};
+
+/** Converts WorkloadType messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkloadType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkloadType): string =>
+    jsonBigint.stringify(marshalWorkloadTypeSchema.parse(message)),
+};
+
+/** Converts WorkloadType_ClientsTypes messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkloadType_ClientsTypes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkloadType_ClientsTypes): string =>
+    jsonBigint.stringify(marshalWorkloadType_ClientsTypesSchema.parse(message)),
+};
+
+/** Converts WorkspaceStorageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceStorageInfo): string =>
+    jsonBigint.stringify(marshalWorkspaceStorageInfoSchema.parse(message)),
+};

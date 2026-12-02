@@ -29,9 +29,6 @@ export {
   SchemaLocator_Format,
   StreamingMode_StreamingModeType,
   TableTrigger_TableTriggerCondition,
-} from './model';
-
-export type {
   AggregationFunction,
   ApiError,
   ApproxCountDistinctFunction,

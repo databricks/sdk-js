@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Enum to specify which mode of clone to execute */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -3387,7 +3391,10 @@ export interface ZendeskSupportOptions {
 export const unmarshalApiSourceConnectorConfigSchema: z.ZodType<ApiSourceConnectorConfig> =
   z
     .object({
-      configs: z.record(z.string(), z.string()).optional(),
+      configs: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       configs: d.configs,
@@ -3396,10 +3403,25 @@ export const unmarshalApiSourceConnectorConfigSchema: z.ZodType<ApiSourceConnect
 export const unmarshalApiSourceConnectorOptionsSchema: z.ZodType<ApiSourceConnectorOptions> =
   z
     .object({
-      options: z.record(z.string(), z.string()).optional(),
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       options: d.options,
+    }));
+
+export const unmarshalApplyEnvironmentRequestSchema: z.ZodType<ApplyEnvironmentRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
     }));
 
 export const unmarshalApplyEnvironmentResponseSchema: z.ZodType<ApplyEnvironmentResponse> =
@@ -3408,8 +3430,15 @@ export const unmarshalApplyEnvironmentResponseSchema: z.ZodType<ApplyEnvironment
 export const unmarshalAutoFullRefreshPolicySchema: z.ZodType<AutoFullRefreshPolicy> =
   z
     .object({
-      enabled: z.boolean().optional(),
-      min_interval_hours: z.number().optional(),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_interval_hours: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       enabled: d.enabled,
@@ -3419,9 +3448,18 @@ export const unmarshalAutoFullRefreshPolicySchema: z.ZodType<AutoFullRefreshPoli
 export const unmarshalAvroTransformerOptionsSchema: z.ZodType<AvroTransformerOptions> =
   z
     .object({
-      schema: z.string().optional(),
-      schema_file_path: z.string().optional(),
-      parse_mode: z.string().optional(),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_file_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parse_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       schema_registry: z
         .lazy(() => unmarshalSchemaRegistryConfigSchema)
         .nullish()
@@ -3434,10 +3472,196 @@ export const unmarshalAvroTransformerOptionsSchema: z.ZodType<AvroTransformerOpt
       schemaRegistry: d.schema_registry,
     }));
 
+export const unmarshalClonePipelineRequestSchema: z.ZodType<ClonePipelineRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      expected_last_modified: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      allow_duplicate_names: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      configuration: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      clusters: z
+        .array(z.lazy(() => unmarshalPipelineClusterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      libraries: z
+        .array(z.lazy(() => unmarshalPipelineLibrarySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      ingestion_definition: z
+        .lazy(() => unmarshalIngestionPipelineDefinitionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gateway_definition: z
+        .lazy(() => unmarshalIngestionGatewayPipelineDefinitionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      trigger: z
+        .lazy(() => unmarshalPipelineTriggerSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filters: z
+        .lazy(() => unmarshalFiltersSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      continuous: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      development: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      photon: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      edition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      channel: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notifications: z
+        .array(z.lazy(() => unmarshalNotificationsSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      serverless: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deployment: z
+        .lazy(() => unmarshalPipelineDeploymentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      restart_window: z
+        .lazy(() => unmarshalRestartWindowSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      event_log: z
+        .lazy(() => unmarshalEventLogSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      root_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      environment: z
+        .lazy(() => unmarshalPipelinesEnvironmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      usage_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      serverless_compute_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      testing: z
+        .lazy(() => unmarshalPipelineTestingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      clone_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+      expectedLastModified: d.expected_last_modified,
+      allowDuplicateNames: d.allow_duplicate_names,
+      id: d.id,
+      name: d.name,
+      storage: d.storage,
+      configuration: d.configuration,
+      clusters: d.clusters,
+      libraries: d.libraries,
+      ingestionDefinition: d.ingestion_definition,
+      gatewayDefinition: d.gateway_definition,
+      trigger: d.trigger,
+      target: d.target,
+      schema: d.schema,
+      filters: d.filters,
+      continuous: d.continuous,
+      development: d.development,
+      photon: d.photon,
+      edition: d.edition,
+      channel: d.channel,
+      catalog: d.catalog,
+      notifications: d.notifications,
+      serverless: d.serverless,
+      deployment: d.deployment,
+      restartWindow: d.restart_window,
+      budgetPolicyId: d.budget_policy_id,
+      tags: d.tags,
+      eventLog: d.event_log,
+      rootPath: d.root_path,
+      environment: d.environment,
+      parentPath: d.parent_path,
+      usagePolicyId: d.usage_policy_id,
+      serverlessComputeId: d.serverless_compute_id,
+      testing: d.testing,
+      cloneMode: d.clone_mode,
+    }));
+
 export const unmarshalClonePipelineResponseSchema: z.ZodType<ClonePipelineResponse> =
   z
     .object({
-      pipeline_id: z.string().optional(),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pipelineId: d.pipeline_id,
@@ -3446,7 +3670,10 @@ export const unmarshalClonePipelineResponseSchema: z.ZodType<ClonePipelineRespon
 export const unmarshalConfluenceConnectorOptionsSchema: z.ZodType<ConfluenceConnectorOptions> =
   z
     .object({
-      include_confluence_spaces: z.array(z.string()).optional(),
+      include_confluence_spaces: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       includeConfluenceSpaces: d.include_confluence_spaces,
@@ -3455,7 +3682,10 @@ export const unmarshalConfluenceConnectorOptionsSchema: z.ZodType<ConfluenceConn
 export const unmarshalConfluentSchemaRegistryOptionsSchema: z.ZodType<ConfluentSchemaRegistryOptions> =
   z
     .object({
-      subject: z.string().optional(),
+      subject: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       subject: d.subject,
@@ -3464,7 +3694,10 @@ export const unmarshalConfluentSchemaRegistryOptionsSchema: z.ZodType<ConfluentS
 export const unmarshalConnectionParametersSchema: z.ZodType<ConnectionParameters> =
   z
     .object({
-      source_catalog: z.string().optional(),
+      source_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sourceCatalog: d.source_catalog,
@@ -3474,41 +3707,72 @@ export const unmarshalConnectorOptionsSchema: z.ZodType<ConnectorOptions> = z
   .object({
     google_ads_options: z
       .lazy(() => unmarshalGoogleAdsOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     tiktok_ads_options: z
       .lazy(() => unmarshalTikTokAdsOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     sharepoint_options: z
       .lazy(() => unmarshalSharepointOptionsSchema)
-      .optional(),
-    gdrive_options: z.lazy(() => unmarshalGoogleDriveOptionsSchema).optional(),
-    outlook_options: z.lazy(() => unmarshalOutlookOptionsSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    gdrive_options: z
+      .lazy(() => unmarshalGoogleDriveOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    outlook_options: z
+      .lazy(() => unmarshalOutlookOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     smartsheet_options: z
       .lazy(() => unmarshalSmartsheetOptionsSchema)
-      .optional(),
-    jira_options: z.lazy(() => unmarshalJiraConnectorOptionsSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    jira_options: z
+      .lazy(() => unmarshalJiraConnectorOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     confluence_options: z
       .lazy(() => unmarshalConfluenceConnectorOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     meta_ads_options: z
       .lazy(() => unmarshalMetaMarketingOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     zendesk_support_options: z
       .lazy(() => unmarshalZendeskSupportOptionsSchema)
-      .optional(),
-    kafka_options: z.lazy(() => unmarshalKafkaOptionsSchema).optional(),
-    rabbitmq_options: z.lazy(() => unmarshalRabbitmqOptionsSchema).optional(),
-    marketo_options: z.lazy(() => unmarshalMarketoOptionsSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    kafka_options: z
+      .lazy(() => unmarshalKafkaOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    rabbitmq_options: z
+      .lazy(() => unmarshalRabbitmqOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    marketo_options: z
+      .lazy(() => unmarshalMarketoOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     linkedin_ads_options: z
       .lazy(() => unmarshalLinkedInAdsOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     reddit_ads_options: z
       .lazy(() => unmarshalRedditAdsOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     api_source_connector_options: z
       .lazy(() => unmarshalApiSourceConnectorOptionsSchema)
-      .optional(),
-    onedrive_options: z.lazy(() => unmarshalOneDriveOptionsSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    onedrive_options: z
+      .lazy(() => unmarshalOneDriveOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -3627,10 +3891,195 @@ export const unmarshalConnectorOptionsSchema: z.ZodType<ConnectorOptions> = z
                                         : undefined,
   }));
 
+export const unmarshalCreatePipelineRequestSchema: z.ZodType<CreatePipelineRequest> =
+  z
+    .object({
+      allow_duplicate_names: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dry_run: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_as: z
+        .lazy(() => unmarshalPipelinesJobRunAsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      configuration: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      clusters: z
+        .array(z.lazy(() => unmarshalPipelineClusterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      libraries: z
+        .array(z.lazy(() => unmarshalPipelineLibrarySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      ingestion_definition: z
+        .lazy(() => unmarshalIngestionPipelineDefinitionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gateway_definition: z
+        .lazy(() => unmarshalIngestionGatewayPipelineDefinitionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      trigger: z
+        .lazy(() => unmarshalPipelineTriggerSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filters: z
+        .lazy(() => unmarshalFiltersSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      continuous: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      development: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      photon: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      edition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      channel: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notifications: z
+        .array(z.lazy(() => unmarshalNotificationsSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      serverless: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deployment: z
+        .lazy(() => unmarshalPipelineDeploymentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      restart_window: z
+        .lazy(() => unmarshalRestartWindowSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      event_log: z
+        .lazy(() => unmarshalEventLogSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      root_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      environment: z
+        .lazy(() => unmarshalPipelinesEnvironmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      usage_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      serverless_compute_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      testing: z
+        .lazy(() => unmarshalPipelineTestingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      allowDuplicateNames: d.allow_duplicate_names,
+      dryRun: d.dry_run,
+      runAs: d.run_as,
+      parameters: d.parameters,
+      id: d.id,
+      name: d.name,
+      storage: d.storage,
+      configuration: d.configuration,
+      clusters: d.clusters,
+      libraries: d.libraries,
+      ingestionDefinition: d.ingestion_definition,
+      gatewayDefinition: d.gateway_definition,
+      trigger: d.trigger,
+      target: d.target,
+      schema: d.schema,
+      filters: d.filters,
+      continuous: d.continuous,
+      development: d.development,
+      photon: d.photon,
+      edition: d.edition,
+      channel: d.channel,
+      catalog: d.catalog,
+      notifications: d.notifications,
+      serverless: d.serverless,
+      deployment: d.deployment,
+      restartWindow: d.restart_window,
+      budgetPolicyId: d.budget_policy_id,
+      tags: d.tags,
+      eventLog: d.event_log,
+      rootPath: d.root_path,
+      environment: d.environment,
+      parentPath: d.parent_path,
+      usagePolicyId: d.usage_policy_id,
+      serverlessComputeId: d.serverless_compute_id,
+      testing: d.testing,
+    }));
+
 export const unmarshalCreatePipelineResponseSchema: z.ZodType<CreatePipelineResponse> =
   z
     .object({
-      pipeline_id: z.string().optional(),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       effective_settings: z
         .lazy(() => unmarshalPipelineSpecSchema)
         .nullish()
@@ -3643,8 +4092,14 @@ export const unmarshalCreatePipelineResponseSchema: z.ZodType<CreatePipelineResp
 
 export const unmarshalCronTriggerSchema: z.ZodType<CronTrigger> = z
   .object({
-    quartz_cron_schedule: z.string().optional(),
-    timezone_id: z.string().optional(),
+    quartz_cron_schedule: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timezone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     quartzCronSchedule: d.quartz_cron_schedule,
@@ -3653,11 +4108,15 @@ export const unmarshalCronTriggerSchema: z.ZodType<CronTrigger> = z
 
 export const unmarshalDataPlaneIdSchema: z.ZodType<DataPlaneId> = z
   .object({
-    instance: z.string().optional(),
+    instance: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     seq_no: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     instance: d.instance,
@@ -3667,9 +4126,18 @@ export const unmarshalDataPlaneIdSchema: z.ZodType<DataPlaneId> = z
 export const unmarshalDataStagingOptionsSchema: z.ZodType<DataStagingOptions> =
   z
     .object({
-      catalog_name: z.string().optional(),
-      schema_name: z.string().optional(),
-      volume_name: z.string().optional(),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      volume_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       catalogName: d.catalog_name,
@@ -3677,8 +4145,218 @@ export const unmarshalDataStagingOptionsSchema: z.ZodType<DataStagingOptions> =
       volumeName: d.volume_name,
     }));
 
+export const unmarshalDeletePipelineRequestSchema: z.ZodType<DeletePipelineRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cascade: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+      force: d.force,
+      cascade: d.cascade,
+    }));
+
 export const unmarshalDeletePipelineResponseSchema: z.ZodType<DeletePipelineResponse> =
   z.object({});
+
+export const unmarshalEditPipelineRequestSchema: z.ZodType<EditPipelineRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allow_duplicate_names: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      expected_last_modified: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_as: z
+        .lazy(() => unmarshalPipelinesJobRunAsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      configuration: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      clusters: z
+        .array(z.lazy(() => unmarshalPipelineClusterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      libraries: z
+        .array(z.lazy(() => unmarshalPipelineLibrarySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      ingestion_definition: z
+        .lazy(() => unmarshalIngestionPipelineDefinitionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gateway_definition: z
+        .lazy(() => unmarshalIngestionGatewayPipelineDefinitionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      trigger: z
+        .lazy(() => unmarshalPipelineTriggerSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filters: z
+        .lazy(() => unmarshalFiltersSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      continuous: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      development: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      photon: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      edition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      channel: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notifications: z
+        .array(z.lazy(() => unmarshalNotificationsSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      serverless: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deployment: z
+        .lazy(() => unmarshalPipelineDeploymentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      restart_window: z
+        .lazy(() => unmarshalRestartWindowSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      event_log: z
+        .lazy(() => unmarshalEventLogSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      root_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      environment: z
+        .lazy(() => unmarshalPipelinesEnvironmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      usage_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      serverless_compute_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      testing: z
+        .lazy(() => unmarshalPipelineTestingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+      allowDuplicateNames: d.allow_duplicate_names,
+      expectedLastModified: d.expected_last_modified,
+      runAs: d.run_as,
+      parameters: d.parameters,
+      id: d.id,
+      name: d.name,
+      storage: d.storage,
+      configuration: d.configuration,
+      clusters: d.clusters,
+      libraries: d.libraries,
+      ingestionDefinition: d.ingestion_definition,
+      gatewayDefinition: d.gateway_definition,
+      trigger: d.trigger,
+      target: d.target,
+      schema: d.schema,
+      filters: d.filters,
+      continuous: d.continuous,
+      development: d.development,
+      photon: d.photon,
+      edition: d.edition,
+      channel: d.channel,
+      catalog: d.catalog,
+      notifications: d.notifications,
+      serverless: d.serverless,
+      deployment: d.deployment,
+      restartWindow: d.restart_window,
+      budgetPolicyId: d.budget_policy_id,
+      tags: d.tags,
+      eventLog: d.event_log,
+      rootPath: d.root_path,
+      environment: d.environment,
+      parentPath: d.parent_path,
+      usagePolicyId: d.usage_policy_id,
+      serverlessComputeId: d.serverless_compute_id,
+      testing: d.testing,
+    }));
 
 export const unmarshalEditPipelineResponseSchema: z.ZodType<EditPipelineResponse> =
   z.object({});
@@ -3687,8 +4365,12 @@ export const unmarshalErrorDetailSchema: z.ZodType<ErrorDetail> = z
   .object({
     exceptions: z
       .array(z.lazy(() => unmarshalSerializedExceptionSchema))
-      .optional(),
-    fatal: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    fatal: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     exceptions: d.exceptions,
@@ -3697,9 +4379,18 @@ export const unmarshalErrorDetailSchema: z.ZodType<ErrorDetail> = z
 
 export const unmarshalEventLogSpecSchema: z.ZodType<EventLogSpec> = z
   .object({
-    name: z.string().optional(),
-    schema: z.string().optional(),
-    catalog: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -3709,9 +4400,18 @@ export const unmarshalEventLogSpecSchema: z.ZodType<EventLogSpec> = z
 
 export const unmarshalFileFilterSchema: z.ZodType<FileFilter> = z
   .object({
-    path_filter: z.string().optional(),
-    modified_before: z.string().optional(),
-    modified_after: z.string().optional(),
+    path_filter: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    modified_before: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    modified_after: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -3737,17 +4437,50 @@ export const unmarshalFileFilterSchema: z.ZodType<FileFilter> = z
 export const unmarshalFileIngestionOptionsSchema: z.ZodType<FileIngestionOptions> =
   z
     .object({
-      format: z.string().optional(),
-      file_filters: z.array(z.lazy(() => unmarshalFileFilterSchema)).optional(),
-      infer_column_types: z.boolean().optional(),
-      schema_evolution_mode: z.string().optional(),
-      schema_hints: z.string().optional(),
-      ignore_corrupt_files: z.boolean().optional(),
-      corrupt_record_column: z.string().optional(),
-      rescued_data_column: z.string().optional(),
-      single_variant_column: z.string().optional(),
-      reader_case_sensitive: z.boolean().optional(),
-      format_options: z.record(z.string(), z.string()).optional(),
+      format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_filters: z
+        .array(z.lazy(() => unmarshalFileFilterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      infer_column_types: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_evolution_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_hints: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ignore_corrupt_files: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      corrupt_record_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rescued_data_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      single_variant_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      reader_case_sensitive: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      format_options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       format: d.format,
@@ -3765,44 +4498,100 @@ export const unmarshalFileIngestionOptionsSchema: z.ZodType<FileIngestionOptions
 
 export const unmarshalFiltersSchema: z.ZodType<Filters> = z
   .object({
-    include: z.array(z.string()).optional(),
-    exclude: z.array(z.string()).optional(),
+    include: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    exclude: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     include: d.include,
     exclude: d.exclude,
   }));
 
+export const unmarshalGetPipelineRequestSchema: z.ZodType<GetPipelineRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+    }));
+
 export const unmarshalGetPipelineResponseSchema: z.ZodType<GetPipelineResponse> =
   z
     .object({
-      pipeline_id: z.string().optional(),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       spec: z
         .lazy(() => unmarshalPipelineSpecSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      state: z.string().optional(),
-      cause: z.string().optional(),
-      cluster_id: z.string().optional(),
-      name: z.string().optional(),
-      health: z.string().optional(),
-      creator_user_name: z.string().optional(),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cause: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      health: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       latest_updates: z
         .array(z.lazy(() => unmarshalUpdateStateInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       last_modified: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      run_as_user_name: z.string().optional(),
-      effective_budget_policy_id: z.string().optional(),
-      effective_publishing_mode: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_as_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_publishing_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       run_as: z
         .lazy(() => unmarshalPipelinesJobRunAsSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      parameters: z.record(z.string(), z.string()).optional(),
-      effective_serverless_compute_id: z.string().optional(),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_serverless_compute_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pipelineId: d.pipeline_id,
@@ -3823,6 +4612,22 @@ export const unmarshalGetPipelineResponseSchema: z.ZodType<GetPipelineResponse> 
       effectiveServerlessComputeId: d.effective_serverless_compute_id,
     }));
 
+export const unmarshalGetUpdateRequestSchema: z.ZodType<GetUpdateRequest> = z
+  .object({
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pipelineId: d.pipeline_id,
+    updateId: d.update_id,
+  }));
+
 export const unmarshalGetUpdateResponseSchema: z.ZodType<GetUpdateResponse> = z
   .object({
     update: z
@@ -3836,7 +4641,10 @@ export const unmarshalGetUpdateResponseSchema: z.ZodType<GetUpdateResponse> = z
 
 export const unmarshalGoogleAdsConfigSchema: z.ZodType<GoogleAdsConfig> = z
   .object({
-    manager_account_id: z.string().optional(),
+    manager_account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     managerAccountId: d.manager_account_id,
@@ -3845,10 +4653,22 @@ export const unmarshalGoogleAdsConfigSchema: z.ZodType<GoogleAdsConfig> = z
 export const unmarshalGoogleAdsCustomReportOptionsSchema: z.ZodType<GoogleAdsCustomReportOptions> =
   z
     .object({
-      resource: z.string().optional(),
-      resource_fields: z.array(z.string()).optional(),
-      segments: z.array(z.string()).optional(),
-      metrics: z.array(z.string()).optional(),
+      resource: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_fields: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      segments: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      metrics: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       resource: d.resource,
@@ -3859,9 +4679,19 @@ export const unmarshalGoogleAdsCustomReportOptionsSchema: z.ZodType<GoogleAdsCus
 
 export const unmarshalGoogleAdsOptionsSchema: z.ZodType<GoogleAdsOptions> = z
   .object({
-    manager_account_id: z.string().optional(),
-    lookback_window_days: z.number().optional(),
-    sync_start_date: z.string().optional(),
+    manager_account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lookback_window_days: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sync_start_date: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     custom_report_options: z
       .lazy(() => unmarshalGoogleAdsCustomReportOptionsSchema)
       .nullish()
@@ -3877,8 +4707,14 @@ export const unmarshalGoogleAdsOptionsSchema: z.ZodType<GoogleAdsOptions> = z
 export const unmarshalGoogleDriveOptionsSchema: z.ZodType<GoogleDriveOptions> =
   z
     .object({
-      url: z.string().optional(),
-      entity_type: z.string().optional(),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      entity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       file_ingestion_options: z
         .lazy(() => unmarshalFileIngestionOptionsSchema)
         .nullish()
@@ -3893,11 +4729,26 @@ export const unmarshalGoogleDriveOptionsSchema: z.ZodType<GoogleDriveOptions> =
 export const unmarshalIngestionGatewayPipelineDefinitionSchema: z.ZodType<IngestionGatewayPipelineDefinition> =
   z
     .object({
-      connection_name: z.string().optional(),
-      connection_id: z.string().optional(),
-      gateway_storage_catalog: z.string().optional(),
-      gateway_storage_schema: z.string().optional(),
-      gateway_storage_name: z.string().optional(),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gateway_storage_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gateway_storage_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gateway_storage_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       connection_parameters: z
         .lazy(() => unmarshalConnectionParametersSchema)
         .nullish()
@@ -3915,32 +4766,52 @@ export const unmarshalIngestionGatewayPipelineDefinitionSchema: z.ZodType<Ingest
 export const unmarshalIngestionPipelineDefinitionSchema: z.ZodType<IngestionPipelineDefinition> =
   z
     .object({
-      connection_name: z.string().optional(),
-      ingestion_gateway_id: z.string().optional(),
-      ingest_from_uc_foreign_catalog: z.boolean().optional(),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ingestion_gateway_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ingest_from_uc_foreign_catalog: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       objects: z
         .array(
           z.lazy(
             () => unmarshalIngestionPipelineDefinition_IngestionConfigSchema
           )
         )
-        .optional(),
-      source_type: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       table_configuration: z
         .lazy(
           () => unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema
         )
         .nullish()
         .transform(v => v ?? undefined),
-      netsuite_jar_path: z.string().optional(),
+      netsuite_jar_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       source_configurations: z
         .array(z.lazy(() => unmarshalSourceConfigSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       full_refresh_window: z
         .lazy(() => unmarshalOperationTimeWindowSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      connector_type: z.string().optional(),
+      connector_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       data_staging_options: z
         .lazy(() => unmarshalDataStagingOptionsSchema)
         .nullish()
@@ -3990,8 +4861,14 @@ export const unmarshalIngestionPipelineDefinitionSchema: z.ZodType<IngestionPipe
 export const unmarshalIngestionPipelineDefinition_FanoutOptionsSchema: z.ZodType<IngestionPipelineDefinition_FanoutOptions> =
   z
     .object({
-      fanout_by: z.string().optional(),
-      transforms: z.array(z.lazy(() => unmarshalTransformerSchema)).optional(),
+      fanout_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      transforms: z
+        .array(z.lazy(() => unmarshalTransformerSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       fanoutBy: d.fanout_by,
@@ -4004,13 +4881,16 @@ export const unmarshalIngestionPipelineDefinition_IngestionConfigSchema: z.ZodTy
     .object({
       schema: z
         .lazy(() => unmarshalIngestionPipelineDefinition_SchemaSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       table: z
         .lazy(() => unmarshalIngestionPipelineDefinition_TableSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       report: z
         .lazy(() => unmarshalIngestionPipelineDefinition_ReportSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -4035,10 +4915,22 @@ export const unmarshalIngestionPipelineDefinition_IngestionConfigSchema: z.ZodTy
 export const unmarshalIngestionPipelineDefinition_ReportSpecSchema: z.ZodType<IngestionPipelineDefinition_ReportSpec> =
   z
     .object({
-      source_url: z.string().optional(),
-      destination_catalog: z.string().optional(),
-      destination_schema: z.string().optional(),
-      destination_table: z.string().optional(),
+      source_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       table_configuration: z
         .lazy(
           () => unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema
@@ -4058,10 +4950,22 @@ export const unmarshalIngestionPipelineDefinition_ReportSpecSchema: z.ZodType<In
 export const unmarshalIngestionPipelineDefinition_SchemaSpecSchema: z.ZodType<IngestionPipelineDefinition_SchemaSpec> =
   z
     .object({
-      source_catalog: z.string().optional(),
-      source_schema: z.string().optional(),
-      destination_catalog: z.string().optional(),
-      destination_schema: z.string().optional(),
+      source_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       table_configuration: z
         .lazy(
           () => unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema
@@ -4091,12 +4995,30 @@ export const unmarshalIngestionPipelineDefinition_SchemaSpecSchema: z.ZodType<In
 export const unmarshalIngestionPipelineDefinition_TableSpecSchema: z.ZodType<IngestionPipelineDefinition_TableSpec> =
   z
     .object({
-      source_catalog: z.string().optional(),
-      source_schema: z.string().optional(),
-      source_table: z.string().optional(),
-      destination_catalog: z.string().optional(),
-      destination_schema: z.string().optional(),
-      destination_table: z.string().optional(),
+      source_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       table_configuration: z
         .lazy(
           () => unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema
@@ -4123,12 +5045,30 @@ export const unmarshalIngestionPipelineDefinition_TableSpecSchema: z.ZodType<Ing
 export const unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema: z.ZodType<IngestionPipelineDefinition_TableSpecificConfig> =
   z
     .object({
-      scd_type: z.string().optional(),
-      primary_keys: z.array(z.string()).optional(),
-      sequence_by: z.array(z.string()).optional(),
-      include_columns: z.array(z.string()).optional(),
-      exclude_columns: z.array(z.string()).optional(),
-      salesforce_include_formula_fields: z.boolean().optional(),
+      scd_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      primary_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      sequence_by: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      exclude_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      salesforce_include_formula_fields: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       workday_report_parameters: z
         .lazy(
           () =>
@@ -4136,7 +5076,10 @@ export const unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema: z.Z
         )
         .nullish()
         .transform(v => v ?? undefined),
-      row_filter: z.string().optional(),
+      row_filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       query_based_connector_config: z
         .lazy(
           () =>
@@ -4148,10 +5091,22 @@ export const unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema: z.Z
         .lazy(() => unmarshalAutoFullRefreshPolicySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      table_properties: z.record(z.string(), z.string()).optional(),
-      enable_auto_clustering: z.boolean().optional(),
-      clustering_columns: z.array(z.string()).optional(),
-      source_metadata_column: z.string().optional(),
+      table_properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_auto_clustering: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      clustering_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_metadata_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       scdType: d.scd_type,
@@ -4174,12 +5129,19 @@ export const unmarshalIngestionPipelineDefinition_TableSpecificConfigSchema: z.Z
 export const unmarshalIngestionPipelineDefinition_TableSpecificConfig_QueryBasedConnectorConfigSchema: z.ZodType<IngestionPipelineDefinition_TableSpecificConfig_QueryBasedConnectorConfig> =
   z
     .object({
-      cursor_columns: z.array(z.string()).optional(),
-      deletion_condition: z.string().optional(),
+      cursor_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      deletion_condition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       hard_deletion_sync_min_interval_in_seconds: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       cursorColumns: d.cursor_columns,
@@ -4192,7 +5154,10 @@ export const unmarshalIngestionPipelineDefinition_TableSpecificConfig_QueryBased
 export const unmarshalIngestionPipelineDefinition_WorkdayReportParametersSchema: z.ZodType<IngestionPipelineDefinition_WorkdayReportParameters> =
   z
     .object({
-      incremental: z.boolean().optional(),
+      incremental: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       report_parameters: z
         .array(
           z.lazy(
@@ -4200,8 +5165,12 @@ export const unmarshalIngestionPipelineDefinition_WorkdayReportParametersSchema:
               unmarshalIngestionPipelineDefinition_WorkdayReportParameters_QueryKeyValueSchema
           )
         )
-        .optional(),
-      parameters: z.record(z.string(), z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       incremental: d.incremental,
@@ -4213,8 +5182,14 @@ export const unmarshalIngestionPipelineDefinition_WorkdayReportParametersSchema:
 export const unmarshalIngestionPipelineDefinition_WorkdayReportParameters_QueryKeyValueSchema: z.ZodType<IngestionPipelineDefinition_WorkdayReportParameters_QueryKeyValue> =
   z
     .object({
-      key: z.string().optional(),
-      value: z.string().optional(),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       key: d.key,
@@ -4224,7 +5199,10 @@ export const unmarshalIngestionPipelineDefinition_WorkdayReportParameters_QueryK
 export const unmarshalJiraConnectorOptionsSchema: z.ZodType<JiraConnectorOptions> =
   z
     .object({
-      include_jira_spaces: z.array(z.string()).optional(),
+      include_jira_spaces: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       includeJiraSpaces: d.include_jira_spaces,
@@ -4233,11 +5211,26 @@ export const unmarshalJiraConnectorOptionsSchema: z.ZodType<JiraConnectorOptions
 export const unmarshalJsonTransformerOptionsSchema: z.ZodType<JsonTransformerOptions> =
   z
     .object({
-      as_variant: z.boolean().optional(),
-      schema: z.string().optional(),
-      schema_file_path: z.string().optional(),
-      schema_evolution_mode: z.string().optional(),
-      schema_hints: z.string().optional(),
+      as_variant: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_file_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_evolution_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_hints: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       asVariant: d.as_variant,
@@ -4249,8 +5242,14 @@ export const unmarshalJsonTransformerOptionsSchema: z.ZodType<JsonTransformerOpt
 
 export const unmarshalKafkaOptionsSchema: z.ZodType<KafkaOptions> = z
   .object({
-    topics: z.array(z.string()).optional(),
-    topic_pattern: z.string().optional(),
+    topics: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    topic_pattern: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     key_transformer: z
       .lazy(() => unmarshalTransformerSchema)
       .nullish()
@@ -4259,12 +5258,19 @@ export const unmarshalKafkaOptionsSchema: z.ZodType<KafkaOptions> = z
       .lazy(() => unmarshalTransformerSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    starting_offset: z.string().optional(),
+    starting_offset: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     max_offsets_per_trigger: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    client_config: z.record(z.string(), z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    client_config: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     topics: d.topics,
@@ -4279,8 +5285,15 @@ export const unmarshalKafkaOptionsSchema: z.ZodType<KafkaOptions> = z
 export const unmarshalLinkedInAdsOptionsSchema: z.ZodType<LinkedInAdsOptions> =
   z
     .object({
-      sync_start_date: z.string().optional(),
-      lookback_window_days: z.number().optional(),
+      sync_start_date: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      lookback_window_days: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
       custom_report_options: z
         .lazy(
           () => unmarshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema
@@ -4298,10 +5311,22 @@ export const unmarshalLinkedInAdsOptionsSchema: z.ZodType<LinkedInAdsOptions> =
 export const unmarshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema: z.ZodType<LinkedInAdsOptions_LinkedInAdsCustomReportOptions> =
   z
     .object({
-      finder: z.string().optional(),
-      entity_granularity: z.array(z.string()).optional(),
-      time_granularity: z.string().optional(),
-      metrics: z.array(z.string()).optional(),
+      finder: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      entity_granularity: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      time_granularity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metrics: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       finder: d.finder,
@@ -4310,12 +5335,54 @@ export const unmarshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema: z
       metrics: d.metrics,
     }));
 
+export const unmarshalListPipelineEventsRequestSchema: z.ZodType<ListPipelineEventsRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+      pageToken: d.page_token,
+      maxResults: d.max_results,
+      orderBy: d.order_by,
+      filter: d.filter,
+    }));
+
 export const unmarshalListPipelineEventsResponseSchema: z.ZodType<ListPipelineEventsResponse> =
   z
     .object({
-      events: z.array(z.lazy(() => unmarshalPipelineEventSchema)).optional(),
-      next_page_token: z.string().optional(),
-      prev_page_token: z.string().optional(),
+      events: z
+        .array(z.lazy(() => unmarshalPipelineEventSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      prev_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       events: d.events,
@@ -4323,25 +5390,94 @@ export const unmarshalListPipelineEventsResponseSchema: z.ZodType<ListPipelineEv
       prevPageToken: d.prev_page_token,
     }));
 
+export const unmarshalListPipelinesRequestSchema: z.ZodType<ListPipelinesRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      maxResults: d.max_results,
+      orderBy: d.order_by,
+      filter: d.filter,
+    }));
+
 export const unmarshalListPipelinesResponseSchema: z.ZodType<ListPipelinesResponse> =
   z
     .object({
       statuses: z
         .array(z.lazy(() => unmarshalPipelineStateInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       statuses: d.statuses,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListUpdatesRequestSchema: z.ZodType<ListUpdatesRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      until_update_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+      pageToken: d.page_token,
+      maxResults: d.max_results,
+      untilUpdateId: d.until_update_id,
+    }));
+
 export const unmarshalListUpdatesResponseSchema: z.ZodType<ListUpdatesResponse> =
   z
     .object({
-      updates: z.array(z.lazy(() => unmarshalUpdateInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
-      prev_page_token: z.string().optional(),
+      updates: z
+        .array(z.lazy(() => unmarshalUpdateInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      prev_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       updates: d.updates,
@@ -4355,7 +5491,10 @@ export const unmarshalManualTriggerSchema: z.ZodType<ManualTrigger> = z.object(
 
 export const unmarshalMarketoOptionsSchema: z.ZodType<MarketoOptions> = z
   .object({
-    sync_start_date: z.string().optional(),
+    sync_start_date: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     syncStartDate: d.sync_start_date,
@@ -4364,14 +5503,39 @@ export const unmarshalMarketoOptionsSchema: z.ZodType<MarketoOptions> = z
 export const unmarshalMetaMarketingOptionsSchema: z.ZodType<MetaMarketingOptions> =
   z
     .object({
-      level: z.string().optional(),
-      breakdowns: z.array(z.string()).optional(),
-      action_breakdowns: z.array(z.string()).optional(),
-      action_report_time: z.string().optional(),
-      start_date: z.string().optional(),
-      custom_insights_lookback_window: z.number().optional(),
-      time_increment: z.string().optional(),
-      action_attribution_windows: z.array(z.string()).optional(),
+      level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      breakdowns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_breakdowns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_report_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      start_date: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_insights_lookback_window: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      time_increment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_attribution_windows: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       custom_report_options: z
         .lazy(
           () =>
@@ -4396,12 +5560,30 @@ export const unmarshalMetaMarketingOptionsSchema: z.ZodType<MetaMarketingOptions
 export const unmarshalMetaMarketingOptions_MetaMarketingCustomReportOptionsSchema: z.ZodType<MetaMarketingOptions_MetaMarketingCustomReportOptions> =
   z
     .object({
-      level: z.string().optional(),
-      breakdowns: z.array(z.string()).optional(),
-      action_breakdowns: z.array(z.string()).optional(),
-      action_report_time: z.string().optional(),
-      time_increment: z.string().optional(),
-      action_attribution_windows: z.array(z.string()).optional(),
+      level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      breakdowns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_breakdowns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_report_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      time_increment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      action_attribution_windows: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       level: d.level,
@@ -4414,7 +5596,10 @@ export const unmarshalMetaMarketingOptions_MetaMarketingCustomReportOptionsSchem
 
 export const unmarshalNotebookLibrarySchema: z.ZodType<NotebookLibrary> = z
   .object({
-    path: z.string().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
@@ -4422,8 +5607,14 @@ export const unmarshalNotebookLibrarySchema: z.ZodType<NotebookLibrary> = z
 
 export const unmarshalNotificationsSchema: z.ZodType<Notifications> = z
   .object({
-    email_recipients: z.array(z.string()).optional(),
-    alerts: z.array(z.string()).optional(),
+    email_recipients: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    alerts: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     emailRecipients: d.email_recipients,
@@ -4432,8 +5623,14 @@ export const unmarshalNotificationsSchema: z.ZodType<Notifications> = z
 
 export const unmarshalOneDriveOptionsSchema: z.ZodType<OneDriveOptions> = z
   .object({
-    url: z.string().optional(),
-    entity_type: z.string().optional(),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    entity_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     file_ingestion_options: z
       .lazy(() => unmarshalFileIngestionOptionsSchema)
       .nullish()
@@ -4448,9 +5645,19 @@ export const unmarshalOneDriveOptionsSchema: z.ZodType<OneDriveOptions> = z
 export const unmarshalOperationTimeWindowSchema: z.ZodType<OperationTimeWindow> =
   z
     .object({
-      start_hour: z.number().optional(),
-      days_of_week: z.array(z.string()).optional(),
-      time_zone_id: z.string().optional(),
+      start_hour: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      days_of_week: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      time_zone_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       startHour: d.start_hour,
@@ -4460,34 +5667,96 @@ export const unmarshalOperationTimeWindowSchema: z.ZodType<OperationTimeWindow> 
 
 export const unmarshalOriginSchema: z.ZodType<Origin> = z
   .object({
-    cloud: z.string().optional(),
-    region: z.string().optional(),
+    cloud: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     org_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    pipeline_id: z.string().optional(),
-    pipeline_name: z.string().optional(),
-    cluster_id: z.string().optional(),
-    update_id: z.string().optional(),
-    maintenance_id: z.string().optional(),
-    table_id: z.string().optional(),
-    dataset_name: z.string().optional(),
-    flow_id: z.string().optional(),
-    flow_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    maintenance_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dataset_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    flow_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    flow_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     batch_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    request_id: z.string().optional(),
-    uc_resource_id: z.string().optional(),
-    host: z.string().optional(),
-    materialization_name: z.string().optional(),
-    ingestion_source_connection_name: z.string().optional(),
-    ingestion_source_catalog_name: z.string().optional(),
-    ingestion_source_schema_name: z.string().optional(),
-    ingestion_source_table_name: z.string().optional(),
-    ingestion_source_table_version: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    request_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    uc_resource_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    host: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    materialization_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ingestion_source_connection_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ingestion_source_catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ingestion_source_schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ingestion_source_table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ingestion_source_table_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     cloud: d.cloud,
@@ -4516,16 +5785,46 @@ export const unmarshalOriginSchema: z.ZodType<Origin> = z
 
 export const unmarshalOutlookOptionsSchema: z.ZodType<OutlookOptions> = z
   .object({
-    folder_filter: z.array(z.string()).optional(),
-    sender_filter: z.array(z.string()).optional(),
-    subject_filter: z.array(z.string()).optional(),
-    start_date: z.string().optional(),
-    body_format: z.string().optional(),
-    attachment_mode: z.string().optional(),
-    include_mailboxes: z.array(z.string()).optional(),
-    include_folders: z.array(z.string()).optional(),
-    include_senders: z.array(z.string()).optional(),
-    include_subjects: z.array(z.string()).optional(),
+    folder_filter: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    sender_filter: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    subject_filter: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    start_date: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    body_format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    attachment_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_mailboxes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_folders: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_senders: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_subjects: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     folderFilter: d.folder_filter,
@@ -4542,7 +5841,10 @@ export const unmarshalOutlookOptionsSchema: z.ZodType<OutlookOptions> = z
 
 export const unmarshalPathPatternSchema: z.ZodType<PathPattern> = z
   .object({
-    include: z.string().optional(),
+    include: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     include: d.include,
@@ -4550,9 +5852,18 @@ export const unmarshalPathPatternSchema: z.ZodType<PathPattern> = z
 
 export const unmarshalPipelineClusterSchema: z.ZodType<PipelineCluster> = z
   .object({
-    label: z.string().optional(),
-    apply_policy_default_values: z.boolean().optional(),
-    spark_conf: z.record(z.string(), z.string()).optional(),
+    label: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    apply_policy_default_values: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_conf: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     aws_attributes: z
       .lazy(() => unmarshalPipelinesAwsAttributesSchema)
       .nullish()
@@ -4565,24 +5876,59 @@ export const unmarshalPipelineClusterSchema: z.ZodType<PipelineCluster> = z
       .lazy(() => unmarshalPipelinesGcpAttributesSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    node_type_id: z.string().optional(),
-    driver_node_type_id: z.string().optional(),
-    ssh_public_keys: z.array(z.string()).optional(),
-    custom_tags: z.record(z.string(), z.string()).optional(),
+    node_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    driver_node_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ssh_public_keys: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     cluster_log_conf: z
       .lazy(() => unmarshalPipelinesClusterLogConfSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    spark_env_vars: z.record(z.string(), z.string()).optional(),
+    spark_env_vars: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     init_scripts: z
       .array(z.lazy(() => unmarshalPipelinesInitScriptInfoSchema))
-      .optional(),
-    instance_pool_id: z.string().optional(),
-    policy_id: z.string().optional(),
-    enable_local_disk_encryption: z.boolean().optional(),
-    driver_instance_pool_id: z.string().optional(),
-    num_workers: z.number().optional(),
-    autoscale: z.lazy(() => unmarshalPipelinesAutoScaleSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    instance_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_local_disk_encryption: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    driver_instance_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    num_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    autoscale: z
+      .lazy(() => unmarshalPipelinesAutoScaleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.num_workers, d.autoscale].filter(v => v !== undefined).length <= 1,
@@ -4617,10 +5963,22 @@ export const unmarshalPipelineClusterSchema: z.ZodType<PipelineCluster> = z
 export const unmarshalPipelineDeploymentSchema: z.ZodType<PipelineDeployment> =
   z
     .object({
-      kind: z.string().optional(),
-      metadata_file_path: z.string().optional(),
-      deployment_id: z.string().optional(),
-      version_id: z.string().optional(),
+      kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metadata_file_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deployment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       kind: d.kind,
@@ -4631,7 +5989,10 @@ export const unmarshalPipelineDeploymentSchema: z.ZodType<PipelineDeployment> =
 
 export const unmarshalPipelineEventSchema: z.ZodType<PipelineEvent> = z
   .object({
-    id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     sequence: z
       .lazy(() => unmarshalSequencingSchema)
       .nullish()
@@ -4640,15 +6001,30 @@ export const unmarshalPipelineEventSchema: z.ZodType<PipelineEvent> = z
       .lazy(() => unmarshalOriginSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    timestamp: z.string().optional(),
-    message: z.string().optional(),
-    level: z.string().optional(),
+    timestamp: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    level: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     error: z
       .lazy(() => unmarshalErrorDetailSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    event_type: z.string().optional(),
-    maturity_level: z.string().optional(),
+    event_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    maturity_level: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     truncation: z
       .lazy(() => unmarshalTruncationSchema)
       .nullish()
@@ -4669,12 +6045,30 @@ export const unmarshalPipelineEventSchema: z.ZodType<PipelineEvent> = z
 
 export const unmarshalPipelineLibrarySchema: z.ZodType<PipelineLibrary> = z
   .object({
-    jar: z.string().optional(),
-    maven: z.lazy(() => unmarshalPipelinesMavenLibrarySchema).optional(),
-    whl: z.string().optional(),
-    notebook: z.lazy(() => unmarshalNotebookLibrarySchema).optional(),
-    file: z.lazy(() => unmarshalNotebookLibrarySchema).optional(),
-    glob: z.lazy(() => unmarshalPathPatternSchema).optional(),
+    jar: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    maven: z
+      .lazy(() => unmarshalPipelinesMavenLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    whl: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook: z
+      .lazy(() => unmarshalNotebookLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    file: z
+      .lazy(() => unmarshalNotebookLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    glob: z
+      .lazy(() => unmarshalPathPatternSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -4702,12 +6096,30 @@ export const unmarshalPipelineLibrarySchema: z.ZodType<PipelineLibrary> = z
 
 export const unmarshalPipelineSpecSchema: z.ZodType<PipelineSpec> = z
   .object({
-    id: z.string().optional(),
-    name: z.string().optional(),
-    storage: z.string().optional(),
-    configuration: z.record(z.string(), z.string()).optional(),
-    clusters: z.array(z.lazy(() => unmarshalPipelineClusterSchema)).optional(),
-    libraries: z.array(z.lazy(() => unmarshalPipelineLibrarySchema)).optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    configuration: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    clusters: z
+      .array(z.lazy(() => unmarshalPipelineClusterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    libraries: z
+      .array(z.lazy(() => unmarshalPipelineLibrarySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     ingestion_definition: z
       .lazy(() => unmarshalIngestionPipelineDefinitionSchema)
       .nullish()
@@ -4720,22 +6132,50 @@ export const unmarshalPipelineSpecSchema: z.ZodType<PipelineSpec> = z
       .lazy(() => unmarshalPipelineTriggerSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    target: z.string().optional(),
-    schema: z.string().optional(),
+    target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     filters: z
       .lazy(() => unmarshalFiltersSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    continuous: z.boolean().optional(),
-    development: z.boolean().optional(),
-    photon: z.boolean().optional(),
-    edition: z.string().optional(),
-    channel: z.string().optional(),
-    catalog: z.string().optional(),
+    continuous: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    development: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    photon: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    edition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    channel: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     notifications: z
       .array(z.lazy(() => unmarshalNotificationsSchema))
-      .optional(),
-    serverless: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    serverless: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     deployment: z
       .lazy(() => unmarshalPipelineDeploymentSchema)
       .nullish()
@@ -4744,20 +6184,38 @@ export const unmarshalPipelineSpecSchema: z.ZodType<PipelineSpec> = z
       .lazy(() => unmarshalRestartWindowSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    budget_policy_id: z.string().optional(),
-    tags: z.record(z.string(), z.string()).optional(),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     event_log: z
       .lazy(() => unmarshalEventLogSpecSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    root_path: z.string().optional(),
+    root_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     environment: z
       .lazy(() => unmarshalPipelinesEnvironmentSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    parent_path: z.string().optional(),
-    usage_policy_id: z.string().optional(),
-    serverless_compute_id: z.string().optional(),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    serverless_compute_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     testing: z
       .lazy(() => unmarshalPipelineTestingSchema)
       .nullish()
@@ -4797,18 +6255,44 @@ export const unmarshalPipelineSpecSchema: z.ZodType<PipelineSpec> = z
     testing: d.testing,
   }));
 
+export const unmarshalPipelineStateSchema: z.ZodType<PipelineState> = z.object(
+  {}
+);
+
 export const unmarshalPipelineStateInfoSchema: z.ZodType<PipelineStateInfo> = z
   .object({
-    pipeline_id: z.string().optional(),
-    state: z.string().optional(),
-    cluster_id: z.string().optional(),
-    name: z.string().optional(),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     latest_updates: z
       .array(z.lazy(() => unmarshalUpdateStateInfoSchema))
-      .optional(),
-    creator_user_name: z.string().optional(),
-    run_as_user_name: z.string().optional(),
-    health: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    health: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     pipelineId: d.pipeline_id,
@@ -4824,16 +6308,39 @@ export const unmarshalPipelineStateInfoSchema: z.ZodType<PipelineStateInfo> = z
 export const unmarshalPipelineTestEnvironmentSchema: z.ZodType<PipelineTestEnvironment> =
   z
     .object({
-      dependencies: z.array(z.string()).optional(),
+      dependencies: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dependencies: d.dependencies,
     }));
 
+export const unmarshalPipelineTestOptionsSchema: z.ZodType<PipelineTestOptions> =
+  z
+    .object({
+      test_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      pytest_args: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      testSelection: d.test_selection,
+      pytestArgs: d.pytest_args,
+    }));
+
 export const unmarshalPipelineTestSourceSchema: z.ZodType<PipelineTestSource> =
   z
     .object({
-      glob: z.lazy(() => unmarshalPathPatternSchema).optional(),
+      glob: z
+        .lazy(() => unmarshalPathPatternSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       source:
@@ -4846,7 +6353,8 @@ export const unmarshalPipelineTestingSchema: z.ZodType<PipelineTesting> = z
   .object({
     sources: z
       .array(z.lazy(() => unmarshalPipelineTestSourceSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     environment: z
       .lazy(() => unmarshalPipelineTestEnvironmentSchema)
       .nullish()
@@ -4859,8 +6367,14 @@ export const unmarshalPipelineTestingSchema: z.ZodType<PipelineTesting> = z
 
 export const unmarshalPipelineTriggerSchema: z.ZodType<PipelineTrigger> = z
   .object({
-    manual: z.lazy(() => unmarshalManualTriggerSchema).optional(),
-    cron: z.lazy(() => unmarshalCronTriggerSchema).optional(),
+    manual: z
+      .lazy(() => unmarshalManualTriggerSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    cron: z
+      .lazy(() => unmarshalCronTriggerSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.manual, d.cron].filter(v => v !== undefined).length <= 1, {
     message: 'PipelineTrigger.Trigger: multiple oneof members set',
@@ -4877,9 +6391,20 @@ export const unmarshalPipelineTriggerSchema: z.ZodType<PipelineTrigger> = z
 export const unmarshalPipelinesAutoScaleSchema: z.ZodType<PipelinesAutoScale> =
   z
     .object({
-      min_workers: z.number().optional(),
-      max_workers: z.number().optional(),
-      mode: z.string().optional(),
+      min_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       minWorkers: d.min_workers,
@@ -4890,16 +6415,52 @@ export const unmarshalPipelinesAutoScaleSchema: z.ZodType<PipelinesAutoScale> =
 export const unmarshalPipelinesAwsAttributesSchema: z.ZodType<PipelinesAwsAttributes> =
   z
     .object({
-      first_on_demand: z.number().optional(),
-      availability: z.string().optional(),
-      zone_id: z.string().optional(),
-      instance_profile_arn: z.string().optional(),
-      spot_bid_price_percent: z.number().optional(),
-      ebs_volume_type: z.string().optional(),
-      ebs_volume_count: z.number().optional(),
-      ebs_volume_size: z.number().optional(),
-      ebs_volume_iops: z.number().optional(),
-      ebs_volume_throughput: z.number().optional(),
+      first_on_demand: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      availability: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      zone_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_profile_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spot_bid_price_percent: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ebs_volume_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ebs_volume_count: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ebs_volume_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ebs_volume_iops: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ebs_volume_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       firstOnDemand: d.first_on_demand,
@@ -4917,9 +6478,20 @@ export const unmarshalPipelinesAwsAttributesSchema: z.ZodType<PipelinesAwsAttrib
 export const unmarshalPipelinesAzureAttributesSchema: z.ZodType<PipelinesAzureAttributes> =
   z
     .object({
-      first_on_demand: z.number().optional(),
-      availability: z.string().optional(),
-      spot_bid_max_price: z.number().optional(),
+      first_on_demand: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      availability: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spot_bid_max_price: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       firstOnDemand: d.first_on_demand,
@@ -4930,7 +6502,10 @@ export const unmarshalPipelinesAzureAttributesSchema: z.ZodType<PipelinesAzureAt
 export const unmarshalPipelinesClusterLogConfSchema: z.ZodType<PipelinesClusterLogConf> =
   z
     .object({
-      dbfs: z.lazy(() => unmarshalPipelinesDbfsStorageInfoSchema).optional(),
+      dbfs: z
+        .lazy(() => unmarshalPipelinesDbfsStorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       storageInfo:
@@ -4942,7 +6517,10 @@ export const unmarshalPipelinesClusterLogConfSchema: z.ZodType<PipelinesClusterL
 export const unmarshalPipelinesDbfsStorageInfoSchema: z.ZodType<PipelinesDbfsStorageInfo> =
   z
     .object({
-      destination: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -4951,8 +6529,14 @@ export const unmarshalPipelinesDbfsStorageInfoSchema: z.ZodType<PipelinesDbfsSto
 export const unmarshalPipelinesEnvironmentSchema: z.ZodType<PipelinesEnvironment> =
   z
     .object({
-      dependencies: z.array(z.string()).optional(),
-      environment_version: z.string().optional(),
+      dependencies: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      environment_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dependencies: d.dependencies,
@@ -4962,11 +6546,28 @@ export const unmarshalPipelinesEnvironmentSchema: z.ZodType<PipelinesEnvironment
 export const unmarshalPipelinesGcpAttributesSchema: z.ZodType<PipelinesGcpAttributes> =
   z
     .object({
-      google_service_account: z.string().optional(),
-      boot_disk_size: z.number().optional(),
-      availability: z.string().optional(),
-      zone_id: z.string().optional(),
-      local_ssd_count: z.number().optional(),
+      google_service_account: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      boot_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      availability: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      zone_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      local_ssd_count: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       googleServiceAccount: d.google_service_account,
@@ -4979,8 +6580,14 @@ export const unmarshalPipelinesGcpAttributesSchema: z.ZodType<PipelinesGcpAttrib
 export const unmarshalPipelinesInitScriptInfoSchema: z.ZodType<PipelinesInitScriptInfo> =
   z
     .object({
-      dbfs: z.lazy(() => unmarshalPipelinesDbfsStorageInfoSchema).optional(),
-      s3: z.lazy(() => unmarshalPipelinesS3StorageInfoSchema).optional(),
+      dbfs: z
+        .lazy(() => unmarshalPipelinesDbfsStorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      s3: z
+        .lazy(() => unmarshalPipelinesS3StorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(d => [d.dbfs, d.s3].filter(v => v !== undefined).length <= 1, {
       message:
@@ -4997,9 +6604,18 @@ export const unmarshalPipelinesInitScriptInfoSchema: z.ZodType<PipelinesInitScri
 
 export const unmarshalPipelinesJobRunAsSchema: z.ZodType<PipelinesJobRunAs> = z
   .object({
-    user_name: z.string().optional(),
-    service_principal_name: z.string().optional(),
-    group_name: z.string().optional(),
+    user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    group_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -5025,9 +6641,18 @@ export const unmarshalPipelinesJobRunAsSchema: z.ZodType<PipelinesJobRunAs> = z
 export const unmarshalPipelinesMavenLibrarySchema: z.ZodType<PipelinesMavenLibrary> =
   z
     .object({
-      coordinates: z.string().optional(),
-      repo: z.string().optional(),
-      exclusions: z.array(z.string()).optional(),
+      coordinates: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      repo: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      exclusions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       coordinates: d.coordinates,
@@ -5038,13 +6663,34 @@ export const unmarshalPipelinesMavenLibrarySchema: z.ZodType<PipelinesMavenLibra
 export const unmarshalPipelinesS3StorageInfoSchema: z.ZodType<PipelinesS3StorageInfo> =
   z
     .object({
-      destination: z.string().optional(),
-      region: z.string().optional(),
-      endpoint: z.string().optional(),
-      enable_encryption: z.boolean().optional(),
-      encryption_type: z.string().optional(),
-      kms_key: z.string().optional(),
-      canned_acl: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_encryption: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      encryption_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      kms_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      canned_acl: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -5071,8 +6717,14 @@ export const unmarshalPostgresCatalogConfigSchema: z.ZodType<PostgresCatalogConf
 export const unmarshalPostgresSlotConfigSchema: z.ZodType<PostgresSlotConfig> =
   z
     .object({
-      slot_name: z.string().optional(),
-      publication_name: z.string().optional(),
+      slot_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      publication_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       slotName: d.slot_name,
@@ -5082,10 +6734,23 @@ export const unmarshalPostgresSlotConfigSchema: z.ZodType<PostgresSlotConfig> =
 export const unmarshalProtobufTransformerOptionsSchema: z.ZodType<ProtobufTransformerOptions> =
   z
     .object({
-      desc_file_path: z.string().optional(),
-      message_name: z.string().optional(),
-      recursive_fields_max_depth: z.number().optional(),
-      parse_mode: z.string().optional(),
+      desc_file_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recursive_fields_max_depth: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parse_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       schema_registry: z
         .lazy(() => unmarshalSchemaRegistryConfigSchema)
         .nullish()
@@ -5101,7 +6766,10 @@ export const unmarshalProtobufTransformerOptionsSchema: z.ZodType<ProtobufTransf
 
 export const unmarshalRabbitmqOptionsSchema: z.ZodType<RabbitmqOptions> = z
   .object({
-    queue: z.string().optional(),
+    queue: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     queue: d.queue,
@@ -5109,8 +6777,15 @@ export const unmarshalRabbitmqOptionsSchema: z.ZodType<RabbitmqOptions> = z
 
 export const unmarshalRedditAdsOptionsSchema: z.ZodType<RedditAdsOptions> = z
   .object({
-    sync_start_date: z.string().optional(),
-    lookback_window_days: z.number().optional(),
+    sync_start_date: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lookback_window_days: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     custom_report_options: z
       .lazy(() => unmarshalRedditAdsOptions_RedditAdsCustomReportOptionsSchema)
       .nullish()
@@ -5126,25 +6801,102 @@ export const unmarshalRedditAdsOptionsSchema: z.ZodType<RedditAdsOptions> = z
 export const unmarshalRedditAdsOptions_RedditAdsCustomReportOptionsSchema: z.ZodType<RedditAdsOptions_RedditAdsCustomReportOptions> =
   z
     .object({
-      fields: z.array(z.string()).optional(),
-      breakdowns: z.array(z.string()).optional(),
+      fields: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      breakdowns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       fields: d.fields,
       breakdowns: d.breakdowns,
     }));
 
+export const unmarshalReplaceWhereOverrideSchema: z.ZodType<ReplaceWhereOverride> =
+  z
+    .object({
+      flow_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      predicate_override: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      flowName: d.flow_name,
+      predicateOverride: d.predicate_override,
+    }));
+
 export const unmarshalRestartWindowSchema: z.ZodType<RestartWindow> = z
   .object({
-    start_hour: z.number().optional(),
-    days_of_week: z.array(z.string()).optional(),
-    time_zone_id: z.string().optional(),
+    start_hour: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    days_of_week: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    time_zone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     startHour: d.start_hour,
     daysOfWeek: d.days_of_week,
     timeZoneId: d.time_zone_id,
   }));
+
+export const unmarshalRewindDatasetSpecSchema: z.ZodType<RewindDatasetSpec> = z
+  .object({
+    identifier: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cascade: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    reset_checkpoints: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    identifier: d.identifier,
+    cascade: d.cascade,
+    resetCheckpoints: d.reset_checkpoints,
+  }));
+
+export const unmarshalRewindSpecSchema: z.ZodType<RewindSpec> = z
+  .object({
+    rewind_timestamp: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dry_run: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    datasets: z
+      .array(z.lazy(() => unmarshalRewindDatasetSpecSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    rewindTimestamp: d.rewind_timestamp,
+    dryRun: d.dry_run,
+    datasets: d.datasets,
+  }));
+
+export const unmarshalScdTypeSchema: z.ZodType<ScdType> = z.object({});
 
 export const unmarshalSchemaRegistryConfigSchema: z.ZodType<SchemaRegistryConfig> =
   z
@@ -5153,8 +6905,14 @@ export const unmarshalSchemaRegistryConfigSchema: z.ZodType<SchemaRegistryConfig
         .lazy(() => unmarshalConfluentSchemaRegistryOptionsSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      protobuf_message_name: z.string().optional(),
-      connection_name: z.string().optional(),
+      protobuf_message_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       confluentOptions: d.confluent_options,
@@ -5169,9 +6927,10 @@ export const unmarshalSequencingSchema: z.ZodType<Sequencing> = z
       .nullish()
       .transform(v => v ?? undefined),
     control_plane_seq_no: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dataPlaneId: d.data_plane_id,
@@ -5181,9 +6940,18 @@ export const unmarshalSequencingSchema: z.ZodType<Sequencing> = z
 export const unmarshalSerializedExceptionSchema: z.ZodType<SerializedException> =
   z
     .object({
-      class_name: z.string().optional(),
-      message: z.string().optional(),
-      stack: z.array(z.lazy(() => unmarshalStackFrameSchema)).optional(),
+      class_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stack: z
+        .array(z.lazy(() => unmarshalStackFrameSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       className: d.class_name,
@@ -5193,8 +6961,14 @@ export const unmarshalSerializedExceptionSchema: z.ZodType<SerializedException> 
 
 export const unmarshalSharepointOptionsSchema: z.ZodType<SharepointOptions> = z
   .object({
-    url: z.string().optional(),
-    entity_type: z.string().optional(),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    entity_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     file_ingestion_options: z
       .lazy(() => unmarshalFileIngestionOptionsSchema)
       .nullish()
@@ -5208,7 +6982,10 @@ export const unmarshalSharepointOptionsSchema: z.ZodType<SharepointOptions> = z
 
 export const unmarshalSmartsheetOptionsSchema: z.ZodType<SmartsheetOptions> = z
   .object({
-    enforce_schema: z.boolean().optional(),
+    enforce_schema: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     enforceSchema: d.enforce_schema,
@@ -5217,8 +6994,14 @@ export const unmarshalSmartsheetOptionsSchema: z.ZodType<SmartsheetOptions> = z
 export const unmarshalSourceCatalogConfigSchema: z.ZodType<SourceCatalogConfig> =
   z
     .object({
-      source_catalog: z.string().optional(),
-      postgres: z.lazy(() => unmarshalPostgresCatalogConfigSchema).optional(),
+      source_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      postgres: z
+        .lazy(() => unmarshalPostgresCatalogConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sourceCatalog: d.source_catalog,
@@ -5234,10 +7017,14 @@ export const unmarshalSourceConfigSchema: z.ZodType<SourceConfig> = z
       .lazy(() => unmarshalSourceCatalogConfigSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    google_ads_config: z.lazy(() => unmarshalGoogleAdsConfigSchema).optional(),
+    google_ads_config: z
+      .lazy(() => unmarshalGoogleAdsConfigSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     api_source_connector_config: z
       .lazy(() => unmarshalApiSourceConnectorConfigSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -5264,10 +7051,23 @@ export const unmarshalSourceConfigSchema: z.ZodType<SourceConfig> = z
 
 export const unmarshalStackFrameSchema: z.ZodType<StackFrame> = z
   .object({
-    declaring_class: z.string().optional(),
-    method_name: z.string().optional(),
-    file_name: z.string().optional(),
-    line_number: z.number().optional(),
+    declaring_class: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    method_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    line_number: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     declaringClass: d.declaring_class,
@@ -5276,13 +7076,110 @@ export const unmarshalStackFrameSchema: z.ZodType<StackFrame> = z
     lineNumber: d.line_number,
   }));
 
+export const unmarshalStartUpdateRequestSchema: z.ZodType<StartUpdateRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_refresh: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cause: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_refresh_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_selection_by_path: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_refresh_selection_by_path: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      reset_checkpoint_selection: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      validate_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      test_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      test_options: z
+        .lazy(() => unmarshalPipelineTestOptionsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      development: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rewind_spec: z
+        .lazy(() => unmarshalRewindSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      replace_where_overrides: z
+        .array(z.lazy(() => unmarshalReplaceWhereOverrideSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+      fullRefresh: d.full_refresh,
+      cause: d.cause,
+      refreshSelection: d.refresh_selection,
+      fullRefreshSelection: d.full_refresh_selection,
+      refreshSelectionByPath: d.refresh_selection_by_path,
+      fullRefreshSelectionByPath: d.full_refresh_selection_by_path,
+      resetCheckpointSelection: d.reset_checkpoint_selection,
+      validateOnly: d.validate_only,
+      testOnly: d.test_only,
+      testOptions: d.test_options,
+      development: d.development,
+      rewindSpec: d.rewind_spec,
+      parameters: d.parameters,
+      replaceWhereOverrides: d.replace_where_overrides,
+    }));
+
 export const unmarshalStartUpdateResponseSchema: z.ZodType<StartUpdateResponse> =
   z
     .object({
-      update_id: z.string().optional(),
+      update_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       updateId: d.update_id,
+    }));
+
+export const unmarshalStopPipelineRequestSchema: z.ZodType<StopPipelineRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
     }));
 
 export const unmarshalStopPipelineResponseSchema: z.ZodType<StopPipelineResponse> =
@@ -5290,13 +7187,35 @@ export const unmarshalStopPipelineResponseSchema: z.ZodType<StopPipelineResponse
 
 export const unmarshalTikTokAdsOptionsSchema: z.ZodType<TikTokAdsOptions> = z
   .object({
-    lookback_window_days: z.number().optional(),
-    sync_start_date: z.string().optional(),
-    dimensions: z.array(z.string()).optional(),
-    metrics: z.array(z.string()).optional(),
-    report_type: z.string().optional(),
-    data_level: z.string().optional(),
-    query_lifetime: z.boolean().optional(),
+    lookback_window_days: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sync_start_date: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dimensions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    metrics: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    report_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_level: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_lifetime: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     custom_report_options: z
       .lazy(() => unmarshalTikTokAdsOptions_TikTokAdsCustomReportOptionsSchema)
       .nullish()
@@ -5317,11 +7236,26 @@ export const unmarshalTikTokAdsOptionsSchema: z.ZodType<TikTokAdsOptions> = z
 export const unmarshalTikTokAdsOptions_TikTokAdsCustomReportOptionsSchema: z.ZodType<TikTokAdsOptions_TikTokAdsCustomReportOptions> =
   z
     .object({
-      dimensions: z.array(z.string()).optional(),
-      metrics: z.array(z.string()).optional(),
-      report_type: z.string().optional(),
-      data_level: z.string().optional(),
-      query_lifetime: z.boolean().optional(),
+      dimensions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      metrics: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      report_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_lifetime: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dimensions: d.dimensions,
@@ -5333,18 +7267,30 @@ export const unmarshalTikTokAdsOptions_TikTokAdsCustomReportOptionsSchema: z.Zod
 
 export const unmarshalTransformerSchema: z.ZodType<Transformer> = z
   .object({
-    format: z.string().optional(),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     json_options: z
       .lazy(() => unmarshalJsonTransformerOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     avro_options: z
       .lazy(() => unmarshalAvroTransformerOptionsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     protobuf_options: z
       .lazy(() => unmarshalProtobufTransformerOptionsSchema)
-      .optional(),
-    input_column: z.string().optional(),
-    output_column: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    output_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -5374,7 +7320,8 @@ export const unmarshalTruncationSchema: z.ZodType<Truncation> = z
   .object({
     truncated_fields: z
       .array(z.lazy(() => unmarshalTruncation_TruncationDetailSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     truncatedFields: d.truncated_fields,
@@ -5384,7 +7331,10 @@ export const unmarshalTruncationSchema: z.ZodType<Truncation> = z
 export const unmarshalTruncation_TruncationDetailSchema: z.ZodType<Truncation_TruncationDetail> =
   z
     .object({
-      field_name: z.string().optional(),
+      field_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       fieldName: d.field_name,
@@ -5392,28 +7342,71 @@ export const unmarshalTruncation_TruncationDetailSchema: z.ZodType<Truncation_Tr
 
 export const unmarshalUpdateInfoSchema: z.ZodType<UpdateInfo> = z
   .object({
-    pipeline_id: z.string().optional(),
-    update_id: z.string().optional(),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     config: z
       .lazy(() => unmarshalPipelineSpecSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    cause: z.string().optional(),
-    state: z.string().optional(),
-    cluster_id: z.string().optional(),
+    cause: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    full_refresh: z.boolean().optional(),
-    refresh_selection: z.array(z.string()).optional(),
-    full_refresh_selection: z.array(z.string()).optional(),
-    refresh_selection_by_path: z.array(z.string()).optional(),
-    full_refresh_selection_by_path: z.array(z.string()).optional(),
-    validate_only: z.boolean().optional(),
-    mode: z.string().optional(),
-    parameters: z.record(z.string(), z.string()).optional(),
-    test_only: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_refresh: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    refresh_selection: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_refresh_selection: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    refresh_selection_by_path: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_refresh_selection_by_path: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    validate_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    test_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     pipelineId: d.pipeline_id,
@@ -5436,9 +7429,18 @@ export const unmarshalUpdateInfoSchema: z.ZodType<UpdateInfo> = z
 
 export const unmarshalUpdateStateInfoSchema: z.ZodType<UpdateStateInfo> = z
   .object({
-    update_id: z.string().optional(),
-    state: z.string().optional(),
-    creation_time: z.string().optional(),
+    update_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creation_time: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     updateId: d.update_id,
@@ -5449,7 +7451,10 @@ export const unmarshalUpdateStateInfoSchema: z.ZodType<UpdateStateInfo> = z
 export const unmarshalZendeskSupportOptionsSchema: z.ZodType<ZendeskSupportOptions> =
   z
     .object({
-      start_date: z.string().optional(),
+      start_date: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       startDate: d.start_date,
@@ -5479,10 +7484,12 @@ export const marshalApplyEnvironmentRequestSchema: z.ZodType = z
     pipeline_id: d.pipelineId,
   }));
 
+export const marshalApplyEnvironmentResponseSchema: z.ZodType = z.object({});
+
 export const marshalAutoFullRefreshPolicySchema: z.ZodType = z
   .object({
     enabled: z.boolean().optional(),
-    minIntervalHours: z.number().optional(),
+    minIntervalHours: z.number().int().optional(),
   })
   .transform(d => ({
     enabled: d.enabled,
@@ -5581,6 +7588,14 @@ export const marshalClonePipelineRequestSchema: z.ZodType = z
     serverless_compute_id: d.serverlessComputeId,
     testing: d.testing,
     clone_mode: d.cloneMode,
+  }));
+
+export const marshalClonePipelineResponseSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
   }));
 
 export const marshalConfluenceConnectorOptionsSchema: z.ZodType = z
@@ -5823,6 +7838,16 @@ export const marshalCreatePipelineRequestSchema: z.ZodType = z
     testing: d.testing,
   }));
 
+export const marshalCreatePipelineResponseSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    effectiveSettings: z.lazy(() => marshalPipelineSpecSchema).optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    effective_settings: d.effectiveSettings,
+  }));
+
 export const marshalCronTriggerSchema: z.ZodType = z
   .object({
     quartzCronSchedule: z.string().optional(),
@@ -5831,6 +7856,16 @@ export const marshalCronTriggerSchema: z.ZodType = z
   .transform(d => ({
     quartz_cron_schedule: d.quartzCronSchedule,
     timezone_id: d.timezoneId,
+  }));
+
+export const marshalDataPlaneIdSchema: z.ZodType = z
+  .object({
+    instance: z.string().optional(),
+    seqNo: z.bigint().optional(),
+  })
+  .transform(d => ({
+    instance: d.instance,
+    seq_no: d.seqNo,
   }));
 
 export const marshalDataStagingOptionsSchema: z.ZodType = z
@@ -5844,6 +7879,20 @@ export const marshalDataStagingOptionsSchema: z.ZodType = z
     schema_name: d.schemaName,
     volume_name: d.volumeName,
   }));
+
+export const marshalDeletePipelineRequestSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    force: z.boolean().optional(),
+    cascade: z.boolean().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    force: d.force,
+    cascade: d.cascade,
+  }));
+
+export const marshalDeletePipelineResponseSchema: z.ZodType = z.object({});
 
 export const marshalEditPipelineRequestSchema: z.ZodType = z
   .object({
@@ -5927,6 +7976,20 @@ export const marshalEditPipelineRequestSchema: z.ZodType = z
     testing: d.testing,
   }));
 
+export const marshalEditPipelineResponseSchema: z.ZodType = z.object({});
+
+export const marshalErrorDetailSchema: z.ZodType = z
+  .object({
+    exceptions: z
+      .array(z.lazy(() => marshalSerializedExceptionSchema))
+      .optional(),
+    fatal: z.boolean().optional(),
+  })
+  .transform(d => ({
+    exceptions: d.exceptions,
+    fatal: d.fatal,
+  }));
+
 export const marshalEventLogSpecSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -6003,6 +8066,72 @@ export const marshalFiltersSchema: z.ZodType = z
     exclude: d.exclude,
   }));
 
+export const marshalGetPipelineRequestSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+  }));
+
+export const marshalGetPipelineResponseSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    spec: z.lazy(() => marshalPipelineSpecSchema).optional(),
+    state: z.string().optional(),
+    cause: z.string().optional(),
+    clusterId: z.string().optional(),
+    name: z.string().optional(),
+    health: z.string().optional(),
+    creatorUserName: z.string().optional(),
+    latestUpdates: z
+      .array(z.lazy(() => marshalUpdateStateInfoSchema))
+      .optional(),
+    lastModified: z.bigint().optional(),
+    runAsUserName: z.string().optional(),
+    effectiveBudgetPolicyId: z.string().optional(),
+    effectivePublishingMode: z.string().optional(),
+    runAs: z.lazy(() => marshalPipelinesJobRunAsSchema).optional(),
+    parameters: z.record(z.string(), z.string()).optional(),
+    effectiveServerlessComputeId: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    spec: d.spec,
+    state: d.state,
+    cause: d.cause,
+    cluster_id: d.clusterId,
+    name: d.name,
+    health: d.health,
+    creator_user_name: d.creatorUserName,
+    latest_updates: d.latestUpdates,
+    last_modified: d.lastModified,
+    run_as_user_name: d.runAsUserName,
+    effective_budget_policy_id: d.effectiveBudgetPolicyId,
+    effective_publishing_mode: d.effectivePublishingMode,
+    run_as: d.runAs,
+    parameters: d.parameters,
+    effective_serverless_compute_id: d.effectiveServerlessComputeId,
+  }));
+
+export const marshalGetUpdateRequestSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    updateId: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    update_id: d.updateId,
+  }));
+
+export const marshalGetUpdateResponseSchema: z.ZodType = z
+  .object({
+    update: z.lazy(() => marshalUpdateInfoSchema).optional(),
+  })
+  .transform(d => ({
+    update: d.update,
+  }));
+
 export const marshalGoogleAdsConfigSchema: z.ZodType = z
   .object({
     managerAccountId: z.string().optional(),
@@ -6028,7 +8157,7 @@ export const marshalGoogleAdsCustomReportOptionsSchema: z.ZodType = z
 export const marshalGoogleAdsOptionsSchema: z.ZodType = z
   .object({
     managerAccountId: z.string().optional(),
-    lookbackWindowDays: z.number().optional(),
+    lookbackWindowDays: z.number().int().optional(),
     syncStartDate: z.string().optional(),
     customReportOptions: z
       .lazy(() => marshalGoogleAdsCustomReportOptionsSchema)
@@ -6394,7 +8523,7 @@ export const marshalKafkaOptionsSchema: z.ZodType = z
 export const marshalLinkedInAdsOptionsSchema: z.ZodType = z
   .object({
     syncStartDate: z.string().optional(),
-    lookbackWindowDays: z.number().optional(),
+    lookbackWindowDays: z.number().int().optional(),
     customReportOptions: z
       .lazy(
         () => marshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema
@@ -6423,6 +8552,84 @@ export const marshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema: z.Z
       metrics: d.metrics,
     }));
 
+export const marshalListPipelineEventsRequestSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    pageToken: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    orderBy: z.array(z.string()).optional(),
+    filter: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    page_token: d.pageToken,
+    max_results: d.maxResults,
+    order_by: d.orderBy,
+    filter: d.filter,
+  }));
+
+export const marshalListPipelineEventsResponseSchema: z.ZodType = z
+  .object({
+    events: z.array(z.lazy(() => marshalPipelineEventSchema)).optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    events: d.events,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
+export const marshalListPipelinesRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    orderBy: z.array(z.string()).optional(),
+    filter: z.string().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    max_results: d.maxResults,
+    order_by: d.orderBy,
+    filter: d.filter,
+  }));
+
+export const marshalListPipelinesResponseSchema: z.ZodType = z
+  .object({
+    statuses: z.array(z.lazy(() => marshalPipelineStateInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    statuses: d.statuses,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListUpdatesRequestSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    pageToken: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    untilUpdateId: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    page_token: d.pageToken,
+    max_results: d.maxResults,
+    until_update_id: d.untilUpdateId,
+  }));
+
+export const marshalListUpdatesResponseSchema: z.ZodType = z
+  .object({
+    updates: z.array(z.lazy(() => marshalUpdateInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    updates: d.updates,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
 export const marshalManualTriggerSchema: z.ZodType = z.object({});
 
 export const marshalMarketoOptionsSchema: z.ZodType = z
@@ -6440,7 +8647,7 @@ export const marshalMetaMarketingOptionsSchema: z.ZodType = z
     actionBreakdowns: z.array(z.string()).optional(),
     actionReportTime: z.string().optional(),
     startDate: z.string().optional(),
-    customInsightsLookbackWindow: z.number().optional(),
+    customInsightsLookbackWindow: z.number().int().optional(),
     timeIncrement: z.string().optional(),
     actionAttributionWindows: z.array(z.string()).optional(),
     customReportOptions: z
@@ -6515,7 +8722,7 @@ export const marshalOneDriveOptionsSchema: z.ZodType = z
 
 export const marshalOperationTimeWindowSchema: z.ZodType = z
   .object({
-    startHour: z.number().optional(),
+    startHour: z.number().int().optional(),
     daysOfWeek: z.array(z.string()).optional(),
     timeZoneId: z.string().optional(),
   })
@@ -6523,6 +8730,56 @@ export const marshalOperationTimeWindowSchema: z.ZodType = z
     start_hour: d.startHour,
     days_of_week: d.daysOfWeek,
     time_zone_id: d.timeZoneId,
+  }));
+
+export const marshalOriginSchema: z.ZodType = z
+  .object({
+    cloud: z.string().optional(),
+    region: z.string().optional(),
+    orgId: z.bigint().optional(),
+    pipelineId: z.string().optional(),
+    pipelineName: z.string().optional(),
+    clusterId: z.string().optional(),
+    updateId: z.string().optional(),
+    maintenanceId: z.string().optional(),
+    tableId: z.string().optional(),
+    datasetName: z.string().optional(),
+    flowId: z.string().optional(),
+    flowName: z.string().optional(),
+    batchId: z.bigint().optional(),
+    requestId: z.string().optional(),
+    ucResourceId: z.string().optional(),
+    host: z.string().optional(),
+    materializationName: z.string().optional(),
+    ingestionSourceConnectionName: z.string().optional(),
+    ingestionSourceCatalogName: z.string().optional(),
+    ingestionSourceSchemaName: z.string().optional(),
+    ingestionSourceTableName: z.string().optional(),
+    ingestionSourceTableVersion: z.string().optional(),
+  })
+  .transform(d => ({
+    cloud: d.cloud,
+    region: d.region,
+    org_id: d.orgId,
+    pipeline_id: d.pipelineId,
+    pipeline_name: d.pipelineName,
+    cluster_id: d.clusterId,
+    update_id: d.updateId,
+    maintenance_id: d.maintenanceId,
+    table_id: d.tableId,
+    dataset_name: d.datasetName,
+    flow_id: d.flowId,
+    flow_name: d.flowName,
+    batch_id: d.batchId,
+    request_id: d.requestId,
+    uc_resource_id: d.ucResourceId,
+    host: d.host,
+    materialization_name: d.materializationName,
+    ingestion_source_connection_name: d.ingestionSourceConnectionName,
+    ingestion_source_catalog_name: d.ingestionSourceCatalogName,
+    ingestion_source_schema_name: d.ingestionSourceSchemaName,
+    ingestion_source_table_name: d.ingestionSourceTableName,
+    ingestion_source_table_version: d.ingestionSourceTableVersion,
   }));
 
 export const marshalOutlookOptionsSchema: z.ZodType = z
@@ -6586,7 +8843,10 @@ export const marshalPipelineClusterSchema: z.ZodType = z
     driverInstancePoolId: z.string().optional(),
     size: z
       .discriminatedUnion('$case', [
-        z.object({$case: z.literal('numWorkers'), numWorkers: z.number()}),
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
         z.object({
           $case: z.literal('autoscale'),
           autoscale: z.lazy(() => marshalPipelinesAutoScaleSchema),
@@ -6630,6 +8890,32 @@ export const marshalPipelineDeploymentSchema: z.ZodType = z
     version_id: d.versionId,
   }));
 
+export const marshalPipelineEventSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    sequence: z.lazy(() => marshalSequencingSchema).optional(),
+    origin: z.lazy(() => marshalOriginSchema).optional(),
+    timestamp: z.string().optional(),
+    message: z.string().optional(),
+    level: z.string().optional(),
+    error: z.lazy(() => marshalErrorDetailSchema).optional(),
+    eventType: z.string().optional(),
+    maturityLevel: z.string().optional(),
+    truncation: z.lazy(() => marshalTruncationSchema).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    sequence: d.sequence,
+    origin: d.origin,
+    timestamp: d.timestamp,
+    message: d.message,
+    level: d.level,
+    error: d.error,
+    event_type: d.eventType,
+    maturity_level: d.maturityLevel,
+    truncation: d.truncation,
+  }));
+
 export const marshalPipelineLibrarySchema: z.ZodType = z
   .object({
     lib: z
@@ -6662,6 +8948,104 @@ export const marshalPipelineLibrarySchema: z.ZodType = z
     ...(d.lib?.$case === 'notebook' && {notebook: d.lib.notebook}),
     ...(d.lib?.$case === 'file' && {file: d.lib.file}),
     ...(d.lib?.$case === 'glob' && {glob: d.lib.glob}),
+  }));
+
+export const marshalPipelineSpecSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    name: z.string().optional(),
+    storage: z.string().optional(),
+    configuration: z.record(z.string(), z.string()).optional(),
+    clusters: z.array(z.lazy(() => marshalPipelineClusterSchema)).optional(),
+    libraries: z.array(z.lazy(() => marshalPipelineLibrarySchema)).optional(),
+    ingestionDefinition: z
+      .lazy(() => marshalIngestionPipelineDefinitionSchema)
+      .optional(),
+    gatewayDefinition: z
+      .lazy(() => marshalIngestionGatewayPipelineDefinitionSchema)
+      .optional(),
+    trigger: z.lazy(() => marshalPipelineTriggerSchema).optional(),
+    target: z.string().optional(),
+    schema: z.string().optional(),
+    filters: z.lazy(() => marshalFiltersSchema).optional(),
+    continuous: z.boolean().optional(),
+    development: z.boolean().optional(),
+    photon: z.boolean().optional(),
+    edition: z.string().optional(),
+    channel: z.string().optional(),
+    catalog: z.string().optional(),
+    notifications: z.array(z.lazy(() => marshalNotificationsSchema)).optional(),
+    serverless: z.boolean().optional(),
+    deployment: z.lazy(() => marshalPipelineDeploymentSchema).optional(),
+    restartWindow: z.lazy(() => marshalRestartWindowSchema).optional(),
+    budgetPolicyId: z.string().optional(),
+    tags: z.record(z.string(), z.string()).optional(),
+    eventLog: z.lazy(() => marshalEventLogSpecSchema).optional(),
+    rootPath: z.string().optional(),
+    environment: z.lazy(() => marshalPipelinesEnvironmentSchema).optional(),
+    parentPath: z.string().optional(),
+    usagePolicyId: z.string().optional(),
+    serverlessComputeId: z.string().optional(),
+    testing: z.lazy(() => marshalPipelineTestingSchema).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    name: d.name,
+    storage: d.storage,
+    configuration: d.configuration,
+    clusters: d.clusters,
+    libraries: d.libraries,
+    ingestion_definition: d.ingestionDefinition,
+    gateway_definition: d.gatewayDefinition,
+    trigger: d.trigger,
+    target: d.target,
+    schema: d.schema,
+    filters: d.filters,
+    continuous: d.continuous,
+    development: d.development,
+    photon: d.photon,
+    edition: d.edition,
+    channel: d.channel,
+    catalog: d.catalog,
+    notifications: d.notifications,
+    serverless: d.serverless,
+    deployment: d.deployment,
+    restart_window: d.restartWindow,
+    budget_policy_id: d.budgetPolicyId,
+    tags: d.tags,
+    event_log: d.eventLog,
+    root_path: d.rootPath,
+    environment: d.environment,
+    parent_path: d.parentPath,
+    usage_policy_id: d.usagePolicyId,
+    serverless_compute_id: d.serverlessComputeId,
+    testing: d.testing,
+  }));
+
+export const marshalPipelineStateSchema: z.ZodType = z.object({});
+
+export const marshalPipelineStateInfoSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    state: z.string().optional(),
+    clusterId: z.string().optional(),
+    name: z.string().optional(),
+    latestUpdates: z
+      .array(z.lazy(() => marshalUpdateStateInfoSchema))
+      .optional(),
+    creatorUserName: z.string().optional(),
+    runAsUserName: z.string().optional(),
+    health: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    state: d.state,
+    cluster_id: d.clusterId,
+    name: d.name,
+    latest_updates: d.latestUpdates,
+    creator_user_name: d.creatorUserName,
+    run_as_user_name: d.runAsUserName,
+    health: d.health,
   }));
 
 export const marshalPipelineTestEnvironmentSchema: z.ZodType = z
@@ -6729,8 +9113,8 @@ export const marshalPipelineTriggerSchema: z.ZodType = z
 
 export const marshalPipelinesAutoScaleSchema: z.ZodType = z
   .object({
-    minWorkers: z.number().optional(),
-    maxWorkers: z.number().optional(),
+    minWorkers: z.number().int().optional(),
+    maxWorkers: z.number().int().optional(),
     mode: z.string().optional(),
   })
   .transform(d => ({
@@ -6741,16 +9125,16 @@ export const marshalPipelinesAutoScaleSchema: z.ZodType = z
 
 export const marshalPipelinesAwsAttributesSchema: z.ZodType = z
   .object({
-    firstOnDemand: z.number().optional(),
+    firstOnDemand: z.number().int().optional(),
     availability: z.string().optional(),
     zoneId: z.string().optional(),
     instanceProfileArn: z.string().optional(),
-    spotBidPricePercent: z.number().optional(),
+    spotBidPricePercent: z.number().int().optional(),
     ebsVolumeType: z.string().optional(),
-    ebsVolumeCount: z.number().optional(),
-    ebsVolumeSize: z.number().optional(),
-    ebsVolumeIops: z.number().optional(),
-    ebsVolumeThroughput: z.number().optional(),
+    ebsVolumeCount: z.number().int().optional(),
+    ebsVolumeSize: z.number().int().optional(),
+    ebsVolumeIops: z.number().int().optional(),
+    ebsVolumeThroughput: z.number().int().optional(),
   })
   .transform(d => ({
     first_on_demand: d.firstOnDemand,
@@ -6767,7 +9151,7 @@ export const marshalPipelinesAwsAttributesSchema: z.ZodType = z
 
 export const marshalPipelinesAzureAttributesSchema: z.ZodType = z
   .object({
-    firstOnDemand: z.number().optional(),
+    firstOnDemand: z.number().int().optional(),
     availability: z.string().optional(),
     spotBidMaxPrice: z.number().optional(),
   })
@@ -6813,10 +9197,10 @@ export const marshalPipelinesEnvironmentSchema: z.ZodType = z
 export const marshalPipelinesGcpAttributesSchema: z.ZodType = z
   .object({
     googleServiceAccount: z.string().optional(),
-    bootDiskSize: z.number().optional(),
+    bootDiskSize: z.number().int().optional(),
     availability: z.string().optional(),
     zoneId: z.string().optional(),
-    localSsdCount: z.number().optional(),
+    localSsdCount: z.number().int().optional(),
   })
   .transform(d => ({
     google_service_account: d.googleServiceAccount,
@@ -6923,7 +9307,7 @@ export const marshalProtobufTransformerOptionsSchema: z.ZodType = z
   .object({
     descFilePath: z.string().optional(),
     messageName: z.string().optional(),
-    recursiveFieldsMaxDepth: z.number().optional(),
+    recursiveFieldsMaxDepth: z.number().int().optional(),
     parseMode: z.string().optional(),
     schemaRegistry: z.lazy(() => marshalSchemaRegistryConfigSchema).optional(),
   })
@@ -6946,7 +9330,7 @@ export const marshalRabbitmqOptionsSchema: z.ZodType = z
 export const marshalRedditAdsOptionsSchema: z.ZodType = z
   .object({
     syncStartDate: z.string().optional(),
-    lookbackWindowDays: z.number().optional(),
+    lookbackWindowDays: z.number().int().optional(),
     customReportOptions: z
       .lazy(() => marshalRedditAdsOptions_RedditAdsCustomReportOptionsSchema)
       .optional(),
@@ -6981,7 +9365,7 @@ export const marshalReplaceWhereOverrideSchema: z.ZodType = z
 
 export const marshalRestartWindowSchema: z.ZodType = z
   .object({
-    startHour: z.number().optional(),
+    startHour: z.number().int().optional(),
     daysOfWeek: z.array(z.string()).optional(),
     timeZoneId: z.string().optional(),
   })
@@ -7015,6 +9399,8 @@ export const marshalRewindSpecSchema: z.ZodType = z
     datasets: d.datasets,
   }));
 
+export const marshalScdTypeSchema: z.ZodType = z.object({});
+
 export const marshalSchemaRegistryConfigSchema: z.ZodType = z
   .object({
     confluentOptions: z
@@ -7027,6 +9413,28 @@ export const marshalSchemaRegistryConfigSchema: z.ZodType = z
     confluent_options: d.confluentOptions,
     protobuf_message_name: d.protobufMessageName,
     connection_name: d.connectionName,
+  }));
+
+export const marshalSequencingSchema: z.ZodType = z
+  .object({
+    dataPlaneId: z.lazy(() => marshalDataPlaneIdSchema).optional(),
+    controlPlaneSeqNo: z.bigint().optional(),
+  })
+  .transform(d => ({
+    data_plane_id: d.dataPlaneId,
+    control_plane_seq_no: d.controlPlaneSeqNo,
+  }));
+
+export const marshalSerializedExceptionSchema: z.ZodType = z
+  .object({
+    className: z.string().optional(),
+    message: z.string().optional(),
+    stack: z.array(z.lazy(() => marshalStackFrameSchema)).optional(),
+  })
+  .transform(d => ({
+    class_name: d.className,
+    message: d.message,
+    stack: d.stack,
   }));
 
 export const marshalSharepointOptionsSchema: z.ZodType = z
@@ -7096,6 +9504,20 @@ export const marshalSourceConfigSchema: z.ZodType = z
     }),
   }));
 
+export const marshalStackFrameSchema: z.ZodType = z
+  .object({
+    declaringClass: z.string().optional(),
+    methodName: z.string().optional(),
+    fileName: z.string().optional(),
+    lineNumber: z.number().int().optional(),
+  })
+  .transform(d => ({
+    declaring_class: d.declaringClass,
+    method_name: d.methodName,
+    file_name: d.fileName,
+    line_number: d.lineNumber,
+  }));
+
 export const marshalStartUpdateRequestSchema: z.ZodType = z
   .object({
     pipelineId: z.string().optional(),
@@ -7134,6 +9556,14 @@ export const marshalStartUpdateRequestSchema: z.ZodType = z
     replace_where_overrides: d.replaceWhereOverrides,
   }));
 
+export const marshalStartUpdateResponseSchema: z.ZodType = z
+  .object({
+    updateId: z.string().optional(),
+  })
+  .transform(d => ({
+    update_id: d.updateId,
+  }));
+
 export const marshalStopPipelineRequestSchema: z.ZodType = z
   .object({
     pipelineId: z.string().optional(),
@@ -7142,9 +9572,11 @@ export const marshalStopPipelineRequestSchema: z.ZodType = z
     pipeline_id: d.pipelineId,
   }));
 
+export const marshalStopPipelineResponseSchema: z.ZodType = z.object({});
+
 export const marshalTikTokAdsOptionsSchema: z.ZodType = z
   .object({
-    lookbackWindowDays: z.number().optional(),
+    lookbackWindowDays: z.number().int().optional(),
     syncStartDate: z.string().optional(),
     dimensions: z.array(z.string()).optional(),
     metrics: z.array(z.string()).optional(),
@@ -7223,6 +9655,75 @@ export const marshalTransformerSchema: z.ZodType = z
     output_column: d.outputColumn,
   }));
 
+export const marshalTruncationSchema: z.ZodType = z
+  .object({
+    truncatedFields: z
+      .array(z.lazy(() => marshalTruncation_TruncationDetailSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    truncated_fields: d.truncatedFields,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalTruncation_TruncationDetailSchema: z.ZodType = z
+  .object({
+    fieldName: z.string().optional(),
+  })
+  .transform(d => ({
+    field_name: d.fieldName,
+  }));
+
+export const marshalUpdateInfoSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    updateId: z.string().optional(),
+    config: z.lazy(() => marshalPipelineSpecSchema).optional(),
+    cause: z.string().optional(),
+    state: z.string().optional(),
+    clusterId: z.string().optional(),
+    creationTime: z.bigint().optional(),
+    fullRefresh: z.boolean().optional(),
+    refreshSelection: z.array(z.string()).optional(),
+    fullRefreshSelection: z.array(z.string()).optional(),
+    refreshSelectionByPath: z.array(z.string()).optional(),
+    fullRefreshSelectionByPath: z.array(z.string()).optional(),
+    validateOnly: z.boolean().optional(),
+    mode: z.string().optional(),
+    parameters: z.record(z.string(), z.string()).optional(),
+    testOnly: z.boolean().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    update_id: d.updateId,
+    config: d.config,
+    cause: d.cause,
+    state: d.state,
+    cluster_id: d.clusterId,
+    creation_time: d.creationTime,
+    full_refresh: d.fullRefresh,
+    refresh_selection: d.refreshSelection,
+    full_refresh_selection: d.fullRefreshSelection,
+    refresh_selection_by_path: d.refreshSelectionByPath,
+    full_refresh_selection_by_path: d.fullRefreshSelectionByPath,
+    validate_only: d.validateOnly,
+    mode: d.mode,
+    parameters: d.parameters,
+    test_only: d.testOnly,
+  }));
+
+export const marshalUpdateStateInfoSchema: z.ZodType = z
+  .object({
+    updateId: z.string().optional(),
+    state: z.string().optional(),
+    creationTime: z.string().optional(),
+  })
+  .transform(d => ({
+    update_id: d.updateId,
+    state: d.state,
+    creation_time: d.creationTime,
+  }));
+
 export const marshalZendeskSupportOptionsSchema: z.ZodType = z
   .object({
     startDate: z.string().optional(),
@@ -7230,3 +9731,1037 @@ export const marshalZendeskSupportOptionsSchema: z.ZodType = z
   .transform(d => ({
     start_date: d.startDate,
   }));
+
+/** Converts ApiSourceConnectorConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApiSourceConnectorConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApiSourceConnectorConfig): string =>
+    jsonBigint.stringify(marshalApiSourceConnectorConfigSchema.parse(message)),
+};
+
+/** Converts ApiSourceConnectorOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApiSourceConnectorOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApiSourceConnectorOptions): string =>
+    jsonBigint.stringify(marshalApiSourceConnectorOptionsSchema.parse(message)),
+};
+
+/** Converts ApplyEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApplyEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApplyEnvironmentRequest): string =>
+    jsonBigint.stringify(marshalApplyEnvironmentRequestSchema.parse(message)),
+};
+
+/** Converts ApplyEnvironmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApplyEnvironmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApplyEnvironmentResponse): string =>
+    jsonBigint.stringify(marshalApplyEnvironmentResponseSchema.parse(message)),
+};
+
+/** Converts AutoFullRefreshPolicy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AutoFullRefreshPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AutoFullRefreshPolicy): string =>
+    jsonBigint.stringify(marshalAutoFullRefreshPolicySchema.parse(message)),
+};
+
+/** Converts AvroTransformerOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AvroTransformerOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AvroTransformerOptions): string =>
+    jsonBigint.stringify(marshalAvroTransformerOptionsSchema.parse(message)),
+};
+
+/** Converts ClonePipelineRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClonePipelineRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClonePipelineRequest): string =>
+    jsonBigint.stringify(marshalClonePipelineRequestSchema.parse(message)),
+};
+
+/** Converts ClonePipelineResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClonePipelineResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClonePipelineResponse): string =>
+    jsonBigint.stringify(marshalClonePipelineResponseSchema.parse(message)),
+};
+
+/** Converts ConfluenceConnectorOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConfluenceConnectorOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConfluenceConnectorOptions): string =>
+    jsonBigint.stringify(
+      marshalConfluenceConnectorOptionsSchema.parse(message)
+    ),
+};
+
+/** Converts ConfluentSchemaRegistryOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConfluentSchemaRegistryOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConfluentSchemaRegistryOptions): string =>
+    jsonBigint.stringify(
+      marshalConfluentSchemaRegistryOptionsSchema.parse(message)
+    ),
+};
+
+/** Converts ConnectionParameters messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConnectionParameters = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConnectionParameters): string =>
+    jsonBigint.stringify(marshalConnectionParametersSchema.parse(message)),
+};
+
+/** Converts ConnectorOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConnectorOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConnectorOptions): string =>
+    jsonBigint.stringify(marshalConnectorOptionsSchema.parse(message)),
+};
+
+/** Converts CreatePipelineRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePipelineRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePipelineRequest): string =>
+    jsonBigint.stringify(marshalCreatePipelineRequestSchema.parse(message)),
+};
+
+/** Converts CreatePipelineResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePipelineResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePipelineResponse): string =>
+    jsonBigint.stringify(marshalCreatePipelineResponseSchema.parse(message)),
+};
+
+/** Converts CronTrigger messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CronTrigger = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CronTrigger): string =>
+    jsonBigint.stringify(marshalCronTriggerSchema.parse(message)),
+};
+
+/** Converts DataPlaneId messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DataPlaneId = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DataPlaneId): string =>
+    jsonBigint.stringify(marshalDataPlaneIdSchema.parse(message)),
+};
+
+/** Converts DataStagingOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DataStagingOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DataStagingOptions): string =>
+    jsonBigint.stringify(marshalDataStagingOptionsSchema.parse(message)),
+};
+
+/** Converts DeletePipelineRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePipelineRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePipelineRequest): string =>
+    jsonBigint.stringify(marshalDeletePipelineRequestSchema.parse(message)),
+};
+
+/** Converts DeletePipelineResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePipelineResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePipelineResponse): string =>
+    jsonBigint.stringify(marshalDeletePipelineResponseSchema.parse(message)),
+};
+
+/** Converts EditPipelineRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditPipelineRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditPipelineRequest): string =>
+    jsonBigint.stringify(marshalEditPipelineRequestSchema.parse(message)),
+};
+
+/** Converts EditPipelineResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditPipelineResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditPipelineResponse): string =>
+    jsonBigint.stringify(marshalEditPipelineResponseSchema.parse(message)),
+};
+
+/** Converts ErrorDetail messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ErrorDetail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ErrorDetail): string =>
+    jsonBigint.stringify(marshalErrorDetailSchema.parse(message)),
+};
+
+/** Converts EventLogSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EventLogSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EventLogSpec): string =>
+    jsonBigint.stringify(marshalEventLogSpecSchema.parse(message)),
+};
+
+/** Converts FileFilter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileFilter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileFilter): string =>
+    jsonBigint.stringify(marshalFileFilterSchema.parse(message)),
+};
+
+/** Converts FileIngestionOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileIngestionOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileIngestionOptions): string =>
+    jsonBigint.stringify(marshalFileIngestionOptionsSchema.parse(message)),
+};
+
+/** Converts Filters messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Filters = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Filters): string =>
+    jsonBigint.stringify(marshalFiltersSchema.parse(message)),
+};
+
+/** Converts GetPipelineRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPipelineRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPipelineRequest): string =>
+    jsonBigint.stringify(marshalGetPipelineRequestSchema.parse(message)),
+};
+
+/** Converts GetPipelineResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPipelineResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPipelineResponse): string =>
+    jsonBigint.stringify(marshalGetPipelineResponseSchema.parse(message)),
+};
+
+/** Converts GetUpdateRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetUpdateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetUpdateRequest): string =>
+    jsonBigint.stringify(marshalGetUpdateRequestSchema.parse(message)),
+};
+
+/** Converts GetUpdateResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetUpdateResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetUpdateResponse): string =>
+    jsonBigint.stringify(marshalGetUpdateResponseSchema.parse(message)),
+};
+
+/** Converts GoogleAdsConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GoogleAdsConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GoogleAdsConfig): string =>
+    jsonBigint.stringify(marshalGoogleAdsConfigSchema.parse(message)),
+};
+
+/** Converts GoogleAdsCustomReportOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GoogleAdsCustomReportOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GoogleAdsCustomReportOptions): string =>
+    jsonBigint.stringify(
+      marshalGoogleAdsCustomReportOptionsSchema.parse(message)
+    ),
+};
+
+/** Converts GoogleAdsOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GoogleAdsOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GoogleAdsOptions): string =>
+    jsonBigint.stringify(marshalGoogleAdsOptionsSchema.parse(message)),
+};
+
+/** Converts GoogleDriveOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GoogleDriveOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GoogleDriveOptions): string =>
+    jsonBigint.stringify(marshalGoogleDriveOptionsSchema.parse(message)),
+};
+
+/** Converts IngestionGatewayPipelineDefinition messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionGatewayPipelineDefinition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionGatewayPipelineDefinition): string =>
+    jsonBigint.stringify(
+      marshalIngestionGatewayPipelineDefinitionSchema.parse(message)
+    ),
+};
+
+/** Converts IngestionPipelineDefinition messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionPipelineDefinition): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinitionSchema.parse(message)
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_FanoutOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_FanoutOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionPipelineDefinition_FanoutOptions): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinition_FanoutOptionsSchema.parse(message)
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_IngestionConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_IngestionConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionPipelineDefinition_IngestionConfig): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinition_IngestionConfigSchema.parse(message)
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_ReportSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_ReportSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionPipelineDefinition_ReportSpec): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinition_ReportSpecSchema.parse(message)
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_SchemaSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_SchemaSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionPipelineDefinition_SchemaSpec): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinition_SchemaSpecSchema.parse(message)
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_TableSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_TableSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionPipelineDefinition_TableSpec): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinition_TableSpecSchema.parse(message)
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_TableSpecificConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_TableSpecificConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngestionPipelineDefinition_TableSpecificConfig): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinition_TableSpecificConfigSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_TableSpecificConfig_QueryBasedConnectorConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_TableSpecificConfig_QueryBasedConnectorConfig =
+  {
+    /** Returns the JSON of the message. */
+    toJson: (
+      message: IngestionPipelineDefinition_TableSpecificConfig_QueryBasedConnectorConfig
+    ): string =>
+      jsonBigint.stringify(
+        marshalIngestionPipelineDefinition_TableSpecificConfig_QueryBasedConnectorConfigSchema.parse(
+          message
+        )
+      ),
+  };
+
+/** Converts IngestionPipelineDefinition_WorkdayReportParameters messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_WorkdayReportParameters = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: IngestionPipelineDefinition_WorkdayReportParameters
+  ): string =>
+    jsonBigint.stringify(
+      marshalIngestionPipelineDefinition_WorkdayReportParametersSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts IngestionPipelineDefinition_WorkdayReportParameters_QueryKeyValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngestionPipelineDefinition_WorkdayReportParameters_QueryKeyValue =
+  {
+    /** Returns the JSON of the message. */
+    toJson: (
+      message: IngestionPipelineDefinition_WorkdayReportParameters_QueryKeyValue
+    ): string =>
+      jsonBigint.stringify(
+        marshalIngestionPipelineDefinition_WorkdayReportParameters_QueryKeyValueSchema.parse(
+          message
+        )
+      ),
+  };
+
+/** Converts JiraConnectorOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JiraConnectorOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JiraConnectorOptions): string =>
+    jsonBigint.stringify(marshalJiraConnectorOptionsSchema.parse(message)),
+};
+
+/** Converts JsonTransformerOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JsonTransformerOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JsonTransformerOptions): string =>
+    jsonBigint.stringify(marshalJsonTransformerOptionsSchema.parse(message)),
+};
+
+/** Converts KafkaOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const KafkaOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: KafkaOptions): string =>
+    jsonBigint.stringify(marshalKafkaOptionsSchema.parse(message)),
+};
+
+/** Converts LinkedInAdsOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LinkedInAdsOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LinkedInAdsOptions): string =>
+    jsonBigint.stringify(marshalLinkedInAdsOptionsSchema.parse(message)),
+};
+
+/** Converts LinkedInAdsOptions_LinkedInAdsCustomReportOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LinkedInAdsOptions_LinkedInAdsCustomReportOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: LinkedInAdsOptions_LinkedInAdsCustomReportOptions
+  ): string =>
+    jsonBigint.stringify(
+      marshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts ListPipelineEventsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPipelineEventsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPipelineEventsRequest): string =>
+    jsonBigint.stringify(marshalListPipelineEventsRequestSchema.parse(message)),
+};
+
+/** Converts ListPipelineEventsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPipelineEventsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPipelineEventsResponse): string =>
+    jsonBigint.stringify(
+      marshalListPipelineEventsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListPipelinesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPipelinesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPipelinesRequest): string =>
+    jsonBigint.stringify(marshalListPipelinesRequestSchema.parse(message)),
+};
+
+/** Converts ListPipelinesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPipelinesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPipelinesResponse): string =>
+    jsonBigint.stringify(marshalListPipelinesResponseSchema.parse(message)),
+};
+
+/** Converts ListUpdatesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListUpdatesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListUpdatesRequest): string =>
+    jsonBigint.stringify(marshalListUpdatesRequestSchema.parse(message)),
+};
+
+/** Converts ListUpdatesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListUpdatesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListUpdatesResponse): string =>
+    jsonBigint.stringify(marshalListUpdatesResponseSchema.parse(message)),
+};
+
+/** Converts ManualTrigger messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ManualTrigger = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ManualTrigger): string =>
+    jsonBigint.stringify(marshalManualTriggerSchema.parse(message)),
+};
+
+/** Converts MarketoOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MarketoOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MarketoOptions): string =>
+    jsonBigint.stringify(marshalMarketoOptionsSchema.parse(message)),
+};
+
+/** Converts MetaMarketingOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetaMarketingOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetaMarketingOptions): string =>
+    jsonBigint.stringify(marshalMetaMarketingOptionsSchema.parse(message)),
+};
+
+/** Converts MetaMarketingOptions_MetaMarketingCustomReportOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetaMarketingOptions_MetaMarketingCustomReportOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: MetaMarketingOptions_MetaMarketingCustomReportOptions
+  ): string =>
+    jsonBigint.stringify(
+      marshalMetaMarketingOptions_MetaMarketingCustomReportOptionsSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts NotebookLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotebookLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotebookLibrary): string =>
+    jsonBigint.stringify(marshalNotebookLibrarySchema.parse(message)),
+};
+
+/** Converts Notifications messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Notifications = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Notifications): string =>
+    jsonBigint.stringify(marshalNotificationsSchema.parse(message)),
+};
+
+/** Converts OneDriveOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OneDriveOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OneDriveOptions): string =>
+    jsonBigint.stringify(marshalOneDriveOptionsSchema.parse(message)),
+};
+
+/** Converts OperationTimeWindow messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OperationTimeWindow = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OperationTimeWindow): string =>
+    jsonBigint.stringify(marshalOperationTimeWindowSchema.parse(message)),
+};
+
+/** Converts Origin messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Origin = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Origin): string =>
+    jsonBigint.stringify(marshalOriginSchema.parse(message)),
+};
+
+/** Converts OutlookOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OutlookOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OutlookOptions): string =>
+    jsonBigint.stringify(marshalOutlookOptionsSchema.parse(message)),
+};
+
+/** Converts PathPattern messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PathPattern = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PathPattern): string =>
+    jsonBigint.stringify(marshalPathPatternSchema.parse(message)),
+};
+
+/** Converts PipelineCluster messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineCluster = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineCluster): string =>
+    jsonBigint.stringify(marshalPipelineClusterSchema.parse(message)),
+};
+
+/** Converts PipelineDeployment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineDeployment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineDeployment): string =>
+    jsonBigint.stringify(marshalPipelineDeploymentSchema.parse(message)),
+};
+
+/** Converts PipelineEvent messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineEvent = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineEvent): string =>
+    jsonBigint.stringify(marshalPipelineEventSchema.parse(message)),
+};
+
+/** Converts PipelineLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineLibrary): string =>
+    jsonBigint.stringify(marshalPipelineLibrarySchema.parse(message)),
+};
+
+/** Converts PipelineSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineSpec): string =>
+    jsonBigint.stringify(marshalPipelineSpecSchema.parse(message)),
+};
+
+/** Converts PipelineState messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineState): string =>
+    jsonBigint.stringify(marshalPipelineStateSchema.parse(message)),
+};
+
+/** Converts PipelineStateInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineStateInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineStateInfo): string =>
+    jsonBigint.stringify(marshalPipelineStateInfoSchema.parse(message)),
+};
+
+/** Converts PipelineTestEnvironment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineTestEnvironment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineTestEnvironment): string =>
+    jsonBigint.stringify(marshalPipelineTestEnvironmentSchema.parse(message)),
+};
+
+/** Converts PipelineTestOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineTestOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineTestOptions): string =>
+    jsonBigint.stringify(marshalPipelineTestOptionsSchema.parse(message)),
+};
+
+/** Converts PipelineTestSource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineTestSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineTestSource): string =>
+    jsonBigint.stringify(marshalPipelineTestSourceSchema.parse(message)),
+};
+
+/** Converts PipelineTesting messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineTesting = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineTesting): string =>
+    jsonBigint.stringify(marshalPipelineTestingSchema.parse(message)),
+};
+
+/** Converts PipelineTrigger messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineTrigger = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineTrigger): string =>
+    jsonBigint.stringify(marshalPipelineTriggerSchema.parse(message)),
+};
+
+/** Converts PipelinesAutoScale messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesAutoScale = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesAutoScale): string =>
+    jsonBigint.stringify(marshalPipelinesAutoScaleSchema.parse(message)),
+};
+
+/** Converts PipelinesAwsAttributes messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesAwsAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesAwsAttributes): string =>
+    jsonBigint.stringify(marshalPipelinesAwsAttributesSchema.parse(message)),
+};
+
+/** Converts PipelinesAzureAttributes messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesAzureAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesAzureAttributes): string =>
+    jsonBigint.stringify(marshalPipelinesAzureAttributesSchema.parse(message)),
+};
+
+/** Converts PipelinesClusterLogConf messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesClusterLogConf = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesClusterLogConf): string =>
+    jsonBigint.stringify(marshalPipelinesClusterLogConfSchema.parse(message)),
+};
+
+/** Converts PipelinesDbfsStorageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesDbfsStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesDbfsStorageInfo): string =>
+    jsonBigint.stringify(marshalPipelinesDbfsStorageInfoSchema.parse(message)),
+};
+
+/** Converts PipelinesEnvironment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesEnvironment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesEnvironment): string =>
+    jsonBigint.stringify(marshalPipelinesEnvironmentSchema.parse(message)),
+};
+
+/** Converts PipelinesGcpAttributes messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesGcpAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesGcpAttributes): string =>
+    jsonBigint.stringify(marshalPipelinesGcpAttributesSchema.parse(message)),
+};
+
+/** Converts PipelinesInitScriptInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesInitScriptInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesInitScriptInfo): string =>
+    jsonBigint.stringify(marshalPipelinesInitScriptInfoSchema.parse(message)),
+};
+
+/** Converts PipelinesJobRunAs messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesJobRunAs = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesJobRunAs): string =>
+    jsonBigint.stringify(marshalPipelinesJobRunAsSchema.parse(message)),
+};
+
+/** Converts PipelinesMavenLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesMavenLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesMavenLibrary): string =>
+    jsonBigint.stringify(marshalPipelinesMavenLibrarySchema.parse(message)),
+};
+
+/** Converts PipelinesS3StorageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelinesS3StorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelinesS3StorageInfo): string =>
+    jsonBigint.stringify(marshalPipelinesS3StorageInfoSchema.parse(message)),
+};
+
+/** Converts PostgresCatalogConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PostgresCatalogConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PostgresCatalogConfig): string =>
+    jsonBigint.stringify(marshalPostgresCatalogConfigSchema.parse(message)),
+};
+
+/** Converts PostgresSlotConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PostgresSlotConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PostgresSlotConfig): string =>
+    jsonBigint.stringify(marshalPostgresSlotConfigSchema.parse(message)),
+};
+
+/** Converts ProtobufTransformerOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProtobufTransformerOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProtobufTransformerOptions): string =>
+    jsonBigint.stringify(
+      marshalProtobufTransformerOptionsSchema.parse(message)
+    ),
+};
+
+/** Converts RabbitmqOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RabbitmqOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RabbitmqOptions): string =>
+    jsonBigint.stringify(marshalRabbitmqOptionsSchema.parse(message)),
+};
+
+/** Converts RedditAdsOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RedditAdsOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RedditAdsOptions): string =>
+    jsonBigint.stringify(marshalRedditAdsOptionsSchema.parse(message)),
+};
+
+/** Converts RedditAdsOptions_RedditAdsCustomReportOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RedditAdsOptions_RedditAdsCustomReportOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RedditAdsOptions_RedditAdsCustomReportOptions): string =>
+    jsonBigint.stringify(
+      marshalRedditAdsOptions_RedditAdsCustomReportOptionsSchema.parse(message)
+    ),
+};
+
+/** Converts ReplaceWhereOverride messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ReplaceWhereOverride = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ReplaceWhereOverride): string =>
+    jsonBigint.stringify(marshalReplaceWhereOverrideSchema.parse(message)),
+};
+
+/** Converts RestartWindow messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestartWindow = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestartWindow): string =>
+    jsonBigint.stringify(marshalRestartWindowSchema.parse(message)),
+};
+
+/** Converts RewindDatasetSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RewindDatasetSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RewindDatasetSpec): string =>
+    jsonBigint.stringify(marshalRewindDatasetSpecSchema.parse(message)),
+};
+
+/** Converts RewindSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RewindSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RewindSpec): string =>
+    jsonBigint.stringify(marshalRewindSpecSchema.parse(message)),
+};
+
+/** Converts ScdType messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ScdType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ScdType): string =>
+    jsonBigint.stringify(marshalScdTypeSchema.parse(message)),
+};
+
+/** Converts SchemaRegistryConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SchemaRegistryConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SchemaRegistryConfig): string =>
+    jsonBigint.stringify(marshalSchemaRegistryConfigSchema.parse(message)),
+};
+
+/** Converts Sequencing messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Sequencing = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Sequencing): string =>
+    jsonBigint.stringify(marshalSequencingSchema.parse(message)),
+};
+
+/** Converts SerializedException messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SerializedException = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SerializedException): string =>
+    jsonBigint.stringify(marshalSerializedExceptionSchema.parse(message)),
+};
+
+/** Converts SharepointOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SharepointOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SharepointOptions): string =>
+    jsonBigint.stringify(marshalSharepointOptionsSchema.parse(message)),
+};
+
+/** Converts SmartsheetOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SmartsheetOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SmartsheetOptions): string =>
+    jsonBigint.stringify(marshalSmartsheetOptionsSchema.parse(message)),
+};
+
+/** Converts SourceCatalogConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SourceCatalogConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SourceCatalogConfig): string =>
+    jsonBigint.stringify(marshalSourceCatalogConfigSchema.parse(message)),
+};
+
+/** Converts SourceConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SourceConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SourceConfig): string =>
+    jsonBigint.stringify(marshalSourceConfigSchema.parse(message)),
+};
+
+/** Converts StackFrame messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StackFrame = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StackFrame): string =>
+    jsonBigint.stringify(marshalStackFrameSchema.parse(message)),
+};
+
+/** Converts StartUpdateRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartUpdateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartUpdateRequest): string =>
+    jsonBigint.stringify(marshalStartUpdateRequestSchema.parse(message)),
+};
+
+/** Converts StartUpdateResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartUpdateResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartUpdateResponse): string =>
+    jsonBigint.stringify(marshalStartUpdateResponseSchema.parse(message)),
+};
+
+/** Converts StopPipelineRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StopPipelineRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StopPipelineRequest): string =>
+    jsonBigint.stringify(marshalStopPipelineRequestSchema.parse(message)),
+};
+
+/** Converts StopPipelineResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StopPipelineResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StopPipelineResponse): string =>
+    jsonBigint.stringify(marshalStopPipelineResponseSchema.parse(message)),
+};
+
+/** Converts TikTokAdsOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TikTokAdsOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TikTokAdsOptions): string =>
+    jsonBigint.stringify(marshalTikTokAdsOptionsSchema.parse(message)),
+};
+
+/** Converts TikTokAdsOptions_TikTokAdsCustomReportOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TikTokAdsOptions_TikTokAdsCustomReportOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TikTokAdsOptions_TikTokAdsCustomReportOptions): string =>
+    jsonBigint.stringify(
+      marshalTikTokAdsOptions_TikTokAdsCustomReportOptionsSchema.parse(message)
+    ),
+};
+
+/** Converts Transformer messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Transformer = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Transformer): string =>
+    jsonBigint.stringify(marshalTransformerSchema.parse(message)),
+};
+
+/** Converts Truncation messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Truncation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Truncation): string =>
+    jsonBigint.stringify(marshalTruncationSchema.parse(message)),
+};
+
+/** Converts Truncation_TruncationDetail messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Truncation_TruncationDetail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Truncation_TruncationDetail): string =>
+    jsonBigint.stringify(
+      marshalTruncation_TruncationDetailSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateInfo): string =>
+    jsonBigint.stringify(marshalUpdateInfoSchema.parse(message)),
+};
+
+/** Converts UpdateStateInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateStateInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateStateInfo): string =>
+    jsonBigint.stringify(marshalUpdateStateInfoSchema.parse(message)),
+};
+
+/** Converts ZendeskSupportOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ZendeskSupportOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ZendeskSupportOptions): string =>
+    jsonBigint.stringify(marshalZendeskSupportOptionsSchema.parse(message)),
+};

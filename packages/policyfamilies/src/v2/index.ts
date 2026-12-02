@@ -6,7 +6,7 @@
 
 export {PolicyFamiliesClient} from './client';
 
-export type {
+export {
   GetPolicyFamilyRequest,
   ListPolicyFamiliesRequest,
   ListPolicyFamiliesResponse,

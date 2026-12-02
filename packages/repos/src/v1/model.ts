@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 export interface CreateRepoRequest {
   /** HTTPS URL of the Git repository to be linked. SSH URLs are not supported. */
@@ -221,18 +225,66 @@ export interface UpdateRepoRequest {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface UpdateRepoResponse {}
 
+export const unmarshalCreateRepoRequestSchema: z.ZodType<CreateRepoRequest> = z
+  .object({
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    provider: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sparse_checkout: z
+      .lazy(() => unmarshalSparseCheckoutSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_credential_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    url: d.url,
+    provider: d.provider,
+    path: d.path,
+    sparseCheckout: d.sparse_checkout,
+    gitCredentialId: d.git_credential_id,
+  }));
+
 export const unmarshalCreateRepoResponseSchema: z.ZodType<CreateRepoResponse> =
   z
     .object({
       id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      path: z.string().optional(),
-      url: z.string().optional(),
-      provider: z.string().optional(),
-      branch: z.string().optional(),
-      head_commit_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provider: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      branch: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      head_commit_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       sparse_checkout: z
         .lazy(() => unmarshalSparseCheckoutSchema)
         .nullish()
@@ -248,25 +300,68 @@ export const unmarshalCreateRepoResponseSchema: z.ZodType<CreateRepoResponse> =
       sparseCheckout: d.sparse_checkout,
     }));
 
+export const unmarshalDeleteRepoRequestSchema: z.ZodType<DeleteRepoRequest> = z
+  .object({
+    id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
 export const unmarshalDeleteRepoResponseSchema: z.ZodType<DeleteRepoResponse> =
   z.object({});
+
+export const unmarshalGetRepoRequestSchema: z.ZodType<GetRepoRequest> = z
+  .object({
+    id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
 
 export const unmarshalGetRepoResponseSchema: z.ZodType<GetRepoResponse> = z
   .object({
     id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    path: z.string().optional(),
-    url: z.string().optional(),
-    provider: z.string().optional(),
-    branch: z.string().optional(),
-    head_commit_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    provider: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    branch: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    head_commit_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     sparse_checkout: z
       .lazy(() => unmarshalSparseCheckoutSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    git_cli_enabled: z.boolean().optional(),
+    git_cli_enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -279,10 +374,32 @@ export const unmarshalGetRepoResponseSchema: z.ZodType<GetRepoResponse> = z
     gitCliEnabled: d.git_cli_enabled,
   }));
 
+export const unmarshalListReposRequestSchema: z.ZodType<ListReposRequest> = z
+  .object({
+    path_prefix: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pathPrefix: d.path_prefix,
+    nextPageToken: d.next_page_token,
+  }));
+
 export const unmarshalListReposResponseSchema: z.ZodType<ListReposResponse> = z
   .object({
-    repos: z.array(z.lazy(() => unmarshalRepoInfoSchema)).optional(),
-    next_page_token: z.string().optional(),
+    repos: z
+      .array(z.lazy(() => unmarshalRepoInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     repos: d.repos,
@@ -292,14 +409,30 @@ export const unmarshalListReposResponseSchema: z.ZodType<ListReposResponse> = z
 export const unmarshalRepoInfoSchema: z.ZodType<RepoInfo> = z
   .object({
     id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    path: z.string().optional(),
-    url: z.string().optional(),
-    provider: z.string().optional(),
-    branch: z.string().optional(),
-    head_commit_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    provider: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    branch: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    head_commit_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     sparse_checkout: z
       .lazy(() => unmarshalSparseCheckoutSchema)
       .nullish()
@@ -317,10 +450,63 @@ export const unmarshalRepoInfoSchema: z.ZodType<RepoInfo> = z
 
 export const unmarshalSparseCheckoutSchema: z.ZodType<SparseCheckout> = z
   .object({
-    patterns: z.array(z.string()).optional(),
+    patterns: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     patterns: d.patterns,
+  }));
+
+export const unmarshalSparseCheckoutUpdateSchema: z.ZodType<SparseCheckoutUpdate> =
+  z
+    .object({
+      patterns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      patterns: d.patterns,
+    }));
+
+export const unmarshalUpdateRepoRequestSchema: z.ZodType<UpdateRepoRequest> = z
+  .object({
+    id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    branch: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sparse_checkout: z
+      .lazy(() => unmarshalSparseCheckoutUpdateSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    dangerously_force_discard_all: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_credential_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+    branch: d.branch,
+    tag: d.tag,
+    sparseCheckout: d.sparse_checkout,
+    dangerouslyForceDiscardAll: d.dangerously_force_discard_all,
+    gitCredentialId: d.git_credential_id,
   }));
 
 export const unmarshalUpdateRepoResponseSchema: z.ZodType<UpdateRepoResponse> =
@@ -340,6 +526,106 @@ export const marshalCreateRepoRequestSchema: z.ZodType = z
     path: d.path,
     sparse_checkout: d.sparseCheckout,
     git_credential_id: d.gitCredentialId,
+  }));
+
+export const marshalCreateRepoResponseSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+    path: z.string().optional(),
+    url: z.string().optional(),
+    provider: z.string().optional(),
+    branch: z.string().optional(),
+    headCommitId: z.string().optional(),
+    sparseCheckout: z.lazy(() => marshalSparseCheckoutSchema).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    path: d.path,
+    url: d.url,
+    provider: d.provider,
+    branch: d.branch,
+    head_commit_id: d.headCommitId,
+    sparse_checkout: d.sparseCheckout,
+  }));
+
+export const marshalDeleteRepoRequestSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalDeleteRepoResponseSchema: z.ZodType = z.object({});
+
+export const marshalGetRepoRequestSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetRepoResponseSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+    path: z.string().optional(),
+    url: z.string().optional(),
+    provider: z.string().optional(),
+    branch: z.string().optional(),
+    headCommitId: z.string().optional(),
+    sparseCheckout: z.lazy(() => marshalSparseCheckoutSchema).optional(),
+    gitCliEnabled: z.boolean().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    path: d.path,
+    url: d.url,
+    provider: d.provider,
+    branch: d.branch,
+    head_commit_id: d.headCommitId,
+    sparse_checkout: d.sparseCheckout,
+    git_cli_enabled: d.gitCliEnabled,
+  }));
+
+export const marshalListReposRequestSchema: z.ZodType = z
+  .object({
+    pathPrefix: z.string().optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    path_prefix: d.pathPrefix,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListReposResponseSchema: z.ZodType = z
+  .object({
+    repos: z.array(z.lazy(() => marshalRepoInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    repos: d.repos,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalRepoInfoSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+    path: z.string().optional(),
+    url: z.string().optional(),
+    provider: z.string().optional(),
+    branch: z.string().optional(),
+    headCommitId: z.string().optional(),
+    sparseCheckout: z.lazy(() => marshalSparseCheckoutSchema).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    path: d.path,
+    url: d.url,
+    provider: d.provider,
+    branch: d.branch,
+    head_commit_id: d.headCommitId,
+    sparse_checkout: d.sparseCheckout,
   }));
 
 export const marshalSparseCheckoutSchema: z.ZodType = z
@@ -375,3 +661,109 @@ export const marshalUpdateRepoRequestSchema: z.ZodType = z
     dangerously_force_discard_all: d.dangerouslyForceDiscardAll,
     git_credential_id: d.gitCredentialId,
   }));
+
+export const marshalUpdateRepoResponseSchema: z.ZodType = z.object({});
+
+/** Converts CreateRepoRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRepoRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRepoRequest): string =>
+    jsonBigint.stringify(marshalCreateRepoRequestSchema.parse(message)),
+};
+
+/** Converts CreateRepoResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRepoResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRepoResponse): string =>
+    jsonBigint.stringify(marshalCreateRepoResponseSchema.parse(message)),
+};
+
+/** Converts DeleteRepoRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRepoRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRepoRequest): string =>
+    jsonBigint.stringify(marshalDeleteRepoRequestSchema.parse(message)),
+};
+
+/** Converts DeleteRepoResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRepoResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRepoResponse): string =>
+    jsonBigint.stringify(marshalDeleteRepoResponseSchema.parse(message)),
+};
+
+/** Converts GetRepoRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRepoRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRepoRequest): string =>
+    jsonBigint.stringify(marshalGetRepoRequestSchema.parse(message)),
+};
+
+/** Converts GetRepoResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRepoResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRepoResponse): string =>
+    jsonBigint.stringify(marshalGetRepoResponseSchema.parse(message)),
+};
+
+/** Converts ListReposRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListReposRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListReposRequest): string =>
+    jsonBigint.stringify(marshalListReposRequestSchema.parse(message)),
+};
+
+/** Converts ListReposResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListReposResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListReposResponse): string =>
+    jsonBigint.stringify(marshalListReposResponseSchema.parse(message)),
+};
+
+/** Converts RepoInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepoInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepoInfo): string =>
+    jsonBigint.stringify(marshalRepoInfoSchema.parse(message)),
+};
+
+/** Converts SparseCheckout messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparseCheckout = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparseCheckout): string =>
+    jsonBigint.stringify(marshalSparseCheckoutSchema.parse(message)),
+};
+
+/** Converts SparseCheckoutUpdate messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparseCheckoutUpdate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparseCheckoutUpdate): string =>
+    jsonBigint.stringify(marshalSparseCheckoutUpdateSchema.parse(message)),
+};
+
+/** Converts UpdateRepoRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRepoRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRepoRequest): string =>
+    jsonBigint.stringify(marshalUpdateRepoRequestSchema.parse(message)),
+};
+
+/** Converts UpdateRepoResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRepoResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRepoResponse): string =>
+    jsonBigint.stringify(marshalUpdateRepoResponseSchema.parse(message)),
+};

@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The format for workspace import and export. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -237,15 +241,55 @@ export interface ObjectInfo {
   directoryInfo?: DirectoryInfo | undefined;
 }
 
+export const unmarshalDeleteRequestSchema: z.ZodType<DeleteRequest> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    recursive: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
+    recursive: d.recursive,
+  }));
+
 export const unmarshalDeleteResponseSchema: z.ZodType<DeleteResponse> =
   z.object({});
 
 export const unmarshalDirectoryInfoSchema: z.ZodType<DirectoryInfo> = z
   .object({
-    is_git_folder: z.boolean().optional(),
+    is_git_folder: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     isGitFolder: d.is_git_folder,
+  }));
+
+export const unmarshalExportRequestSchema: z.ZodType<ExportRequest> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    direct_download: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
+    format: d.format,
+    directDownload: d.direct_download,
   }));
 
 export const unmarshalExportResponseSchema: z.ZodType<ExportResponse> = z
@@ -253,23 +297,101 @@ export const unmarshalExportResponseSchema: z.ZodType<ExportResponse> = z
     content: z
       .string()
       .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
-      .optional(),
-    file_type: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     content: d.content,
     fileType: d.file_type,
   }));
 
+export const unmarshalGetStatusRequestSchema: z.ZodType<GetStatusRequest> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
+  }));
+
+export const unmarshalImportRequestSchema: z.ZodType<ImportRequest> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    language: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    content: z
+      .string()
+      .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+      .nullish()
+      .transform(v => v ?? undefined),
+    overwrite: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
+    format: d.format,
+    language: d.language,
+    content: d.content,
+    overwrite: d.overwrite,
+  }));
+
 export const unmarshalImportResponseSchema: z.ZodType<ImportResponse> =
   z.object({});
 
+export const unmarshalListRequestSchema: z.ZodType<ListRequest> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebooks_modified_after: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
+    notebooksModifiedAfter: d.notebooks_modified_after,
+  }));
+
 export const unmarshalListResponseSchema: z.ZodType<ListResponse> = z
   .object({
-    objects: z.array(z.lazy(() => unmarshalObjectInfoSchema)).optional(),
+    objects: z
+      .array(z.lazy(() => unmarshalObjectInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     objects: d.objects,
+  }));
+
+export const unmarshalMkdirsRequestSchema: z.ZodType<MkdirsRequest> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
   }));
 
 export const unmarshalMkdirsResponseSchema: z.ZodType<MkdirsResponse> =
@@ -277,26 +399,42 @@ export const unmarshalMkdirsResponseSchema: z.ZodType<MkdirsResponse> =
 
 export const unmarshalObjectInfoSchema: z.ZodType<ObjectInfo> = z
   .object({
-    object_type: z.string().optional(),
-    path: z.string().optional(),
-    language: z.string().optional(),
+    object_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    language: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     modified_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     object_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     size: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    resource_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    resource_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     directory_info: z
       .lazy(() => unmarshalDirectoryInfoSchema)
       .nullish()
@@ -324,6 +462,51 @@ export const marshalDeleteRequestSchema: z.ZodType = z
     recursive: d.recursive,
   }));
 
+export const marshalDeleteResponseSchema: z.ZodType = z.object({});
+
+export const marshalDirectoryInfoSchema: z.ZodType = z
+  .object({
+    isGitFolder: z.boolean().optional(),
+  })
+  .transform(d => ({
+    is_git_folder: d.isGitFolder,
+  }));
+
+export const marshalExportRequestSchema: z.ZodType = z
+  .object({
+    path: z.string().optional(),
+    format: z.string().optional(),
+    directDownload: z.boolean().optional(),
+  })
+  .transform(d => ({
+    path: d.path,
+    format: d.format,
+    direct_download: d.directDownload,
+  }));
+
+export const marshalExportResponseSchema: z.ZodType = z
+  .object({
+    content: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+    fileType: z.string().optional(),
+  })
+  .transform(d => ({
+    content: d.content,
+    file_type: d.fileType,
+  }));
+
+export const marshalGetStatusRequestSchema: z.ZodType = z
+  .object({
+    path: z.string().optional(),
+  })
+  .transform(d => ({
+    path: d.path,
+  }));
+
 export const marshalImportRequestSchema: z.ZodType = z
   .object({
     path: z.string().optional(),
@@ -345,6 +528,26 @@ export const marshalImportRequestSchema: z.ZodType = z
     overwrite: d.overwrite,
   }));
 
+export const marshalImportResponseSchema: z.ZodType = z.object({});
+
+export const marshalListRequestSchema: z.ZodType = z
+  .object({
+    path: z.string().optional(),
+    notebooksModifiedAfter: z.bigint().optional(),
+  })
+  .transform(d => ({
+    path: d.path,
+    notebooks_modified_after: d.notebooksModifiedAfter,
+  }));
+
+export const marshalListResponseSchema: z.ZodType = z
+  .object({
+    objects: z.array(z.lazy(() => marshalObjectInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    objects: d.objects,
+  }));
+
 export const marshalMkdirsRequestSchema: z.ZodType = z
   .object({
     path: z.string().optional(),
@@ -352,3 +555,133 @@ export const marshalMkdirsRequestSchema: z.ZodType = z
   .transform(d => ({
     path: d.path,
   }));
+
+export const marshalMkdirsResponseSchema: z.ZodType = z.object({});
+
+export const marshalObjectInfoSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    path: z.string().optional(),
+    language: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    modifiedAt: z.bigint().optional(),
+    objectId: z.bigint().optional(),
+    size: z.bigint().optional(),
+    resourceId: z.string().optional(),
+    directoryInfo: z.lazy(() => marshalDirectoryInfoSchema).optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    path: d.path,
+    language: d.language,
+    created_at: d.createdAt,
+    modified_at: d.modifiedAt,
+    object_id: d.objectId,
+    size: d.size,
+    resource_id: d.resourceId,
+    directory_info: d.directoryInfo,
+  }));
+
+/** Converts DeleteRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRequest): string =>
+    jsonBigint.stringify(marshalDeleteRequestSchema.parse(message)),
+};
+
+/** Converts DeleteResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteResponse): string =>
+    jsonBigint.stringify(marshalDeleteResponseSchema.parse(message)),
+};
+
+/** Converts DirectoryInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DirectoryInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DirectoryInfo): string =>
+    jsonBigint.stringify(marshalDirectoryInfoSchema.parse(message)),
+};
+
+/** Converts ExportRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExportRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExportRequest): string =>
+    jsonBigint.stringify(marshalExportRequestSchema.parse(message)),
+};
+
+/** Converts ExportResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExportResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExportResponse): string =>
+    jsonBigint.stringify(marshalExportResponseSchema.parse(message)),
+};
+
+/** Converts GetStatusRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetStatusRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetStatusRequest): string =>
+    jsonBigint.stringify(marshalGetStatusRequestSchema.parse(message)),
+};
+
+/** Converts ImportRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ImportRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ImportRequest): string =>
+    jsonBigint.stringify(marshalImportRequestSchema.parse(message)),
+};
+
+/** Converts ImportResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ImportResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ImportResponse): string =>
+    jsonBigint.stringify(marshalImportResponseSchema.parse(message)),
+};
+
+/** Converts ListRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRequest): string =>
+    jsonBigint.stringify(marshalListRequestSchema.parse(message)),
+};
+
+/** Converts ListResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListResponse): string =>
+    jsonBigint.stringify(marshalListResponseSchema.parse(message)),
+};
+
+/** Converts MkdirsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MkdirsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MkdirsRequest): string =>
+    jsonBigint.stringify(marshalMkdirsRequestSchema.parse(message)),
+};
+
+/** Converts MkdirsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MkdirsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MkdirsResponse): string =>
+    jsonBigint.stringify(marshalMkdirsResponseSchema.parse(message)),
+};
+
+/** Converts ObjectInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ObjectInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ObjectInfo): string =>
+    jsonBigint.stringify(marshalObjectInfoSchema.parse(message)),
+};

@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -51,6 +52,7 @@ export class SecretsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -76,9 +78,12 @@ export class SecretsClient {
     req: CreateSecretRequest,
     options?: CallOptions
   ): Promise<Secret> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/secrets`;
-    const body = marshalRequest(req.secret, marshalSecretSchema);
+    const body =
+      req.secret === undefined
+        ? 'null'
+        : marshalRequest(req.secret, marshalSecretSchema);
     let resp: Secret | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -93,7 +98,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalSecretSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -109,8 +114,11 @@ export class SecretsClient {
     req: DeleteSecretRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/secrets/${req.fullName ?? ''}`;
+    if (req.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/secrets/${encodePathVariable(req.fullName)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -123,7 +131,7 @@ export class SecretsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -143,12 +151,16 @@ export class SecretsClient {
     req: GetSecretRequest,
     options?: CallOptions
   ): Promise<Secret> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/secrets/${req.fullName ?? ''}`;
+    if (req.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/secrets/${encodePathVariable(req.fullName)}`;
     const params = new URLSearchParams();
     if (req.includeValue !== undefined) {
       params.append('include_value', String(req.includeValue));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Secret | undefined;
@@ -165,7 +177,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalSecretSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -188,7 +200,7 @@ export class SecretsClient {
     req: ListSecretsRequest,
     options?: CallOptions
   ): Promise<ListSecretsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/secrets`;
     const params = new URLSearchParams();
     if (req.catalogName !== undefined) {
@@ -203,6 +215,7 @@ export class SecretsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSecretsResponse | undefined;
@@ -219,7 +232,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalListSecretsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -262,15 +275,22 @@ export class SecretsClient {
     req: UpdateSecretRequest,
     options?: CallOptions
   ): Promise<Secret> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/secrets/${req.fullName ?? ''}`;
+    if (req.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/secrets/${encodePathVariable(req.fullName)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.secret, marshalSecretSchema);
+    const body =
+      req.secret === undefined
+        ? 'null'
+        : marshalRequest(req.secret, marshalSecretSchema);
     let resp: Secret | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -291,7 +311,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalSecretSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

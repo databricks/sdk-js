@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -220,6 +221,7 @@ export class MarketplacesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -237,12 +239,13 @@ export class MarketplacesClient {
     req: BatchGetListingsRequest,
     options?: CallOptions
   ): Promise<BatchGetListingsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/listings:batchGet`;
     const params = new URLSearchParams();
     if (req.ids !== undefined) {
       flattenQueryParams('ids', req.ids, params);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: BatchGetListingsResponse | undefined;
@@ -259,7 +262,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalBatchGetListingsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -271,12 +274,13 @@ export class MarketplacesClient {
     req: BatchGetProvidersRequest,
     options?: CallOptions
   ): Promise<BatchGetProvidersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/providers:batchGet`;
     const params = new URLSearchParams();
     if (req.ids !== undefined) {
       flattenQueryParams('ids', req.ids, params);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: BatchGetProvidersResponse | undefined;
@@ -293,7 +297,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalBatchGetProvidersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -305,8 +309,11 @@ export class MarketplacesClient {
     req: CreatePersonalizationRequest,
     options?: CallOptions
   ): Promise<CreatePersonalizationResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/personalization-requests`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/personalization-requests`;
     const body = marshalRequest(req, marshalCreatePersonalizationRequestSchema);
     let resp: CreatePersonalizationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -325,7 +332,7 @@ export class MarketplacesClient {
         unmarshalCreatePersonalizationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -337,8 +344,11 @@ export class MarketplacesClient {
     req: GetInstallationDetailsRequest,
     options?: CallOptions
   ): Promise<ListInstallationsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/installations`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/installations`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -346,6 +356,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListInstallationsResponse | undefined;
@@ -362,7 +373,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalListInstallationsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -391,8 +402,11 @@ export class MarketplacesClient {
     req: GetListingContentMetadataRequest,
     options?: CallOptions
   ): Promise<GetListingContentMetadataResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/content`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/content`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -400,6 +414,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetListingContentMetadataResponse | undefined;
@@ -419,7 +434,7 @@ export class MarketplacesClient {
         unmarshalGetListingContentMetadataResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -448,8 +463,11 @@ export class MarketplacesClient {
     req: GetPersonalizationRequestsForConsumerRequest,
     options?: CallOptions
   ): Promise<GetPersonalizationRequestsForConsumerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/personalization-requests`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/personalization-requests`;
     let resp: GetPersonalizationRequestsForConsumerResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -467,7 +485,7 @@ export class MarketplacesClient {
         unmarshalGetPersonalizationRequestsForConsumerResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -479,8 +497,11 @@ export class MarketplacesClient {
     req: GetPublishedListingForConsumerRequest,
     options?: CallOptions
   ): Promise<GetPublishedListingForConsumerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.id)}`;
     let resp: GetPublishedListingForConsumerResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -498,7 +519,7 @@ export class MarketplacesClient {
         unmarshalGetPublishedListingForConsumerResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -510,8 +531,11 @@ export class MarketplacesClient {
     req: GetPublishedProviderForConsumerRequest,
     options?: CallOptions
   ): Promise<GetPublishedProviderForConsumerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/providers/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/providers/${encodePathVariable(req.id)}`;
     let resp: GetPublishedProviderForConsumerResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -529,7 +553,7 @@ export class MarketplacesClient {
         unmarshalGetPublishedProviderForConsumerResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -541,8 +565,11 @@ export class MarketplacesClient {
     req: CreateInstallationRequest,
     options?: CallOptions
   ): Promise<CreateInstallationResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/installations`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/installations`;
     const body = marshalRequest(req, marshalCreateInstallationRequestSchema);
     let resp: CreateInstallationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -558,7 +585,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateInstallationResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -570,7 +597,7 @@ export class MarketplacesClient {
     req: ListInstallationsRequest,
     options?: CallOptions
   ): Promise<ListAllInstallationsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/installations`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -579,6 +606,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAllInstallationsResponse | undefined;
@@ -598,7 +626,7 @@ export class MarketplacesClient {
         unmarshalListAllInstallationsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -631,8 +659,11 @@ export class MarketplacesClient {
     req: ListListingFulfillmentsRequest,
     options?: CallOptions
   ): Promise<ListFulfillmentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/fulfillments`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/fulfillments`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -640,6 +671,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListFulfillmentsResponse | undefined;
@@ -656,7 +688,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalListFulfillmentsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -685,7 +717,7 @@ export class MarketplacesClient {
     req: ListPersonalizationRequestsForConsumerRequest,
     options?: CallOptions
   ): Promise<GetAllPersonalizationRequestsForConsumerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/personalization-requests`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -694,6 +726,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetAllPersonalizationRequestsForConsumerResponse | undefined;
@@ -713,7 +746,7 @@ export class MarketplacesClient {
         unmarshalGetAllPersonalizationRequestsForConsumerResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -745,7 +778,7 @@ export class MarketplacesClient {
     req: ListPublishedListingsForConsumerRequest,
     options?: CallOptions
   ): Promise<GetPublishedListingsForConsumerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/listings`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -779,6 +812,7 @@ export class MarketplacesClient {
     if (req.providerIds !== undefined) {
       flattenQueryParams('provider_ids', req.providerIds, params);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetPublishedListingsForConsumerResponse | undefined;
@@ -798,7 +832,7 @@ export class MarketplacesClient {
         unmarshalGetPublishedListingsForConsumerResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -830,7 +864,7 @@ export class MarketplacesClient {
     req: ListPublishedProvidersForConsumerRequest,
     options?: CallOptions
   ): Promise<ListPublishedProvidersForConsumerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/providers`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -842,6 +876,7 @@ export class MarketplacesClient {
     if (req.isFeatured !== undefined) {
       params.append('is_featured', String(req.isFeatured));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPublishedProvidersForConsumerResponse | undefined;
@@ -861,7 +896,7 @@ export class MarketplacesClient {
         unmarshalListPublishedProvidersForConsumerResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -896,7 +931,7 @@ export class MarketplacesClient {
     req: SearchPublishedListingsForConsumerRequest,
     options?: CallOptions
   ): Promise<SearchPublishedListingsForConsumerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/search-listings`;
     const params = new URLSearchParams();
     if (req.query !== undefined) {
@@ -923,6 +958,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: SearchPublishedListingsForConsumerResponse | undefined;
@@ -942,7 +978,7 @@ export class MarketplacesClient {
         unmarshalSearchPublishedListingsForConsumerResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -974,8 +1010,14 @@ export class MarketplacesClient {
     req: DeleteInstallationRequest,
     options?: CallOptions
   ): Promise<DeleteInstallationResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/installations/${req.installationId ?? ''}`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    if (req.installationId === undefined) {
+      throw new Error('path parameter "installation_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/installations/${encodePathVariable(req.installationId)}`;
     let resp: DeleteInstallationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -990,7 +1032,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteInstallationResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1007,8 +1049,14 @@ export class MarketplacesClient {
     req: UpdateInstallationRequest,
     options?: CallOptions
   ): Promise<UpdateInstallationResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/marketplace-consumer/listings/${req.listingId ?? ''}/installations/${req.installationId ?? ''}`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    if (req.installationId === undefined) {
+      throw new Error('path parameter "installation_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/installations/${encodePathVariable(req.installationId)}`;
     const body = marshalRequest(req, marshalUpdateInstallationRequestSchema);
     let resp: UpdateInstallationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1024,7 +1072,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateInstallationResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1036,7 +1084,7 @@ export class MarketplacesClient {
     req: AddExchangeForListingRequest,
     options?: CallOptions
   ): Promise<AddExchangeForListingResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/exchanges-for-listing`;
     const body = marshalRequest(req, marshalAddExchangeForListingRequestSchema);
     let resp: AddExchangeForListingResponse | undefined;
@@ -1056,7 +1104,7 @@ export class MarketplacesClient {
         unmarshalAddExchangeForListingResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1068,7 +1116,7 @@ export class MarketplacesClient {
     req: CreateExchangeRequest,
     options?: CallOptions
   ): Promise<CreateExchangeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/exchanges`;
     const body = marshalRequest(req, marshalCreateExchangeRequestSchema);
     let resp: CreateExchangeResponse | undefined;
@@ -1085,7 +1133,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateExchangeResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1097,7 +1145,7 @@ export class MarketplacesClient {
     req: CreateExchangeFilterRequest,
     options?: CallOptions
   ): Promise<CreateExchangeFilterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/filters`;
     const body = marshalRequest(req, marshalCreateExchangeFilterRequestSchema);
     let resp: CreateExchangeFilterResponse | undefined;
@@ -1117,7 +1165,7 @@ export class MarketplacesClient {
         unmarshalCreateExchangeFilterResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1133,7 +1181,7 @@ export class MarketplacesClient {
     req: CreateFileRequest,
     options?: CallOptions
   ): Promise<CreateFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/files`;
     const body = marshalRequest(req, marshalCreateFileRequestSchema);
     let resp: CreateFileResponse | undefined;
@@ -1150,7 +1198,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateFileResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1166,7 +1214,7 @@ export class MarketplacesClient {
     req: CreateListingRequest,
     options?: CallOptions
   ): Promise<CreateListingResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/listing`;
     const body = marshalRequest(req, marshalCreateListingRequestSchema);
     let resp: CreateListingResponse | undefined;
@@ -1183,7 +1231,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateListingResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1195,7 +1243,7 @@ export class MarketplacesClient {
     req: CreateProviderRequest,
     options?: CallOptions
   ): Promise<CreateProviderResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/provider`;
     const body = marshalRequest(req, marshalCreateProviderRequestSchema);
     let resp: CreateProviderResponse | undefined;
@@ -1212,7 +1260,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateProviderResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1228,7 +1276,7 @@ export class MarketplacesClient {
     req: CreateProviderAnalyticsDashboardRequest,
     options?: CallOptions
   ): Promise<CreateProviderAnalyticsDashboardResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/analytics_dashboard`;
     const body = marshalRequest(
       req,
@@ -1251,7 +1299,7 @@ export class MarketplacesClient {
         unmarshalCreateProviderAnalyticsDashboardResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1263,8 +1311,11 @@ export class MarketplacesClient {
     req: DeleteExchangeRequest,
     options?: CallOptions
   ): Promise<DeleteExchangeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-exchange/exchanges/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-exchange/exchanges/${encodePathVariable(req.id)}`;
     let resp: DeleteExchangeResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1279,7 +1330,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteExchangeResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1291,8 +1342,11 @@ export class MarketplacesClient {
     req: DeleteExchangeFilterRequest,
     options?: CallOptions
   ): Promise<DeleteExchangeFilterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-exchange/filters/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-exchange/filters/${encodePathVariable(req.id)}`;
     let resp: DeleteExchangeFilterResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1310,7 +1364,7 @@ export class MarketplacesClient {
         unmarshalDeleteExchangeFilterResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1322,8 +1376,11 @@ export class MarketplacesClient {
     req: DeleteFileRequest,
     options?: CallOptions
   ): Promise<DeleteFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/files/${req.fileId ?? ''}`;
+    if (req.fileId === undefined) {
+      throw new Error('path parameter "file_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/files/${encodePathVariable(req.fileId)}`;
     let resp: DeleteFileResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1338,7 +1395,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteFileResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1353,8 +1410,11 @@ export class MarketplacesClient {
     req: DeleteListingRequest,
     options?: CallOptions
   ): Promise<DeleteListingResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/listings/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/listings/${encodePathVariable(req.id)}`;
     let resp: DeleteListingResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1369,7 +1429,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteListingResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1381,8 +1441,11 @@ export class MarketplacesClient {
     req: DeleteProviderRequest,
     options?: CallOptions
   ): Promise<DeleteProviderResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/providers/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/providers/${encodePathVariable(req.id)}`;
     let resp: DeleteProviderResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1397,7 +1460,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteProviderResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1409,8 +1472,11 @@ export class MarketplacesClient {
     req: GetExchangeRequest,
     options?: CallOptions
   ): Promise<GetExchangeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-exchange/exchanges/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-exchange/exchanges/${encodePathVariable(req.id)}`;
     let resp: GetExchangeResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1425,7 +1491,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalGetExchangeResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1437,8 +1503,11 @@ export class MarketplacesClient {
     req: GetFileRequest,
     options?: CallOptions
   ): Promise<GetFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/files/${req.fileId ?? ''}`;
+    if (req.fileId === undefined) {
+      throw new Error('path parameter "file_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/files/${encodePathVariable(req.fileId)}`;
     let resp: GetFileResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1453,7 +1522,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalGetFileResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1465,7 +1534,7 @@ export class MarketplacesClient {
     _req: GetLatestVersionProviderAnalyticsDashboardRequest,
     options?: CallOptions
   ): Promise<GetLatestVersionProviderAnalyticsDashboardResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/analytics_dashboard/latest`;
     let resp: GetLatestVersionProviderAnalyticsDashboardResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1484,7 +1553,7 @@ export class MarketplacesClient {
         unmarshalGetLatestVersionProviderAnalyticsDashboardResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1496,8 +1565,11 @@ export class MarketplacesClient {
     req: GetListingRequest,
     options?: CallOptions
   ): Promise<GetListingResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/listings/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/listings/${encodePathVariable(req.id)}`;
     let resp: GetListingResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1512,7 +1584,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalGetListingResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1527,7 +1599,7 @@ export class MarketplacesClient {
     req: GetPersonalizationRequestsForProviderRequest,
     options?: CallOptions
   ): Promise<GetPersonalizationRequestsForProviderResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/personalization-requests`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -1536,6 +1608,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetPersonalizationRequestsForProviderResponse | undefined;
@@ -1555,7 +1628,7 @@ export class MarketplacesClient {
         unmarshalGetPersonalizationRequestsForProviderResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1587,8 +1660,11 @@ export class MarketplacesClient {
     req: GetProviderRequest,
     options?: CallOptions
   ): Promise<GetProviderResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/providers/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/providers/${encodePathVariable(req.id)}`;
     let resp: GetProviderResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1603,7 +1679,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalGetProviderResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1615,7 +1691,7 @@ export class MarketplacesClient {
     req: ListExchangeFiltersRequest,
     options?: CallOptions
   ): Promise<ListExchangeFiltersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/filters`;
     const params = new URLSearchParams();
     if (req.exchangeId !== undefined) {
@@ -1627,6 +1703,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExchangeFiltersResponse | undefined;
@@ -1646,7 +1723,7 @@ export class MarketplacesClient {
         unmarshalListExchangeFiltersResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1675,7 +1752,7 @@ export class MarketplacesClient {
     req: ListExchangesRequest,
     options?: CallOptions
   ): Promise<ListExchangesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/exchanges`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -1684,6 +1761,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExchangesResponse | undefined;
@@ -1700,7 +1778,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalListExchangesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1729,7 +1807,7 @@ export class MarketplacesClient {
     req: ListExchangesForListingRequest,
     options?: CallOptions
   ): Promise<ListExchangesForListingResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/exchanges-for-listing`;
     const params = new URLSearchParams();
     if (req.listingId !== undefined) {
@@ -1741,6 +1819,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExchangesForListingResponse | undefined;
@@ -1760,7 +1839,7 @@ export class MarketplacesClient {
         unmarshalListExchangesForListingResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1789,7 +1868,7 @@ export class MarketplacesClient {
     req: ListFilesRequest,
     options?: CallOptions
   ): Promise<ListFilesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/files`;
     const params = new URLSearchParams();
     if (req.fileParent !== undefined) {
@@ -1805,6 +1884,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListFilesResponse | undefined;
@@ -1821,7 +1901,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalListFilesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1850,7 +1930,7 @@ export class MarketplacesClient {
     req: ListListingsRequest,
     options?: CallOptions
   ): Promise<GetListingsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/listings`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -1859,6 +1939,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetListingsResponse | undefined;
@@ -1875,7 +1956,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalGetListingsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1904,7 +1985,7 @@ export class MarketplacesClient {
     req: ListListingsForExchangeRequest,
     options?: CallOptions
   ): Promise<ListListingsForExchangeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/listings-for-exchange`;
     const params = new URLSearchParams();
     if (req.exchangeId !== undefined) {
@@ -1916,6 +1997,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListListingsForExchangeResponse | undefined;
@@ -1935,7 +2017,7 @@ export class MarketplacesClient {
         unmarshalListListingsForExchangeResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1967,7 +2049,7 @@ export class MarketplacesClient {
     _req: ListProviderAnalyticsDashboardRequest,
     options?: CallOptions
   ): Promise<ListProviderAnalyticsDashboardResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/analytics_dashboard`;
     let resp: ListProviderAnalyticsDashboardResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1986,7 +2068,7 @@ export class MarketplacesClient {
         unmarshalListProviderAnalyticsDashboardResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1998,7 +2080,7 @@ export class MarketplacesClient {
     req: ListProvidersRequest,
     options?: CallOptions
   ): Promise<ListProvidersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/providers`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -2007,6 +2089,7 @@ export class MarketplacesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListProvidersResponse | undefined;
@@ -2023,7 +2106,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalListProvidersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2052,8 +2135,11 @@ export class MarketplacesClient {
     req: RemoveExchangeForListingRequest,
     options?: CallOptions
   ): Promise<RemoveExchangeForListingResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-exchange/exchanges-for-listing/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-exchange/exchanges-for-listing/${encodePathVariable(req.id)}`;
     let resp: RemoveExchangeForListingResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -2071,7 +2157,7 @@ export class MarketplacesClient {
         unmarshalRemoveExchangeForListingResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2083,8 +2169,11 @@ export class MarketplacesClient {
     req: UpdateExchangeRequest,
     options?: CallOptions
   ): Promise<UpdateExchangeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-exchange/exchanges/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-exchange/exchanges/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalUpdateExchangeRequestSchema);
     let resp: UpdateExchangeResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2100,7 +2189,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateExchangeResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2112,8 +2201,11 @@ export class MarketplacesClient {
     req: UpdateExchangeFilterRequest,
     options?: CallOptions
   ): Promise<UpdateExchangeFilterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-exchange/filters/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-exchange/filters/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalUpdateExchangeFilterRequestSchema);
     let resp: UpdateExchangeFilterResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2132,7 +2224,7 @@ export class MarketplacesClient {
         unmarshalUpdateExchangeFilterResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2147,8 +2239,11 @@ export class MarketplacesClient {
     req: UpdateListingRequest,
     options?: CallOptions
   ): Promise<UpdateListingResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/listings/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/listings/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalUpdateListingRequestSchema);
     let resp: UpdateListingResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2164,7 +2259,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateListingResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2180,8 +2275,14 @@ export class MarketplacesClient {
     req: UpdatePersonalizationRequestStatusRequest,
     options?: CallOptions
   ): Promise<UpdatePersonalizationRequestStatusResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/listings/${req.listingId ?? ''}/personalization-requests/${req.requestId ?? ''}/request-status`;
+    if (req.listingId === undefined) {
+      throw new Error('path parameter "listing_id" is required');
+    }
+    if (req.requestId === undefined) {
+      throw new Error('path parameter "request_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/listings/${encodePathVariable(req.listingId)}/personalization-requests/${encodePathVariable(req.requestId)}/request-status`;
     const body = marshalRequest(
       req,
       marshalUpdatePersonalizationRequestStatusRequestSchema
@@ -2203,7 +2304,7 @@ export class MarketplacesClient {
         unmarshalUpdatePersonalizationRequestStatusResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2215,8 +2316,11 @@ export class MarketplacesClient {
     req: UpdateProviderRequest,
     options?: CallOptions
   ): Promise<UpdateProviderResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/providers/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/providers/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalUpdateProviderRequestSchema);
     let resp: UpdateProviderResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2232,7 +2336,7 @@ export class MarketplacesClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateProviderResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2247,8 +2351,11 @@ export class MarketplacesClient {
     req: UpdateProviderAnalyticsDashboardRequest,
     options?: CallOptions
   ): Promise<UpdateProviderAnalyticsDashboardResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/marketplace-provider/analytics_dashboard/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/marketplace-provider/analytics_dashboard/${encodePathVariable(req.id)}`;
     const body = marshalRequest(
       req,
       marshalUpdateProviderAnalyticsDashboardRequestSchema
@@ -2270,7 +2377,7 @@ export class MarketplacesClient {
         unmarshalUpdateProviderAnalyticsDashboardResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

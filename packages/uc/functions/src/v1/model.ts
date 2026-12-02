@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ColumnTypeName = {
@@ -591,19 +595,212 @@ export interface UpdateFunctionRequest {
 export const unmarshalConnectionDependencySchema: z.ZodType<ConnectionDependency> =
   z
     .object({
-      connection_name: z.string().optional(),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       connectionName: d.connection_name,
     }));
 
+export const unmarshalCreateFunctionSchema: z.ZodType<CreateFunction> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_params: z
+      .lazy(() => unmarshalFunctionParameterInfosSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_data_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    routine_body: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    routine_definition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameter_style: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_deterministic: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_data_access: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_null_call: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    security_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    specific_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    return_params: z
+      .lazy(() => unmarshalFunctionParameterInfosSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    external_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    external_language: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    properties: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    routine_dependencies: z
+      .lazy(() => unmarshalDependencyListSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_at: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_at: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    function_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    browse_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+    catalogName: d.catalog_name,
+    schemaName: d.schema_name,
+    inputParams: d.input_params,
+    dataType: d.data_type,
+    fullDataType: d.full_data_type,
+    routineBody: d.routine_body,
+    routineDefinition: d.routine_definition,
+    parameterStyle: d.parameter_style,
+    isDeterministic: d.is_deterministic,
+    sqlDataAccess: d.sql_data_access,
+    isNullCall: d.is_null_call,
+    securityType: d.security_type,
+    specificName: d.specific_name,
+    returnParams: d.return_params,
+    externalName: d.external_name,
+    externalLanguage: d.external_language,
+    sqlPath: d.sql_path,
+    owner: d.owner,
+    comment: d.comment,
+    properties: d.properties,
+    routineDependencies: d.routine_dependencies,
+    metastoreId: d.metastore_id,
+    fullName: d.full_name,
+    createdAt: d.created_at,
+    createdBy: d.created_by,
+    updatedAt: d.updated_at,
+    updatedBy: d.updated_by,
+    functionId: d.function_id,
+    browseOnly: d.browse_only,
+  }));
+
+export const unmarshalCreateFunctionRequestSchema: z.ZodType<CreateFunctionRequest> =
+  z
+    .object({
+      function_info: z
+        .lazy(() => unmarshalCreateFunctionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      functionInfo: d.function_info,
+    }));
+
 export const unmarshalCredentialDependencySchema: z.ZodType<CredentialDependency> =
   z
     .object({
-      credential_name: z.string().optional(),
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       credentialName: d.credential_name,
+    }));
+
+export const unmarshalDeleteFunctionRequestSchema: z.ZodType<DeleteFunctionRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      force: d.force,
     }));
 
 export const unmarshalDeleteFunctionResponseSchema: z.ZodType<DeleteFunctionResponse> =
@@ -611,10 +808,22 @@ export const unmarshalDeleteFunctionResponseSchema: z.ZodType<DeleteFunctionResp
 
 export const unmarshalDependencySchema: z.ZodType<Dependency> = z
   .object({
-    table: z.lazy(() => unmarshalTableDependencySchema).optional(),
-    function: z.lazy(() => unmarshalFunctionDependencySchema).optional(),
-    connection: z.lazy(() => unmarshalConnectionDependencySchema).optional(),
-    credential: z.lazy(() => unmarshalCredentialDependencySchema).optional(),
+    table: z
+      .lazy(() => unmarshalTableDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    function: z
+      .lazy(() => unmarshalFunctionDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    connection: z
+      .lazy(() => unmarshalConnectionDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    credential: z
+      .lazy(() => unmarshalCredentialDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -638,7 +847,10 @@ export const unmarshalDependencySchema: z.ZodType<Dependency> = z
 
 export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
   .object({
-    dependencies: z.array(z.lazy(() => unmarshalDependencySchema)).optional(),
+    dependencies: z
+      .array(z.lazy(() => unmarshalDependencySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dependencies: d.dependencies,
@@ -647,7 +859,10 @@ export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
 export const unmarshalFunctionDependencySchema: z.ZodType<FunctionDependency> =
   z
     .object({
-      function_full_name: z.string().optional(),
+      function_full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       functionFullName: d.function_full_name,
@@ -655,51 +870,128 @@ export const unmarshalFunctionDependencySchema: z.ZodType<FunctionDependency> =
 
 export const unmarshalFunctionInfoSchema: z.ZodType<FunctionInfo> = z
   .object({
-    name: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     input_params: z
       .lazy(() => unmarshalFunctionParameterInfosSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    data_type: z.string().optional(),
-    full_data_type: z.string().optional(),
-    routine_body: z.string().optional(),
-    routine_definition: z.string().optional(),
-    parameter_style: z.string().optional(),
-    is_deterministic: z.boolean().optional(),
-    sql_data_access: z.string().optional(),
-    is_null_call: z.boolean().optional(),
-    security_type: z.string().optional(),
-    specific_name: z.string().optional(),
+    data_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_data_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    routine_body: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    routine_definition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameter_style: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_deterministic: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_data_access: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_null_call: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    security_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    specific_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     return_params: z
       .lazy(() => unmarshalFunctionParameterInfosSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    external_name: z.string().optional(),
-    external_language: z.string().optional(),
-    sql_path: z.string().optional(),
-    owner: z.string().optional(),
-    comment: z.string().optional(),
-    properties: z.string().optional(),
+    external_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    external_language: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sql_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    properties: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     routine_dependencies: z
       .lazy(() => unmarshalDependencyListSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    metastore_id: z.string().optional(),
-    full_name: z.string().optional(),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    function_id: z.string().optional(),
-    browse_only: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    function_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    browse_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -737,18 +1029,57 @@ export const unmarshalFunctionInfoSchema: z.ZodType<FunctionInfo> = z
 export const unmarshalFunctionParameterInfoSchema: z.ZodType<FunctionParameterInfo> =
   z
     .object({
-      name: z.string().optional(),
-      type_text: z.string().optional(),
-      type_json: z.string().optional(),
-      type_name: z.string().optional(),
-      type_precision: z.number().optional(),
-      type_scale: z.number().optional(),
-      type_interval_type: z.string().optional(),
-      position: z.number().optional(),
-      parameter_mode: z.string().optional(),
-      parameter_type: z.string().optional(),
-      parameter_default: z.string().optional(),
-      comment: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_json: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_precision: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_scale: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_interval_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      position: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameter_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameter_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameter_default: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -770,17 +1101,74 @@ export const unmarshalFunctionParameterInfosSchema: z.ZodType<FunctionParameterI
     .object({
       parameters: z
         .array(z.lazy(() => unmarshalFunctionParameterInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
     }));
 
+export const unmarshalGetFunctionRequestSchema: z.ZodType<GetFunctionRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      includeBrowse: d.include_browse,
+    }));
+
+export const unmarshalListFunctionsRequestSchema: z.ZodType<ListFunctionsRequest> =
+  z
+    .object({
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      includeBrowse: d.include_browse,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListFunctionsResponseSchema: z.ZodType<ListFunctionsResponse> =
   z
     .object({
-      functions: z.array(z.lazy(() => unmarshalFunctionInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      functions: z
+        .array(z.lazy(() => unmarshalFunctionInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       functions: d.functions,
@@ -789,11 +1177,178 @@ export const unmarshalListFunctionsResponseSchema: z.ZodType<ListFunctionsRespon
 
 export const unmarshalTableDependencySchema: z.ZodType<TableDependency> = z
   .object({
-    table_full_name: z.string().optional(),
+    table_full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tableFullName: d.table_full_name,
   }));
+
+export const unmarshalUpdateFunctionRequestSchema: z.ZodType<UpdateFunctionRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      input_params: z
+        .lazy(() => unmarshalFunctionParameterInfosSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_data_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      routine_body: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      routine_definition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameter_style: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deterministic: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_data_access: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_null_call: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      security_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      specific_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      return_params: z
+        .lazy(() => unmarshalFunctionParameterInfosSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_language: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      routine_dependencies: z
+        .lazy(() => unmarshalDependencyListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      function_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      name: d.name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      inputParams: d.input_params,
+      dataType: d.data_type,
+      fullDataType: d.full_data_type,
+      routineBody: d.routine_body,
+      routineDefinition: d.routine_definition,
+      parameterStyle: d.parameter_style,
+      isDeterministic: d.is_deterministic,
+      sqlDataAccess: d.sql_data_access,
+      isNullCall: d.is_null_call,
+      securityType: d.security_type,
+      specificName: d.specific_name,
+      returnParams: d.return_params,
+      externalName: d.external_name,
+      externalLanguage: d.external_language,
+      sqlPath: d.sql_path,
+      owner: d.owner,
+      comment: d.comment,
+      properties: d.properties,
+      routineDependencies: d.routine_dependencies,
+      metastoreId: d.metastore_id,
+      fullName: d.full_name,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      functionId: d.function_id,
+      browseOnly: d.browse_only,
+    }));
 
 export const marshalConnectionDependencySchema: z.ZodType = z
   .object({
@@ -885,6 +1440,18 @@ export const marshalCredentialDependencySchema: z.ZodType = z
     credential_name: d.credentialName,
   }));
 
+export const marshalDeleteFunctionRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    force: d.force,
+  }));
+
+export const marshalDeleteFunctionResponseSchema: z.ZodType = z.object({});
+
 export const marshalDependencySchema: z.ZodType = z
   .object({
     value: z
@@ -931,16 +1498,82 @@ export const marshalFunctionDependencySchema: z.ZodType = z
     function_full_name: d.functionFullName,
   }));
 
+export const marshalFunctionInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    inputParams: z.lazy(() => marshalFunctionParameterInfosSchema).optional(),
+    dataType: z.string().optional(),
+    fullDataType: z.string().optional(),
+    routineBody: z.string().optional(),
+    routineDefinition: z.string().optional(),
+    parameterStyle: z.string().optional(),
+    isDeterministic: z.boolean().optional(),
+    sqlDataAccess: z.string().optional(),
+    isNullCall: z.boolean().optional(),
+    securityType: z.string().optional(),
+    specificName: z.string().optional(),
+    returnParams: z.lazy(() => marshalFunctionParameterInfosSchema).optional(),
+    externalName: z.string().optional(),
+    externalLanguage: z.string().optional(),
+    sqlPath: z.string().optional(),
+    owner: z.string().optional(),
+    comment: z.string().optional(),
+    properties: z.string().optional(),
+    routineDependencies: z.lazy(() => marshalDependencyListSchema).optional(),
+    metastoreId: z.string().optional(),
+    fullName: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    functionId: z.string().optional(),
+    browseOnly: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    input_params: d.inputParams,
+    data_type: d.dataType,
+    full_data_type: d.fullDataType,
+    routine_body: d.routineBody,
+    routine_definition: d.routineDefinition,
+    parameter_style: d.parameterStyle,
+    is_deterministic: d.isDeterministic,
+    sql_data_access: d.sqlDataAccess,
+    is_null_call: d.isNullCall,
+    security_type: d.securityType,
+    specific_name: d.specificName,
+    return_params: d.returnParams,
+    external_name: d.externalName,
+    external_language: d.externalLanguage,
+    sql_path: d.sqlPath,
+    owner: d.owner,
+    comment: d.comment,
+    properties: d.properties,
+    routine_dependencies: d.routineDependencies,
+    metastore_id: d.metastoreId,
+    full_name: d.fullName,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    function_id: d.functionId,
+    browse_only: d.browseOnly,
+  }));
+
 export const marshalFunctionParameterInfoSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
     typeText: z.string().optional(),
     typeJson: z.string().optional(),
     typeName: z.string().optional(),
-    typePrecision: z.number().optional(),
-    typeScale: z.number().optional(),
+    typePrecision: z.number().int().optional(),
+    typeScale: z.number().int().optional(),
     typeIntervalType: z.string().optional(),
-    position: z.number().optional(),
+    position: z.number().int().optional(),
     parameterMode: z.string().optional(),
     parameterType: z.string().optional(),
     parameterDefault: z.string().optional(),
@@ -969,6 +1602,42 @@ export const marshalFunctionParameterInfosSchema: z.ZodType = z
   })
   .transform(d => ({
     parameters: d.parameters,
+  }));
+
+export const marshalGetFunctionRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    include_browse: d.includeBrowse,
+  }));
+
+export const marshalListFunctionsRequestSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    include_browse: d.includeBrowse,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListFunctionsResponseSchema: z.ZodType = z
+  .object({
+    functions: z.array(z.lazy(() => marshalFunctionInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    functions: d.functions,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalTableDependencySchema: z.ZodType = z
@@ -1046,3 +1715,139 @@ export const marshalUpdateFunctionRequestSchema: z.ZodType = z
     function_id: d.functionId,
     browse_only: d.browseOnly,
   }));
+
+/** Converts ConnectionDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConnectionDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConnectionDependency): string =>
+    jsonBigint.stringify(marshalConnectionDependencySchema.parse(message)),
+};
+
+/** Converts CreateFunction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateFunction): string =>
+    jsonBigint.stringify(marshalCreateFunctionSchema.parse(message)),
+};
+
+/** Converts CreateFunctionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateFunctionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateFunctionRequest): string =>
+    jsonBigint.stringify(marshalCreateFunctionRequestSchema.parse(message)),
+};
+
+/** Converts CredentialDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CredentialDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CredentialDependency): string =>
+    jsonBigint.stringify(marshalCredentialDependencySchema.parse(message)),
+};
+
+/** Converts DeleteFunctionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteFunctionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteFunctionRequest): string =>
+    jsonBigint.stringify(marshalDeleteFunctionRequestSchema.parse(message)),
+};
+
+/** Converts DeleteFunctionResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteFunctionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteFunctionResponse): string =>
+    jsonBigint.stringify(marshalDeleteFunctionResponseSchema.parse(message)),
+};
+
+/** Converts Dependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dependency): string =>
+    jsonBigint.stringify(marshalDependencySchema.parse(message)),
+};
+
+/** Converts DependencyList messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DependencyList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DependencyList): string =>
+    jsonBigint.stringify(marshalDependencyListSchema.parse(message)),
+};
+
+/** Converts FunctionDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionDependency): string =>
+    jsonBigint.stringify(marshalFunctionDependencySchema.parse(message)),
+};
+
+/** Converts FunctionInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionInfo): string =>
+    jsonBigint.stringify(marshalFunctionInfoSchema.parse(message)),
+};
+
+/** Converts FunctionParameterInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionParameterInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionParameterInfo): string =>
+    jsonBigint.stringify(marshalFunctionParameterInfoSchema.parse(message)),
+};
+
+/** Converts FunctionParameterInfos messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionParameterInfos = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionParameterInfos): string =>
+    jsonBigint.stringify(marshalFunctionParameterInfosSchema.parse(message)),
+};
+
+/** Converts GetFunctionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetFunctionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetFunctionRequest): string =>
+    jsonBigint.stringify(marshalGetFunctionRequestSchema.parse(message)),
+};
+
+/** Converts ListFunctionsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFunctionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFunctionsRequest): string =>
+    jsonBigint.stringify(marshalListFunctionsRequestSchema.parse(message)),
+};
+
+/** Converts ListFunctionsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFunctionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFunctionsResponse): string =>
+    jsonBigint.stringify(marshalListFunctionsResponseSchema.parse(message)),
+};
+
+/** Converts TableDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableDependency): string =>
+    jsonBigint.stringify(marshalTableDependencySchema.parse(message)),
+};
+
+/** Converts UpdateFunctionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateFunctionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateFunctionRequest): string =>
+    jsonBigint.stringify(marshalUpdateFunctionRequestSchema.parse(message)),
+};

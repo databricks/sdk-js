@@ -6,9 +6,10 @@
 
 export {LakeviewClient} from './client';
 
-export {DashboardView, LifecycleState, SchedulePauseStatus} from './model';
-
-export type {
+export {
+  DashboardView,
+  LifecycleState,
+  SchedulePauseStatus,
   AuthorizationDetails,
   AuthorizationDetails_GrantRule,
   CreateDashboardRequest,

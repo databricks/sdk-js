@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const AssetType = {
@@ -17,6 +21,10 @@ export const AssetType = {
   ASSET_TYPE_PARTNER_INTEGRATION: 'ASSET_TYPE_PARTNER_INTEGRATION',
   ASSET_TYPE_APP: 'ASSET_TYPE_APP',
   ASSET_TYPE_MCP: 'ASSET_TYPE_MCP',
+  /** A listing containing Unity Catalog metric views. */
+  ASSET_TYPE_METRIC_VIEW: 'ASSET_TYPE_METRIC_VIEW',
+  /** A listing containing Unity Catalog agent skills. */
+  ASSET_TYPE_AGENT_SKILL: 'ASSET_TYPE_AGENT_SKILL',
 } as const;
 export type AssetType =
   | (typeof AssetType)[keyof typeof AssetType]
@@ -1204,6 +1212,23 @@ export interface UpdateProviderResponse {
   provider?: ProviderInfo | undefined;
 }
 
+export const unmarshalAddExchangeForListingRequestSchema: z.ZodType<AddExchangeForListingRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      exchange_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      exchangeId: d.exchange_id,
+    }));
+
 export const unmarshalAddExchangeForListingResponseSchema: z.ZodType<AddExchangeForListingResponse> =
   z
     .object({
@@ -1216,30 +1241,83 @@ export const unmarshalAddExchangeForListingResponseSchema: z.ZodType<AddExchange
       exchangeForListing: d.exchange_for_listing,
     }));
 
+export const unmarshalBatchGetListingsRequestSchema: z.ZodType<BatchGetListingsRequest> =
+  z
+    .object({
+      ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      ids: d.ids,
+    }));
+
 export const unmarshalBatchGetListingsResponseSchema: z.ZodType<BatchGetListingsResponse> =
   z
     .object({
-      listings: z.array(z.lazy(() => unmarshalListingSchema)).optional(),
+      listings: z
+        .array(z.lazy(() => unmarshalListingSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       listings: d.listings,
     }));
 
+export const unmarshalBatchGetProvidersRequestSchema: z.ZodType<BatchGetProvidersRequest> =
+  z
+    .object({
+      ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      ids: d.ids,
+    }));
+
 export const unmarshalBatchGetProvidersResponseSchema: z.ZodType<BatchGetProvidersResponse> =
   z
     .object({
-      providers: z.array(z.lazy(() => unmarshalProviderInfoSchema)).optional(),
+      providers: z
+        .array(z.lazy(() => unmarshalProviderInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providers: d.providers,
     }));
 
+export const unmarshalConsumerTermsSchema: z.ZodType<ConsumerTerms> = z
+  .object({
+    version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    version: d.version,
+  }));
+
 export const unmarshalContactInfoSchema: z.ZodType<ContactInfo> = z
   .object({
-    first_name: z.string().optional(),
-    last_name: z.string().optional(),
-    email: z.string().optional(),
-    company: z.string().optional(),
+    first_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    company: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     firstName: d.first_name,
@@ -1248,28 +1326,87 @@ export const unmarshalContactInfoSchema: z.ZodType<ContactInfo> = z
     company: d.company,
   }));
 
+export const unmarshalCreateExchangeFilterRequestSchema: z.ZodType<CreateExchangeFilterRequest> =
+  z
+    .object({
+      filter: z
+        .lazy(() => unmarshalExchangeFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      filter: d.filter,
+    }));
+
 export const unmarshalCreateExchangeFilterResponseSchema: z.ZodType<CreateExchangeFilterResponse> =
   z
     .object({
-      filter_id: z.string().optional(),
+      filter_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       filterId: d.filter_id,
     }));
 
+export const unmarshalCreateExchangeRequestSchema: z.ZodType<CreateExchangeRequest> =
+  z
+    .object({
+      exchange: z
+        .lazy(() => unmarshalExchangeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      exchange: d.exchange,
+    }));
+
 export const unmarshalCreateExchangeResponseSchema: z.ZodType<CreateExchangeResponse> =
   z
     .object({
-      exchange_id: z.string().optional(),
+      exchange_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       exchangeId: d.exchange_id,
     }));
 
+export const unmarshalCreateFileRequestSchema: z.ZodType<CreateFileRequest> = z
+  .object({
+    file_parent: z
+      .lazy(() => unmarshalFileParentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    marketplace_file_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mime_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    fileParent: d.file_parent,
+    marketplaceFileType: d.marketplace_file_type,
+    mimeType: d.mime_type,
+    displayName: d.display_name,
+  }));
+
 export const unmarshalCreateFileResponseSchema: z.ZodType<CreateFileResponse> =
   z
     .object({
-      upload_url: z.string().optional(),
+      upload_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       file_info: z
         .lazy(() => unmarshalFileInfoSchema)
         .nullish()
@@ -1278,6 +1415,43 @@ export const unmarshalCreateFileResponseSchema: z.ZodType<CreateFileResponse> =
     .transform(d => ({
       uploadUrl: d.upload_url,
       fileInfo: d.file_info,
+    }));
+
+export const unmarshalCreateInstallationRequestSchema: z.ZodType<CreateInstallationRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      repo_detail: z
+        .lazy(() => unmarshalRepoInstallationSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      accepted_consumer_terms: z
+        .lazy(() => unmarshalConsumerTermsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      shareName: d.share_name,
+      catalogName: d.catalog_name,
+      repoDetail: d.repo_detail,
+      recipientType: d.recipient_type,
+      acceptedConsumerTerms: d.accepted_consumer_terms,
     }));
 
 export const unmarshalCreateInstallationResponseSchema: z.ZodType<CreateInstallationResponse> =
@@ -1292,37 +1466,128 @@ export const unmarshalCreateInstallationResponseSchema: z.ZodType<CreateInstalla
       installation: d.installation,
     }));
 
+export const unmarshalCreateListingRequestSchema: z.ZodType<CreateListingRequest> =
+  z
+    .object({
+      listing: z
+        .lazy(() => unmarshalListingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listing: d.listing,
+    }));
+
 export const unmarshalCreateListingResponseSchema: z.ZodType<CreateListingResponse> =
   z
     .object({
-      listing_id: z.string().optional(),
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       listingId: d.listing_id,
     }));
 
+export const unmarshalCreatePersonalizationRequestSchema: z.ZodType<CreatePersonalizationRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      intended_use: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      first_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      company: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_from_lighthouse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      accepted_consumer_terms: z
+        .lazy(() => unmarshalConsumerTermsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      comment: d.comment,
+      intendedUse: d.intended_use,
+      firstName: d.first_name,
+      lastName: d.last_name,
+      company: d.company,
+      isFromLighthouse: d.is_from_lighthouse,
+      recipientType: d.recipient_type,
+      acceptedConsumerTerms: d.accepted_consumer_terms,
+    }));
+
 export const unmarshalCreatePersonalizationResponseSchema: z.ZodType<CreatePersonalizationResponse> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
     }));
 
+export const unmarshalCreateProviderAnalyticsDashboardRequestSchema: z.ZodType<CreateProviderAnalyticsDashboardRequest> =
+  z.object({});
+
 export const unmarshalCreateProviderAnalyticsDashboardResponseSchema: z.ZodType<CreateProviderAnalyticsDashboardResponse> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
+    }));
+
+export const unmarshalCreateProviderRequestSchema: z.ZodType<CreateProviderRequest> =
+  z
+    .object({
+      provider: z
+        .lazy(() => unmarshalProviderInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      provider: d.provider,
     }));
 
 export const unmarshalCreateProviderResponseSchema: z.ZodType<CreateProviderResponse> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -1331,53 +1596,154 @@ export const unmarshalCreateProviderResponseSchema: z.ZodType<CreateProviderResp
 export const unmarshalDataRefreshInfoSchema: z.ZodType<DataRefreshInfo> = z
   .object({
     interval: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    unit: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    unit: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     interval: d.interval,
     unit: d.unit,
   }));
 
+export const unmarshalDeleteExchangeFilterRequestSchema: z.ZodType<DeleteExchangeFilterRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
 export const unmarshalDeleteExchangeFilterResponseSchema: z.ZodType<DeleteExchangeFilterResponse> =
   z.object({});
+
+export const unmarshalDeleteExchangeRequestSchema: z.ZodType<DeleteExchangeRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
 
 export const unmarshalDeleteExchangeResponseSchema: z.ZodType<DeleteExchangeResponse> =
   z.object({});
 
+export const unmarshalDeleteFileRequestSchema: z.ZodType<DeleteFileRequest> = z
+  .object({
+    file_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    fileId: d.file_id,
+  }));
+
 export const unmarshalDeleteFileResponseSchema: z.ZodType<DeleteFileResponse> =
   z.object({});
+
+export const unmarshalDeleteInstallationRequestSchema: z.ZodType<DeleteInstallationRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      installation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      installationId: d.installation_id,
+    }));
 
 export const unmarshalDeleteInstallationResponseSchema: z.ZodType<DeleteInstallationResponse> =
   z.object({});
 
+export const unmarshalDeleteListingRequestSchema: z.ZodType<DeleteListingRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
 export const unmarshalDeleteListingResponseSchema: z.ZodType<DeleteListingResponse> =
   z.object({});
+
+export const unmarshalDeleteProviderRequestSchema: z.ZodType<DeleteProviderRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
 
 export const unmarshalDeleteProviderResponseSchema: z.ZodType<DeleteProviderResponse> =
   z.object({});
 
 export const unmarshalExchangeSchema: z.ZodType<Exchange> = z
   .object({
-    id: z.string().optional(),
-    name: z.string().optional(),
-    comment: z.string().optional(),
-    filters: z.array(z.lazy(() => unmarshalExchangeFilterSchema)).optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    filters: z
+      .array(z.lazy(() => unmarshalExchangeFilterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     linked_listings: z
       .array(z.lazy(() => unmarshalExchangeListingSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -1393,21 +1759,44 @@ export const unmarshalExchangeSchema: z.ZodType<Exchange> = z
 
 export const unmarshalExchangeFilterSchema: z.ZodType<ExchangeFilter> = z
   .object({
-    id: z.string().optional(),
-    exchange_id: z.string().optional(),
-    filter_value: z.string().optional(),
-    name: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exchange_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    filter_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    filter_type: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    filter_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -1423,16 +1812,35 @@ export const unmarshalExchangeFilterSchema: z.ZodType<ExchangeFilter> = z
 
 export const unmarshalExchangeListingSchema: z.ZodType<ExchangeListing> = z
   .object({
-    id: z.string().optional(),
-    exchange_id: z.string().optional(),
-    exchange_name: z.string().optional(),
-    listing_id: z.string().optional(),
-    listing_name: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exchange_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exchange_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    listing_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    listing_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -1446,25 +1854,48 @@ export const unmarshalExchangeListingSchema: z.ZodType<ExchangeListing> = z
 
 export const unmarshalFileInfoSchema: z.ZodType<FileInfo> = z
   .object({
-    id: z.string().optional(),
-    marketplace_file_type: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    marketplace_file_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     file_parent: z
       .lazy(() => unmarshalFileParentSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    mime_type: z.string().optional(),
-    download_link: z.string().optional(),
+    mime_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    download_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    display_name: z.string().optional(),
-    status: z.string().optional(),
-    status_message: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -1481,8 +1912,14 @@ export const unmarshalFileInfoSchema: z.ZodType<FileInfo> = z
 
 export const unmarshalFileParentSchema: z.ZodType<FileParent> = z
   .object({
-    parent_id: z.string().optional(),
-    file_parent_type: z.string().optional(),
+    parent_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_parent_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     parentId: d.parent_id,
@@ -1494,12 +1931,28 @@ export const unmarshalGetAllPersonalizationRequestsForConsumerResponseSchema: z.
     .object({
       personalization_requests: z
         .array(z.lazy(() => unmarshalPersonalizationRequestSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       personalizationRequests: d.personalization_requests,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGetExchangeRequestSchema: z.ZodType<GetExchangeRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
     }));
 
 export const unmarshalGetExchangeResponseSchema: z.ZodType<GetExchangeResponse> =
@@ -1514,6 +1967,17 @@ export const unmarshalGetExchangeResponseSchema: z.ZodType<GetExchangeResponse> 
       exchange: d.exchange,
     }));
 
+export const unmarshalGetFileRequestSchema: z.ZodType<GetFileRequest> = z
+  .object({
+    file_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    fileId: d.file_id,
+  }));
+
 export const unmarshalGetFileResponseSchema: z.ZodType<GetFileResponse> = z
   .object({
     file_info: z
@@ -1525,16 +1989,66 @@ export const unmarshalGetFileResponseSchema: z.ZodType<GetFileResponse> = z
     fileInfo: d.file_info,
   }));
 
+export const unmarshalGetInstallationDetailsRequestSchema: z.ZodType<GetInstallationDetailsRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
+export const unmarshalGetLatestVersionProviderAnalyticsDashboardRequestSchema: z.ZodType<GetLatestVersionProviderAnalyticsDashboardRequest> =
+  z.object({});
+
 export const unmarshalGetLatestVersionProviderAnalyticsDashboardResponseSchema: z.ZodType<GetLatestVersionProviderAnalyticsDashboardResponse> =
   z
     .object({
       version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       version: d.version,
+    }));
+
+export const unmarshalGetListingContentMetadataRequestSchema: z.ZodType<GetListingContentMetadataRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalGetListingContentMetadataResponseSchema: z.ZodType<GetListingContentMetadataResponse> =
@@ -1542,13 +2056,28 @@ export const unmarshalGetListingContentMetadataResponseSchema: z.ZodType<GetList
     .object({
       shared_data_objects: z
         .array(z.lazy(() => unmarshalSharedDataObjectSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sharedDataObjects: d.shared_data_objects,
       nextPageToken: d.next_page_token,
     }));
+
+export const unmarshalGetListingRequestSchema: z.ZodType<GetListingRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
 
 export const unmarshalGetListingResponseSchema: z.ZodType<GetListingResponse> =
   z
@@ -1565,12 +2094,30 @@ export const unmarshalGetListingResponseSchema: z.ZodType<GetListingResponse> =
 export const unmarshalGetListingsResponseSchema: z.ZodType<GetListingsResponse> =
   z
     .object({
-      listings: z.array(z.lazy(() => unmarshalListingSchema)).optional(),
-      next_page_token: z.string().optional(),
+      listings: z
+        .array(z.lazy(() => unmarshalListingSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       listings: d.listings,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGetPersonalizationRequestsForConsumerRequestSchema: z.ZodType<GetPersonalizationRequestsForConsumerRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
     }));
 
 export const unmarshalGetPersonalizationRequestsForConsumerResponseSchema: z.ZodType<GetPersonalizationRequestsForConsumerResponse> =
@@ -1578,10 +2125,29 @@ export const unmarshalGetPersonalizationRequestsForConsumerResponseSchema: z.Zod
     .object({
       personalization_requests: z
         .array(z.lazy(() => unmarshalPersonalizationRequestSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       personalizationRequests: d.personalization_requests,
+    }));
+
+export const unmarshalGetPersonalizationRequestsForProviderRequestSchema: z.ZodType<GetPersonalizationRequestsForProviderRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalGetPersonalizationRequestsForProviderResponseSchema: z.ZodType<GetPersonalizationRequestsForProviderResponse> =
@@ -1589,12 +2155,28 @@ export const unmarshalGetPersonalizationRequestsForProviderResponseSchema: z.Zod
     .object({
       personalization_requests: z
         .array(z.lazy(() => unmarshalPersonalizationRequestSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       personalizationRequests: d.personalization_requests,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGetProviderRequestSchema: z.ZodType<GetProviderRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
     }));
 
 export const unmarshalGetProviderResponseSchema: z.ZodType<GetProviderResponse> =
@@ -1607,6 +2189,18 @@ export const unmarshalGetProviderResponseSchema: z.ZodType<GetProviderResponse> 
     })
     .transform(d => ({
       provider: d.provider,
+    }));
+
+export const unmarshalGetPublishedListingForConsumerRequestSchema: z.ZodType<GetPublishedListingForConsumerRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
     }));
 
 export const unmarshalGetPublishedListingForConsumerResponseSchema: z.ZodType<GetPublishedListingForConsumerResponse> =
@@ -1624,12 +2218,30 @@ export const unmarshalGetPublishedListingForConsumerResponseSchema: z.ZodType<Ge
 export const unmarshalGetPublishedListingsForConsumerResponseSchema: z.ZodType<GetPublishedListingsForConsumerResponse> =
   z
     .object({
-      listings: z.array(z.lazy(() => unmarshalListingSchema)).optional(),
-      next_page_token: z.string().optional(),
+      listings: z
+        .array(z.lazy(() => unmarshalListingSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       listings: d.listings,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGetPublishedProviderForConsumerRequestSchema: z.ZodType<GetPublishedProviderForConsumerRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
     }));
 
 export const unmarshalGetPublishedProviderForConsumerResponseSchema: z.ZodType<GetPublishedProviderForConsumerResponse> =
@@ -1647,21 +2259,55 @@ export const unmarshalGetPublishedProviderForConsumerResponseSchema: z.ZodType<G
 export const unmarshalInstallationDetailSchema: z.ZodType<InstallationDetail> =
   z
     .object({
-      id: z.string().optional(),
-      listing_id: z.string().optional(),
-      share_name: z.string().optional(),
-      catalog_name: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       installed_on: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      status: z.string().optional(),
-      error_message: z.string().optional(),
-      listing_name: z.string().optional(),
-      repo_name: z.string().optional(),
-      repo_path: z.string().optional(),
-      recipient_type: z.string().optional(),
-      tokens: z.array(z.lazy(() => unmarshalTokenInfoSchema)).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      listing_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      repo_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      repo_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tokens: z
+        .array(z.lazy(() => unmarshalTokenInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
       token_detail: z
         .lazy(() => unmarshalTokenDetailSchema)
         .nullish()
@@ -1688,23 +2334,79 @@ export const unmarshalListAllInstallationsResponseSchema: z.ZodType<ListAllInsta
     .object({
       installations: z
         .array(z.lazy(() => unmarshalInstallationDetailSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       installations: d.installations,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListExchangeFiltersRequestSchema: z.ZodType<ListExchangeFiltersRequest> =
+  z
+    .object({
+      exchange_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      exchangeId: d.exchange_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListExchangeFiltersResponseSchema: z.ZodType<ListExchangeFiltersResponse> =
   z
     .object({
-      filters: z.array(z.lazy(() => unmarshalExchangeFilterSchema)).optional(),
-      next_page_token: z.string().optional(),
+      filters: z
+        .array(z.lazy(() => unmarshalExchangeFilterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       filters: d.filters,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListExchangesForListingRequestSchema: z.ZodType<ListExchangesForListingRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListExchangesForListingResponseSchema: z.ZodType<ListExchangesForListingResponse> =
@@ -1712,29 +2414,85 @@ export const unmarshalListExchangesForListingResponseSchema: z.ZodType<ListExcha
     .object({
       exchange_listing: z
         .array(z.lazy(() => unmarshalExchangeListingSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       exchangeListing: d.exchange_listing,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListExchangesRequestSchema: z.ZodType<ListExchangesRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListExchangesResponseSchema: z.ZodType<ListExchangesResponse> =
   z
     .object({
-      exchanges: z.array(z.lazy(() => unmarshalExchangeSchema)).optional(),
-      next_page_token: z.string().optional(),
+      exchanges: z
+        .array(z.lazy(() => unmarshalExchangeSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       exchanges: d.exchanges,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListFilesRequestSchema: z.ZodType<ListFilesRequest> = z
+  .object({
+    file_parent: z
+      .lazy(() => unmarshalFileParentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    fileParent: d.file_parent,
+    pageToken: d.page_token,
+    pageSize: d.page_size,
+  }));
+
 export const unmarshalListFilesResponseSchema: z.ZodType<ListFilesResponse> = z
   .object({
-    file_infos: z.array(z.lazy(() => unmarshalFileInfoSchema)).optional(),
-    next_page_token: z.string().optional(),
+    file_infos: z
+      .array(z.lazy(() => unmarshalFileInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     fileInfos: d.file_infos,
@@ -1746,12 +2504,34 @@ export const unmarshalListFulfillmentsResponseSchema: z.ZodType<ListFulfillments
     .object({
       fulfillments: z
         .array(z.lazy(() => unmarshalListingFulfillmentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       fulfillments: d.fulfillments,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListInstallationsRequestSchema: z.ZodType<ListInstallationsRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListInstallationsResponseSchema: z.ZodType<ListInstallationsResponse> =
@@ -1759,12 +2539,62 @@ export const unmarshalListInstallationsResponseSchema: z.ZodType<ListInstallatio
     .object({
       installations: z
         .array(z.lazy(() => unmarshalInstallationDetailSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       installations: d.installations,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListListingFulfillmentsRequestSchema: z.ZodType<ListListingFulfillmentsRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
+export const unmarshalListListingsForExchangeRequestSchema: z.ZodType<ListListingsForExchangeRequest> =
+  z
+    .object({
+      exchange_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      exchangeId: d.exchange_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListListingsForExchangeResponseSchema: z.ZodType<ListListingsForExchangeResponse> =
@@ -1772,23 +2602,73 @@ export const unmarshalListListingsForExchangeResponseSchema: z.ZodType<ListListi
     .object({
       exchange_listings: z
         .array(z.lazy(() => unmarshalExchangeListingSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       exchangeListings: d.exchange_listings,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListListingsRequestSchema: z.ZodType<ListListingsRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
+export const unmarshalListPersonalizationRequestsForConsumerRequestSchema: z.ZodType<ListPersonalizationRequestsForConsumerRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
+export const unmarshalListProviderAnalyticsDashboardRequestSchema: z.ZodType<ListProviderAnalyticsDashboardRequest> =
+  z.object({});
+
 export const unmarshalListProviderAnalyticsDashboardResponseSchema: z.ZodType<ListProviderAnalyticsDashboardResponse> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      dashboard_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -1796,22 +2676,128 @@ export const unmarshalListProviderAnalyticsDashboardResponseSchema: z.ZodType<Li
       dashboardId: d.dashboard_id,
     }));
 
+export const unmarshalListProvidersRequestSchema: z.ZodType<ListProvidersRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListProvidersResponseSchema: z.ZodType<ListProvidersResponse> =
   z
     .object({
-      providers: z.array(z.lazy(() => unmarshalProviderInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      providers: z
+        .array(z.lazy(() => unmarshalProviderInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providers: d.providers,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListPublishedListingsForConsumerRequestSchema: z.ZodType<ListPublishedListingsForConsumerRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      assets: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      categories: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .lazy(() => unmarshalListingTagSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_free: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_private_exchange: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_staff_pick: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provider_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+      assets: d.assets,
+      categories: d.categories,
+      tags: d.tags,
+      isFree: d.is_free,
+      isPrivateExchange: d.is_private_exchange,
+      isStaffPick: d.is_staff_pick,
+      providerIds: d.provider_ids,
+    }));
+
+export const unmarshalListPublishedProvidersForConsumerRequestSchema: z.ZodType<ListPublishedProvidersForConsumerRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_featured: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+      isFeatured: d.is_featured,
+    }));
+
 export const unmarshalListPublishedProvidersForConsumerResponseSchema: z.ZodType<ListPublishedProvidersForConsumerResponse> =
   z
     .object({
-      providers: z.array(z.lazy(() => unmarshalProviderInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      providers: z
+        .array(z.lazy(() => unmarshalProviderInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providers: d.providers,
@@ -1820,7 +2806,10 @@ export const unmarshalListPublishedProvidersForConsumerResponseSchema: z.ZodType
 
 export const unmarshalListingSchema: z.ZodType<Listing> = z
   .object({
-    id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     summary: z
       .lazy(() => unmarshalListingSummarySchema)
       .nullish()
@@ -1838,18 +2827,46 @@ export const unmarshalListingSchema: z.ZodType<Listing> = z
 
 export const unmarshalListingDetailSchema: z.ZodType<ListingDetail> = z
   .object({
-    description: z.string().optional(),
-    terms_of_service: z.string().optional(),
-    documentation_link: z.string().optional(),
-    support_link: z.string().optional(),
-    file_ids: z.array(z.string()).optional(),
-    privacy_policy_link: z.string().optional(),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    terms_of_service: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    documentation_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    support_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    privacy_policy_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     embedded_notebook_file_infos: z
       .array(z.lazy(() => unmarshalFileInfoSchema))
-      .optional(),
-    geographical_coverage: z.string().optional(),
-    cost: z.string().optional(),
-    pricing_model: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    geographical_coverage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cost: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pricing_model: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_frequency: z
       .lazy(() => unmarshalDataRefreshInfoSchema)
       .nullish()
@@ -1859,18 +2876,36 @@ export const unmarshalListingDetailSchema: z.ZodType<ListingDetail> = z
       .nullish()
       .transform(v => v ?? undefined),
     collection_date_start: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     collection_date_end: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    data_source: z.string().optional(),
-    size: z.number().optional(),
-    assets: z.array(z.string()).optional(),
-    license: z.string().optional(),
-    tags: z.array(z.lazy(() => unmarshalListingTagSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    size: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    assets: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    license: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalListingTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     description: d.description,
@@ -1897,8 +2932,14 @@ export const unmarshalListingDetailSchema: z.ZodType<ListingDetail> = z
 export const unmarshalListingFulfillmentSchema: z.ZodType<ListingFulfillment> =
   z
     .object({
-      listing_id: z.string().optional(),
-      fulfillment_type: z.string().optional(),
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      fulfillment_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       share_info: z
         .lazy(() => unmarshalShareInfoSchema)
         .nullish()
@@ -1907,7 +2948,10 @@ export const unmarshalListingFulfillmentSchema: z.ZodType<ListingFulfillment> =
         .lazy(() => unmarshalRepoInfoSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      recipient_type: z.string().optional(),
+      recipient_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       listingId: d.listing_id,
@@ -1919,7 +2963,10 @@ export const unmarshalListingFulfillmentSchema: z.ZodType<ListingFulfillment> =
 
 export const unmarshalListingSettingSchema: z.ZodType<ListingSetting> = z
   .object({
-    visibility: z.string().optional(),
+    visibility: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     visibility: d.visibility,
@@ -1927,9 +2974,18 @@ export const unmarshalListingSettingSchema: z.ZodType<ListingSetting> = z
 
 export const unmarshalListingSummarySchema: z.ZodType<ListingSummary> = z
   .object({
-    name: z.string().optional(),
-    subtitle: z.string().optional(),
-    status: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    subtitle: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     share: z
       .lazy(() => unmarshalShareInfoSchema)
       .nullish()
@@ -1943,32 +2999,58 @@ export const unmarshalListingSummarySchema: z.ZodType<ListingSummary> = z
       .nullish()
       .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     published_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    published_by: z.string().optional(),
-    categories: z.array(z.string()).optional(),
-    listingType: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    published_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    categories: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    listingType: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_by_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_by_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    provider_id: z.string().optional(),
-    exchange_ids: z.array(z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    provider_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exchange_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     git_repo: z
       .lazy(() => unmarshalRepoInfoSchema)
       .nullish()
@@ -1998,8 +3080,14 @@ export const unmarshalListingSummarySchema: z.ZodType<ListingSummary> = z
 
 export const unmarshalListingTagSchema: z.ZodType<ListingTag> = z
   .object({
-    tag_name: z.string().optional(),
-    tag_values: z.array(z.string()).optional(),
+    tag_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tag_values: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tagName: d.tag_name,
@@ -2009,7 +3097,10 @@ export const unmarshalListingTagSchema: z.ZodType<ListingTag> = z
 export const unmarshalPersonalizationRequestSchema: z.ZodType<PersonalizationRequest> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       consumer_region: z
         .lazy(() => unmarshalRegionInfoSchema)
         .nullish()
@@ -2018,28 +3109,60 @@ export const unmarshalPersonalizationRequestSchema: z.ZodType<PersonalizationReq
         .lazy(() => unmarshalContactInfoSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      comment: z.string().optional(),
-      intended_use: z.string().optional(),
-      status: z.string().optional(),
-      status_message: z.string().optional(),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      intended_use: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       share: z
         .lazy(() => unmarshalShareInfoSchema)
         .nullish()
         .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      listing_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      metastore_id: z.string().optional(),
-      listing_name: z.string().optional(),
-      is_from_lighthouse: z.boolean().optional(),
-      provider_id: z.string().optional(),
-      recipient_type: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      listing_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_from_lighthouse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provider_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -2062,20 +3185,62 @@ export const unmarshalPersonalizationRequestSchema: z.ZodType<PersonalizationReq
 
 export const unmarshalProviderInfoSchema: z.ZodType<ProviderInfo> = z
   .object({
-    id: z.string().optional(),
-    name: z.string().optional(),
-    description: z.string().optional(),
-    icon_file_path: z.string().optional(),
-    business_contact_email: z.string().optional(),
-    support_contact_email: z.string().optional(),
-    is_featured: z.boolean().optional(),
-    published_by: z.string().optional(),
-    company_website_link: z.string().optional(),
-    icon_file_id: z.string().optional(),
-    term_of_service_link: z.string().optional(),
-    privacy_policy_link: z.string().optional(),
-    dark_mode_icon_file_id: z.string().optional(),
-    dark_mode_icon_file_path: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    icon_file_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    business_contact_email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    support_contact_email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_featured: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    published_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    company_website_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    icon_file_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    term_of_service_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    privacy_policy_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dark_mode_icon_file_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dark_mode_icon_file_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -2096,30 +3261,121 @@ export const unmarshalProviderInfoSchema: z.ZodType<ProviderInfo> = z
 
 export const unmarshalRegionInfoSchema: z.ZodType<RegionInfo> = z
   .object({
-    cloud: z.string().optional(),
-    region: z.string().optional(),
+    cloud: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     cloud: d.cloud,
     region: d.region,
   }));
 
+export const unmarshalRemoveExchangeForListingRequestSchema: z.ZodType<RemoveExchangeForListingRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
 export const unmarshalRemoveExchangeForListingResponseSchema: z.ZodType<RemoveExchangeForListingResponse> =
   z.object({});
 
 export const unmarshalRepoInfoSchema: z.ZodType<RepoInfo> = z
   .object({
-    git_repo_url: z.string().optional(),
+    git_repo_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     gitRepoUrl: d.git_repo_url,
   }));
 
+export const unmarshalRepoInstallationSchema: z.ZodType<RepoInstallation> = z
+  .object({
+    repo_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    repoName: d.repo_name,
+    repoPath: d.repo_path,
+  }));
+
+export const unmarshalSearchPublishedListingsForConsumerRequestSchema: z.ZodType<SearchPublishedListingsForConsumerRequest> =
+  z
+    .object({
+      query: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_free: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_private_exchange: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provider_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      categories: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      assets: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      query: d.query,
+      isFree: d.is_free,
+      isPrivateExchange: d.is_private_exchange,
+      providerIds: d.provider_ids,
+      categories: d.categories,
+      assets: d.assets,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalSearchPublishedListingsForConsumerResponseSchema: z.ZodType<SearchPublishedListingsForConsumerResponse> =
   z
     .object({
-      listings: z.array(z.lazy(() => unmarshalListingSchema)).optional(),
-      next_page_token: z.string().optional(),
+      listings: z
+        .array(z.lazy(() => unmarshalListingSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       listings: d.listings,
@@ -2128,8 +3384,14 @@ export const unmarshalSearchPublishedListingsForConsumerResponseSchema: z.ZodTyp
 
 export const unmarshalShareInfoSchema: z.ZodType<ShareInfo> = z
   .object({
-    name: z.string().optional(),
-    type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2138,8 +3400,14 @@ export const unmarshalShareInfoSchema: z.ZodType<ShareInfo> = z
 
 export const unmarshalSharedDataObjectSchema: z.ZodType<SharedDataObject> = z
   .object({
-    name: z.string().optional(),
-    data_object_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_object_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2148,10 +3416,23 @@ export const unmarshalSharedDataObjectSchema: z.ZodType<SharedDataObject> = z
 
 export const unmarshalTokenDetailSchema: z.ZodType<TokenDetail> = z
   .object({
-    shareCredentialsVersion: z.number().optional(),
-    bearerToken: z.string().optional(),
-    endpoint: z.string().optional(),
-    expirationTime: z.string().optional(),
+    shareCredentialsVersion: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    bearerToken: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    expirationTime: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     shareCredentialsVersion: d.shareCredentialsVersion,
@@ -2162,22 +3443,37 @@ export const unmarshalTokenDetailSchema: z.ZodType<TokenDetail> = z
 
 export const unmarshalTokenInfoSchema: z.ZodType<TokenInfo> = z
   .object({
-    id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
-    activation_url: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    activation_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     expiration_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -2189,6 +3485,23 @@ export const unmarshalTokenInfoSchema: z.ZodType<TokenInfo> = z
     updatedBy: d.updated_by,
   }));
 
+export const unmarshalUpdateExchangeFilterRequestSchema: z.ZodType<UpdateExchangeFilterRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .lazy(() => unmarshalExchangeFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      filter: d.filter,
+    }));
+
 export const unmarshalUpdateExchangeFilterResponseSchema: z.ZodType<UpdateExchangeFilterResponse> =
   z
     .object({
@@ -2199,6 +3512,23 @@ export const unmarshalUpdateExchangeFilterResponseSchema: z.ZodType<UpdateExchan
     })
     .transform(d => ({
       filter: d.filter,
+    }));
+
+export const unmarshalUpdateExchangeRequestSchema: z.ZodType<UpdateExchangeRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      exchange: z
+        .lazy(() => unmarshalExchangeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      exchange: d.exchange,
     }));
 
 export const unmarshalUpdateExchangeResponseSchema: z.ZodType<UpdateExchangeResponse> =
@@ -2213,6 +3543,33 @@ export const unmarshalUpdateExchangeResponseSchema: z.ZodType<UpdateExchangeResp
       exchange: d.exchange,
     }));
 
+export const unmarshalUpdateInstallationRequestSchema: z.ZodType<UpdateInstallationRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      installation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      installation: z
+        .lazy(() => unmarshalInstallationDetailSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      rotate_token: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      installationId: d.installation_id,
+      installation: d.installation,
+      rotateToken: d.rotate_token,
+    }));
+
 export const unmarshalUpdateInstallationResponseSchema: z.ZodType<UpdateInstallationResponse> =
   z
     .object({
@@ -2223,6 +3580,23 @@ export const unmarshalUpdateInstallationResponseSchema: z.ZodType<UpdateInstalla
     })
     .transform(d => ({
       installation: d.installation,
+    }));
+
+export const unmarshalUpdateListingRequestSchema: z.ZodType<UpdateListingRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      listing: z
+        .lazy(() => unmarshalListingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      listing: d.listing,
     }));
 
 export const unmarshalUpdateListingResponseSchema: z.ZodType<UpdateListingResponse> =
@@ -2237,6 +3611,38 @@ export const unmarshalUpdateListingResponseSchema: z.ZodType<UpdateListingRespon
       listing: d.listing,
     }));
 
+export const unmarshalUpdatePersonalizationRequestStatusRequestSchema: z.ZodType<UpdatePersonalizationRequestStatusRequest> =
+  z
+    .object({
+      listing_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      reason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      share: z
+        .lazy(() => unmarshalShareInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listingId: d.listing_id,
+      requestId: d.request_id,
+      status: d.status,
+      reason: d.reason,
+      share: d.share,
+    }));
+
 export const unmarshalUpdatePersonalizationRequestStatusResponseSchema: z.ZodType<UpdatePersonalizationRequestStatusResponse> =
   z
     .object({
@@ -2249,20 +3655,62 @@ export const unmarshalUpdatePersonalizationRequestStatusResponseSchema: z.ZodTyp
       request: d.request,
     }));
 
+export const unmarshalUpdateProviderAnalyticsDashboardRequestSchema: z.ZodType<UpdateProviderAnalyticsDashboardRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      version: d.version,
+    }));
+
 export const unmarshalUpdateProviderAnalyticsDashboardResponseSchema: z.ZodType<UpdateProviderAnalyticsDashboardResponse> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      dashboard_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
       version: d.version,
       dashboardId: d.dashboard_id,
+    }));
+
+export const unmarshalUpdateProviderRequestSchema: z.ZodType<UpdateProviderRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provider: z
+        .lazy(() => unmarshalProviderInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      provider: d.provider,
     }));
 
 export const unmarshalUpdateProviderResponseSchema: z.ZodType<UpdateProviderResponse> =
@@ -2287,12 +3735,66 @@ export const marshalAddExchangeForListingRequestSchema: z.ZodType = z
     exchange_id: d.exchangeId,
   }));
 
+export const marshalAddExchangeForListingResponseSchema: z.ZodType = z
+  .object({
+    exchangeForListing: z.lazy(() => marshalExchangeListingSchema).optional(),
+  })
+  .transform(d => ({
+    exchange_for_listing: d.exchangeForListing,
+  }));
+
+export const marshalBatchGetListingsRequestSchema: z.ZodType = z
+  .object({
+    ids: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    ids: d.ids,
+  }));
+
+export const marshalBatchGetListingsResponseSchema: z.ZodType = z
+  .object({
+    listings: z.array(z.lazy(() => marshalListingSchema)).optional(),
+  })
+  .transform(d => ({
+    listings: d.listings,
+  }));
+
+export const marshalBatchGetProvidersRequestSchema: z.ZodType = z
+  .object({
+    ids: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    ids: d.ids,
+  }));
+
+export const marshalBatchGetProvidersResponseSchema: z.ZodType = z
+  .object({
+    providers: z.array(z.lazy(() => marshalProviderInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    providers: d.providers,
+  }));
+
 export const marshalConsumerTermsSchema: z.ZodType = z
   .object({
     version: z.string().optional(),
   })
   .transform(d => ({
     version: d.version,
+  }));
+
+export const marshalContactInfoSchema: z.ZodType = z
+  .object({
+    firstName: z.string().optional(),
+    lastName: z.string().optional(),
+    email: z.string().optional(),
+    company: z.string().optional(),
+  })
+  .transform(d => ({
+    first_name: d.firstName,
+    last_name: d.lastName,
+    email: d.email,
+    company: d.company,
   }));
 
 export const marshalCreateExchangeFilterRequestSchema: z.ZodType = z
@@ -2303,12 +3805,28 @@ export const marshalCreateExchangeFilterRequestSchema: z.ZodType = z
     filter: d.filter,
   }));
 
+export const marshalCreateExchangeFilterResponseSchema: z.ZodType = z
+  .object({
+    filterId: z.string().optional(),
+  })
+  .transform(d => ({
+    filter_id: d.filterId,
+  }));
+
 export const marshalCreateExchangeRequestSchema: z.ZodType = z
   .object({
     exchange: z.lazy(() => marshalExchangeSchema).optional(),
   })
   .transform(d => ({
     exchange: d.exchange,
+  }));
+
+export const marshalCreateExchangeResponseSchema: z.ZodType = z
+  .object({
+    exchangeId: z.string().optional(),
+  })
+  .transform(d => ({
+    exchange_id: d.exchangeId,
   }));
 
 export const marshalCreateFileRequestSchema: z.ZodType = z
@@ -2323,6 +3841,16 @@ export const marshalCreateFileRequestSchema: z.ZodType = z
     marketplace_file_type: d.marketplaceFileType,
     mime_type: d.mimeType,
     display_name: d.displayName,
+  }));
+
+export const marshalCreateFileResponseSchema: z.ZodType = z
+  .object({
+    uploadUrl: z.string().optional(),
+    fileInfo: z.lazy(() => marshalFileInfoSchema).optional(),
+  })
+  .transform(d => ({
+    upload_url: d.uploadUrl,
+    file_info: d.fileInfo,
   }));
 
 export const marshalCreateInstallationRequestSchema: z.ZodType = z
@@ -2343,12 +3871,28 @@ export const marshalCreateInstallationRequestSchema: z.ZodType = z
     accepted_consumer_terms: d.acceptedConsumerTerms,
   }));
 
+export const marshalCreateInstallationResponseSchema: z.ZodType = z
+  .object({
+    installation: z.lazy(() => marshalInstallationDetailSchema).optional(),
+  })
+  .transform(d => ({
+    installation: d.installation,
+  }));
+
 export const marshalCreateListingRequestSchema: z.ZodType = z
   .object({
     listing: z.lazy(() => marshalListingSchema).optional(),
   })
   .transform(d => ({
     listing: d.listing,
+  }));
+
+export const marshalCreateListingResponseSchema: z.ZodType = z
+  .object({
+    listingId: z.string().optional(),
+  })
+  .transform(d => ({
+    listing_id: d.listingId,
   }));
 
 export const marshalCreatePersonalizationRequestSchema: z.ZodType = z
@@ -2375,8 +3919,25 @@ export const marshalCreatePersonalizationRequestSchema: z.ZodType = z
     accepted_consumer_terms: d.acceptedConsumerTerms,
   }));
 
+export const marshalCreatePersonalizationResponseSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
 export const marshalCreateProviderAnalyticsDashboardRequestSchema: z.ZodType =
   z.object({});
+
+export const marshalCreateProviderAnalyticsDashboardResponseSchema: z.ZodType =
+  z
+    .object({
+      id: z.string().optional(),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
 
 export const marshalCreateProviderRequestSchema: z.ZodType = z
   .object({
@@ -2384,6 +3945,14 @@ export const marshalCreateProviderRequestSchema: z.ZodType = z
   })
   .transform(d => ({
     provider: d.provider,
+  }));
+
+export const marshalCreateProviderResponseSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
   }));
 
 export const marshalDataRefreshInfoSchema: z.ZodType = z
@@ -2395,6 +3964,70 @@ export const marshalDataRefreshInfoSchema: z.ZodType = z
     interval: d.interval,
     unit: d.unit,
   }));
+
+export const marshalDeleteExchangeFilterRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalDeleteExchangeFilterResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalDeleteExchangeRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalDeleteExchangeResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteFileRequestSchema: z.ZodType = z
+  .object({
+    fileId: z.string().optional(),
+  })
+  .transform(d => ({
+    file_id: d.fileId,
+  }));
+
+export const marshalDeleteFileResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteInstallationRequestSchema: z.ZodType = z
+  .object({
+    listingId: z.string().optional(),
+    installationId: z.string().optional(),
+  })
+  .transform(d => ({
+    listing_id: d.listingId,
+    installation_id: d.installationId,
+  }));
+
+export const marshalDeleteInstallationResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteListingRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalDeleteListingResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteProviderRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalDeleteProviderResponseSchema: z.ZodType = z.object({});
 
 export const marshalExchangeSchema: z.ZodType = z
   .object({
@@ -2502,6 +4135,227 @@ export const marshalFileParentSchema: z.ZodType = z
     file_parent_type: d.fileParentType,
   }));
 
+export const marshalGetAllPersonalizationRequestsForConsumerResponseSchema: z.ZodType =
+  z
+    .object({
+      personalizationRequests: z
+        .array(z.lazy(() => marshalPersonalizationRequestSchema))
+        .optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      personalization_requests: d.personalizationRequests,
+      next_page_token: d.nextPageToken,
+    }));
+
+export const marshalGetExchangeRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetExchangeResponseSchema: z.ZodType = z
+  .object({
+    exchange: z.lazy(() => marshalExchangeSchema).optional(),
+  })
+  .transform(d => ({
+    exchange: d.exchange,
+  }));
+
+export const marshalGetFileRequestSchema: z.ZodType = z
+  .object({
+    fileId: z.string().optional(),
+  })
+  .transform(d => ({
+    file_id: d.fileId,
+  }));
+
+export const marshalGetFileResponseSchema: z.ZodType = z
+  .object({
+    fileInfo: z.lazy(() => marshalFileInfoSchema).optional(),
+  })
+  .transform(d => ({
+    file_info: d.fileInfo,
+  }));
+
+export const marshalGetInstallationDetailsRequestSchema: z.ZodType = z
+  .object({
+    listingId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    listing_id: d.listingId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalGetLatestVersionProviderAnalyticsDashboardRequestSchema: z.ZodType =
+  z.object({});
+
+export const marshalGetLatestVersionProviderAnalyticsDashboardResponseSchema: z.ZodType =
+  z
+    .object({
+      version: z.bigint().optional(),
+    })
+    .transform(d => ({
+      version: d.version,
+    }));
+
+export const marshalGetListingContentMetadataRequestSchema: z.ZodType = z
+  .object({
+    listingId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    listing_id: d.listingId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalGetListingContentMetadataResponseSchema: z.ZodType = z
+  .object({
+    sharedDataObjects: z
+      .array(z.lazy(() => marshalSharedDataObjectSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    shared_data_objects: d.sharedDataObjects,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGetListingRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetListingResponseSchema: z.ZodType = z
+  .object({
+    listing: z.lazy(() => marshalListingSchema).optional(),
+  })
+  .transform(d => ({
+    listing: d.listing,
+  }));
+
+export const marshalGetListingsResponseSchema: z.ZodType = z
+  .object({
+    listings: z.array(z.lazy(() => marshalListingSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    listings: d.listings,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGetPersonalizationRequestsForConsumerRequestSchema: z.ZodType =
+  z
+    .object({
+      listingId: z.string().optional(),
+    })
+    .transform(d => ({
+      listing_id: d.listingId,
+    }));
+
+export const marshalGetPersonalizationRequestsForConsumerResponseSchema: z.ZodType =
+  z
+    .object({
+      personalizationRequests: z
+        .array(z.lazy(() => marshalPersonalizationRequestSchema))
+        .optional(),
+    })
+    .transform(d => ({
+      personalization_requests: d.personalizationRequests,
+    }));
+
+export const marshalGetPersonalizationRequestsForProviderRequestSchema: z.ZodType =
+  z
+    .object({
+      pageToken: z.string().optional(),
+      pageSize: z.number().int().optional(),
+    })
+    .transform(d => ({
+      page_token: d.pageToken,
+      page_size: d.pageSize,
+    }));
+
+export const marshalGetPersonalizationRequestsForProviderResponseSchema: z.ZodType =
+  z
+    .object({
+      personalizationRequests: z
+        .array(z.lazy(() => marshalPersonalizationRequestSchema))
+        .optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      personalization_requests: d.personalizationRequests,
+      next_page_token: d.nextPageToken,
+    }));
+
+export const marshalGetProviderRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetProviderResponseSchema: z.ZodType = z
+  .object({
+    provider: z.lazy(() => marshalProviderInfoSchema).optional(),
+  })
+  .transform(d => ({
+    provider: d.provider,
+  }));
+
+export const marshalGetPublishedListingForConsumerRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetPublishedListingForConsumerResponseSchema: z.ZodType = z
+  .object({
+    listing: z.lazy(() => marshalListingSchema).optional(),
+  })
+  .transform(d => ({
+    listing: d.listing,
+  }));
+
+export const marshalGetPublishedListingsForConsumerResponseSchema: z.ZodType = z
+  .object({
+    listings: z.array(z.lazy(() => marshalListingSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    listings: d.listings,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGetPublishedProviderForConsumerRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetPublishedProviderForConsumerResponseSchema: z.ZodType = z
+  .object({
+    provider: z.lazy(() => marshalProviderInfoSchema).optional(),
+  })
+  .transform(d => ({
+    provider: d.provider,
+  }));
+
 export const marshalInstallationDetailSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2533,6 +4387,280 @@ export const marshalInstallationDetailSchema: z.ZodType = z
     tokens: d.tokens,
     token_detail: d.tokenDetail,
   }));
+
+export const marshalListAllInstallationsResponseSchema: z.ZodType = z
+  .object({
+    installations: z
+      .array(z.lazy(() => marshalInstallationDetailSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    installations: d.installations,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListExchangeFiltersRequestSchema: z.ZodType = z
+  .object({
+    exchangeId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    exchange_id: d.exchangeId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListExchangeFiltersResponseSchema: z.ZodType = z
+  .object({
+    filters: z.array(z.lazy(() => marshalExchangeFilterSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    filters: d.filters,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListExchangesForListingRequestSchema: z.ZodType = z
+  .object({
+    listingId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    listing_id: d.listingId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListExchangesForListingResponseSchema: z.ZodType = z
+  .object({
+    exchangeListing: z
+      .array(z.lazy(() => marshalExchangeListingSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    exchange_listing: d.exchangeListing,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListExchangesRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListExchangesResponseSchema: z.ZodType = z
+  .object({
+    exchanges: z.array(z.lazy(() => marshalExchangeSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    exchanges: d.exchanges,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListFilesRequestSchema: z.ZodType = z
+  .object({
+    fileParent: z.lazy(() => marshalFileParentSchema).optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    file_parent: d.fileParent,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListFilesResponseSchema: z.ZodType = z
+  .object({
+    fileInfos: z.array(z.lazy(() => marshalFileInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    file_infos: d.fileInfos,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListFulfillmentsResponseSchema: z.ZodType = z
+  .object({
+    fulfillments: z
+      .array(z.lazy(() => marshalListingFulfillmentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    fulfillments: d.fulfillments,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListInstallationsRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListInstallationsResponseSchema: z.ZodType = z
+  .object({
+    installations: z
+      .array(z.lazy(() => marshalInstallationDetailSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    installations: d.installations,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListListingFulfillmentsRequestSchema: z.ZodType = z
+  .object({
+    listingId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    listing_id: d.listingId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListListingsForExchangeRequestSchema: z.ZodType = z
+  .object({
+    exchangeId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    exchange_id: d.exchangeId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListListingsForExchangeResponseSchema: z.ZodType = z
+  .object({
+    exchangeListings: z
+      .array(z.lazy(() => marshalExchangeListingSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    exchange_listings: d.exchangeListings,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListListingsRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListPersonalizationRequestsForConsumerRequestSchema: z.ZodType =
+  z
+    .object({
+      pageToken: z.string().optional(),
+      pageSize: z.number().int().optional(),
+    })
+    .transform(d => ({
+      page_token: d.pageToken,
+      page_size: d.pageSize,
+    }));
+
+export const marshalListProviderAnalyticsDashboardRequestSchema: z.ZodType =
+  z.object({});
+
+export const marshalListProviderAnalyticsDashboardResponseSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    version: z.bigint().optional(),
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    version: d.version,
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalListProvidersRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListProvidersResponseSchema: z.ZodType = z
+  .object({
+    providers: z.array(z.lazy(() => marshalProviderInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    providers: d.providers,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListPublishedListingsForConsumerRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    assets: z.array(z.string()).optional(),
+    categories: z.array(z.string()).optional(),
+    tags: z.lazy(() => marshalListingTagSchema).optional(),
+    isFree: z.boolean().optional(),
+    isPrivateExchange: z.boolean().optional(),
+    isStaffPick: z.boolean().optional(),
+    providerIds: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+    assets: d.assets,
+    categories: d.categories,
+    tags: d.tags,
+    is_free: d.isFree,
+    is_private_exchange: d.isPrivateExchange,
+    is_staff_pick: d.isStaffPick,
+    provider_ids: d.providerIds,
+  }));
+
+export const marshalListPublishedProvidersForConsumerRequestSchema: z.ZodType =
+  z
+    .object({
+      pageToken: z.string().optional(),
+      pageSize: z.number().int().optional(),
+      isFeatured: z.boolean().optional(),
+    })
+    .transform(d => ({
+      page_token: d.pageToken,
+      page_size: d.pageSize,
+      is_featured: d.isFeatured,
+    }));
+
+export const marshalListPublishedProvidersForConsumerResponseSchema: z.ZodType =
+  z
+    .object({
+      providers: z.array(z.lazy(() => marshalProviderInfoSchema)).optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      providers: d.providers,
+      next_page_token: d.nextPageToken,
+    }));
 
 export const marshalListingSchema: z.ZodType = z
   .object({
@@ -2592,6 +4720,22 @@ export const marshalListingDetailSchema: z.ZodType = z
     assets: d.assets,
     license: d.license,
     tags: d.tags,
+  }));
+
+export const marshalListingFulfillmentSchema: z.ZodType = z
+  .object({
+    listingId: z.string().optional(),
+    fulfillmentType: z.string().optional(),
+    shareInfo: z.lazy(() => marshalShareInfoSchema).optional(),
+    repoInfo: z.lazy(() => marshalRepoInfoSchema).optional(),
+    recipientType: z.string().optional(),
+  })
+  .transform(d => ({
+    listing_id: d.listingId,
+    fulfillment_type: d.fulfillmentType,
+    share_info: d.shareInfo,
+    repo_info: d.repoInfo,
+    recipient_type: d.recipientType,
   }));
 
 export const marshalListingSettingSchema: z.ZodType = z
@@ -2656,6 +4800,44 @@ export const marshalListingTagSchema: z.ZodType = z
     tag_values: d.tagValues,
   }));
 
+export const marshalPersonalizationRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    consumerRegion: z.lazy(() => marshalRegionInfoSchema).optional(),
+    contactInfo: z.lazy(() => marshalContactInfoSchema).optional(),
+    comment: z.string().optional(),
+    intendedUse: z.string().optional(),
+    status: z.string().optional(),
+    statusMessage: z.string().optional(),
+    share: z.lazy(() => marshalShareInfoSchema).optional(),
+    createdAt: z.bigint().optional(),
+    listingId: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    metastoreId: z.string().optional(),
+    listingName: z.string().optional(),
+    isFromLighthouse: z.boolean().optional(),
+    providerId: z.string().optional(),
+    recipientType: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    consumer_region: d.consumerRegion,
+    contact_info: d.contactInfo,
+    comment: d.comment,
+    intended_use: d.intendedUse,
+    status: d.status,
+    status_message: d.statusMessage,
+    share: d.share,
+    created_at: d.createdAt,
+    listing_id: d.listingId,
+    updated_at: d.updatedAt,
+    metastore_id: d.metastoreId,
+    listing_name: d.listingName,
+    is_from_lighthouse: d.isFromLighthouse,
+    provider_id: d.providerId,
+    recipient_type: d.recipientType,
+  }));
+
 export const marshalProviderInfoSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2700,6 +4882,17 @@ export const marshalRegionInfoSchema: z.ZodType = z
     region: d.region,
   }));
 
+export const marshalRemoveExchangeForListingRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalRemoveExchangeForListingResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalRepoInfoSchema: z.ZodType = z
   .object({
     gitRepoUrl: z.string().optional(),
@@ -2718,6 +4911,40 @@ export const marshalRepoInstallationSchema: z.ZodType = z
     repo_path: d.repoPath,
   }));
 
+export const marshalSearchPublishedListingsForConsumerRequestSchema: z.ZodType =
+  z
+    .object({
+      query: z.string().optional(),
+      isFree: z.boolean().optional(),
+      isPrivateExchange: z.boolean().optional(),
+      providerIds: z.array(z.string()).optional(),
+      categories: z.array(z.string()).optional(),
+      assets: z.array(z.string()).optional(),
+      pageToken: z.string().optional(),
+      pageSize: z.number().int().optional(),
+    })
+    .transform(d => ({
+      query: d.query,
+      is_free: d.isFree,
+      is_private_exchange: d.isPrivateExchange,
+      provider_ids: d.providerIds,
+      categories: d.categories,
+      assets: d.assets,
+      page_token: d.pageToken,
+      page_size: d.pageSize,
+    }));
+
+export const marshalSearchPublishedListingsForConsumerResponseSchema: z.ZodType =
+  z
+    .object({
+      listings: z.array(z.lazy(() => marshalListingSchema)).optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      listings: d.listings,
+      next_page_token: d.nextPageToken,
+    }));
+
 export const marshalShareInfoSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2728,9 +4955,19 @@ export const marshalShareInfoSchema: z.ZodType = z
     type: d.type,
   }));
 
+export const marshalSharedDataObjectSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    dataObjectType: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    data_object_type: d.dataObjectType,
+  }));
+
 export const marshalTokenDetailSchema: z.ZodType = z
   .object({
-    shareCredentialsVersion: z.number().optional(),
+    shareCredentialsVersion: z.number().int().optional(),
     bearerToken: z.string().optional(),
     endpoint: z.string().optional(),
     expirationTime: z.string().optional(),
@@ -2772,6 +5009,14 @@ export const marshalUpdateExchangeFilterRequestSchema: z.ZodType = z
     filter: d.filter,
   }));
 
+export const marshalUpdateExchangeFilterResponseSchema: z.ZodType = z
+  .object({
+    filter: z.lazy(() => marshalExchangeFilterSchema).optional(),
+  })
+  .transform(d => ({
+    filter: d.filter,
+  }));
+
 export const marshalUpdateExchangeRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2779,6 +5024,14 @@ export const marshalUpdateExchangeRequestSchema: z.ZodType = z
   })
   .transform(d => ({
     id: d.id,
+    exchange: d.exchange,
+  }));
+
+export const marshalUpdateExchangeResponseSchema: z.ZodType = z
+  .object({
+    exchange: z.lazy(() => marshalExchangeSchema).optional(),
+  })
+  .transform(d => ({
     exchange: d.exchange,
   }));
 
@@ -2796,6 +5049,14 @@ export const marshalUpdateInstallationRequestSchema: z.ZodType = z
     rotate_token: d.rotateToken,
   }));
 
+export const marshalUpdateInstallationResponseSchema: z.ZodType = z
+  .object({
+    installation: z.lazy(() => marshalInstallationDetailSchema).optional(),
+  })
+  .transform(d => ({
+    installation: d.installation,
+  }));
+
 export const marshalUpdateListingRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2803,6 +5064,14 @@ export const marshalUpdateListingRequestSchema: z.ZodType = z
   })
   .transform(d => ({
     id: d.id,
+    listing: d.listing,
+  }));
+
+export const marshalUpdateListingResponseSchema: z.ZodType = z
+  .object({
+    listing: z.lazy(() => marshalListingSchema).optional(),
+  })
+  .transform(d => ({
     listing: d.listing,
   }));
 
@@ -2823,6 +5092,15 @@ export const marshalUpdatePersonalizationRequestStatusRequestSchema: z.ZodType =
       share: d.share,
     }));
 
+export const marshalUpdatePersonalizationRequestStatusResponseSchema: z.ZodType =
+  z
+    .object({
+      request: z.lazy(() => marshalPersonalizationRequestSchema).optional(),
+    })
+    .transform(d => ({
+      request: d.request,
+    }));
+
 export const marshalUpdateProviderAnalyticsDashboardRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2833,6 +5111,19 @@ export const marshalUpdateProviderAnalyticsDashboardRequestSchema: z.ZodType = z
     version: d.version,
   }));
 
+export const marshalUpdateProviderAnalyticsDashboardResponseSchema: z.ZodType =
+  z
+    .object({
+      id: z.string().optional(),
+      version: z.bigint().optional(),
+      dashboardId: z.string().optional(),
+    })
+    .transform(d => ({
+      id: d.id,
+      version: d.version,
+      dashboard_id: d.dashboardId,
+    }));
+
 export const marshalUpdateProviderRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2842,3 +5133,1117 @@ export const marshalUpdateProviderRequestSchema: z.ZodType = z
     id: d.id,
     provider: d.provider,
   }));
+
+export const marshalUpdateProviderResponseSchema: z.ZodType = z
+  .object({
+    provider: z.lazy(() => marshalProviderInfoSchema).optional(),
+  })
+  .transform(d => ({
+    provider: d.provider,
+  }));
+
+/** Converts AddExchangeForListingRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AddExchangeForListingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AddExchangeForListingRequest): string =>
+    jsonBigint.stringify(
+      marshalAddExchangeForListingRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AddExchangeForListingResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AddExchangeForListingResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AddExchangeForListingResponse): string =>
+    jsonBigint.stringify(
+      marshalAddExchangeForListingResponseSchema.parse(message)
+    ),
+};
+
+/** Converts BatchGetListingsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BatchGetListingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BatchGetListingsRequest): string =>
+    jsonBigint.stringify(marshalBatchGetListingsRequestSchema.parse(message)),
+};
+
+/** Converts BatchGetListingsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BatchGetListingsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BatchGetListingsResponse): string =>
+    jsonBigint.stringify(marshalBatchGetListingsResponseSchema.parse(message)),
+};
+
+/** Converts BatchGetProvidersRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BatchGetProvidersRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BatchGetProvidersRequest): string =>
+    jsonBigint.stringify(marshalBatchGetProvidersRequestSchema.parse(message)),
+};
+
+/** Converts BatchGetProvidersResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BatchGetProvidersResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BatchGetProvidersResponse): string =>
+    jsonBigint.stringify(marshalBatchGetProvidersResponseSchema.parse(message)),
+};
+
+/** Converts ConsumerTerms messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConsumerTerms = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConsumerTerms): string =>
+    jsonBigint.stringify(marshalConsumerTermsSchema.parse(message)),
+};
+
+/** Converts ContactInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContactInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContactInfo): string =>
+    jsonBigint.stringify(marshalContactInfoSchema.parse(message)),
+};
+
+/** Converts CreateExchangeFilterRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExchangeFilterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExchangeFilterRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateExchangeFilterRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateExchangeFilterResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExchangeFilterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExchangeFilterResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateExchangeFilterResponseSchema.parse(message)
+    ),
+};
+
+/** Converts CreateExchangeRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExchangeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExchangeRequest): string =>
+    jsonBigint.stringify(marshalCreateExchangeRequestSchema.parse(message)),
+};
+
+/** Converts CreateExchangeResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExchangeResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExchangeResponse): string =>
+    jsonBigint.stringify(marshalCreateExchangeResponseSchema.parse(message)),
+};
+
+/** Converts CreateFileRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateFileRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateFileRequest): string =>
+    jsonBigint.stringify(marshalCreateFileRequestSchema.parse(message)),
+};
+
+/** Converts CreateFileResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateFileResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateFileResponse): string =>
+    jsonBigint.stringify(marshalCreateFileResponseSchema.parse(message)),
+};
+
+/** Converts CreateInstallationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateInstallationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateInstallationRequest): string =>
+    jsonBigint.stringify(marshalCreateInstallationRequestSchema.parse(message)),
+};
+
+/** Converts CreateInstallationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateInstallationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateInstallationResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateInstallationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts CreateListingRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateListingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateListingRequest): string =>
+    jsonBigint.stringify(marshalCreateListingRequestSchema.parse(message)),
+};
+
+/** Converts CreateListingResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateListingResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateListingResponse): string =>
+    jsonBigint.stringify(marshalCreateListingResponseSchema.parse(message)),
+};
+
+/** Converts CreatePersonalizationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePersonalizationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePersonalizationRequest): string =>
+    jsonBigint.stringify(
+      marshalCreatePersonalizationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreatePersonalizationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePersonalizationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePersonalizationResponse): string =>
+    jsonBigint.stringify(
+      marshalCreatePersonalizationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts CreateProviderAnalyticsDashboardRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateProviderAnalyticsDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateProviderAnalyticsDashboardRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateProviderAnalyticsDashboardRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateProviderAnalyticsDashboardResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateProviderAnalyticsDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateProviderAnalyticsDashboardResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateProviderAnalyticsDashboardResponseSchema.parse(message)
+    ),
+};
+
+/** Converts CreateProviderRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateProviderRequest): string =>
+    jsonBigint.stringify(marshalCreateProviderRequestSchema.parse(message)),
+};
+
+/** Converts CreateProviderResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateProviderResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateProviderResponse): string =>
+    jsonBigint.stringify(marshalCreateProviderResponseSchema.parse(message)),
+};
+
+/** Converts DataRefreshInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DataRefreshInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DataRefreshInfo): string =>
+    jsonBigint.stringify(marshalDataRefreshInfoSchema.parse(message)),
+};
+
+/** Converts DeleteExchangeFilterRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExchangeFilterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExchangeFilterRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteExchangeFilterRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteExchangeFilterResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExchangeFilterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExchangeFilterResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteExchangeFilterResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteExchangeRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExchangeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExchangeRequest): string =>
+    jsonBigint.stringify(marshalDeleteExchangeRequestSchema.parse(message)),
+};
+
+/** Converts DeleteExchangeResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExchangeResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExchangeResponse): string =>
+    jsonBigint.stringify(marshalDeleteExchangeResponseSchema.parse(message)),
+};
+
+/** Converts DeleteFileRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteFileRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteFileRequest): string =>
+    jsonBigint.stringify(marshalDeleteFileRequestSchema.parse(message)),
+};
+
+/** Converts DeleteFileResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteFileResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteFileResponse): string =>
+    jsonBigint.stringify(marshalDeleteFileResponseSchema.parse(message)),
+};
+
+/** Converts DeleteInstallationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteInstallationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteInstallationRequest): string =>
+    jsonBigint.stringify(marshalDeleteInstallationRequestSchema.parse(message)),
+};
+
+/** Converts DeleteInstallationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteInstallationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteInstallationResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteInstallationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteListingRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteListingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteListingRequest): string =>
+    jsonBigint.stringify(marshalDeleteListingRequestSchema.parse(message)),
+};
+
+/** Converts DeleteListingResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteListingResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteListingResponse): string =>
+    jsonBigint.stringify(marshalDeleteListingResponseSchema.parse(message)),
+};
+
+/** Converts DeleteProviderRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteProviderRequest): string =>
+    jsonBigint.stringify(marshalDeleteProviderRequestSchema.parse(message)),
+};
+
+/** Converts DeleteProviderResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteProviderResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteProviderResponse): string =>
+    jsonBigint.stringify(marshalDeleteProviderResponseSchema.parse(message)),
+};
+
+/** Converts Exchange messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Exchange = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Exchange): string =>
+    jsonBigint.stringify(marshalExchangeSchema.parse(message)),
+};
+
+/** Converts ExchangeFilter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExchangeFilter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExchangeFilter): string =>
+    jsonBigint.stringify(marshalExchangeFilterSchema.parse(message)),
+};
+
+/** Converts ExchangeListing messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExchangeListing = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExchangeListing): string =>
+    jsonBigint.stringify(marshalExchangeListingSchema.parse(message)),
+};
+
+/** Converts FileInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileInfo): string =>
+    jsonBigint.stringify(marshalFileInfoSchema.parse(message)),
+};
+
+/** Converts FileParent messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileParent = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileParent): string =>
+    jsonBigint.stringify(marshalFileParentSchema.parse(message)),
+};
+
+/** Converts GetAllPersonalizationRequestsForConsumerResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAllPersonalizationRequestsForConsumerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAllPersonalizationRequestsForConsumerResponse): string =>
+    jsonBigint.stringify(
+      marshalGetAllPersonalizationRequestsForConsumerResponseSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts GetExchangeRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExchangeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExchangeRequest): string =>
+    jsonBigint.stringify(marshalGetExchangeRequestSchema.parse(message)),
+};
+
+/** Converts GetExchangeResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExchangeResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExchangeResponse): string =>
+    jsonBigint.stringify(marshalGetExchangeResponseSchema.parse(message)),
+};
+
+/** Converts GetFileRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetFileRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetFileRequest): string =>
+    jsonBigint.stringify(marshalGetFileRequestSchema.parse(message)),
+};
+
+/** Converts GetFileResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetFileResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetFileResponse): string =>
+    jsonBigint.stringify(marshalGetFileResponseSchema.parse(message)),
+};
+
+/** Converts GetInstallationDetailsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetInstallationDetailsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetInstallationDetailsRequest): string =>
+    jsonBigint.stringify(
+      marshalGetInstallationDetailsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetLatestVersionProviderAnalyticsDashboardRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetLatestVersionProviderAnalyticsDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: GetLatestVersionProviderAnalyticsDashboardRequest
+  ): string =>
+    jsonBigint.stringify(
+      marshalGetLatestVersionProviderAnalyticsDashboardRequestSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts GetLatestVersionProviderAnalyticsDashboardResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetLatestVersionProviderAnalyticsDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: GetLatestVersionProviderAnalyticsDashboardResponse
+  ): string =>
+    jsonBigint.stringify(
+      marshalGetLatestVersionProviderAnalyticsDashboardResponseSchema.parse(
+        message
+      )
+    ),
+};
+
+/** Converts GetListingContentMetadataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetListingContentMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetListingContentMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalGetListingContentMetadataRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetListingContentMetadataResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetListingContentMetadataResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetListingContentMetadataResponse): string =>
+    jsonBigint.stringify(
+      marshalGetListingContentMetadataResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetListingRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetListingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetListingRequest): string =>
+    jsonBigint.stringify(marshalGetListingRequestSchema.parse(message)),
+};
+
+/** Converts GetListingResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetListingResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetListingResponse): string =>
+    jsonBigint.stringify(marshalGetListingResponseSchema.parse(message)),
+};
+
+/** Converts GetListingsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetListingsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetListingsResponse): string =>
+    jsonBigint.stringify(marshalGetListingsResponseSchema.parse(message)),
+};
+
+/** Converts GetPersonalizationRequestsForConsumerRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPersonalizationRequestsForConsumerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPersonalizationRequestsForConsumerRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPersonalizationRequestsForConsumerRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetPersonalizationRequestsForConsumerResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPersonalizationRequestsForConsumerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPersonalizationRequestsForConsumerResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPersonalizationRequestsForConsumerResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetPersonalizationRequestsForProviderRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPersonalizationRequestsForProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPersonalizationRequestsForProviderRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPersonalizationRequestsForProviderRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetPersonalizationRequestsForProviderResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPersonalizationRequestsForProviderResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPersonalizationRequestsForProviderResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPersonalizationRequestsForProviderResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetProviderRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetProviderRequest): string =>
+    jsonBigint.stringify(marshalGetProviderRequestSchema.parse(message)),
+};
+
+/** Converts GetProviderResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetProviderResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetProviderResponse): string =>
+    jsonBigint.stringify(marshalGetProviderResponseSchema.parse(message)),
+};
+
+/** Converts GetPublishedListingForConsumerRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedListingForConsumerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedListingForConsumerRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedListingForConsumerRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetPublishedListingForConsumerResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedListingForConsumerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedListingForConsumerResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedListingForConsumerResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetPublishedListingsForConsumerResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedListingsForConsumerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedListingsForConsumerResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedListingsForConsumerResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetPublishedProviderForConsumerRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedProviderForConsumerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedProviderForConsumerRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedProviderForConsumerRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetPublishedProviderForConsumerResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedProviderForConsumerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedProviderForConsumerResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedProviderForConsumerResponseSchema.parse(message)
+    ),
+};
+
+/** Converts InstallationDetail messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstallationDetail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstallationDetail): string =>
+    jsonBigint.stringify(marshalInstallationDetailSchema.parse(message)),
+};
+
+/** Converts ListAllInstallationsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAllInstallationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAllInstallationsResponse): string =>
+    jsonBigint.stringify(
+      marshalListAllInstallationsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListExchangeFiltersRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExchangeFiltersRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExchangeFiltersRequest): string =>
+    jsonBigint.stringify(
+      marshalListExchangeFiltersRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListExchangeFiltersResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExchangeFiltersResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExchangeFiltersResponse): string =>
+    jsonBigint.stringify(
+      marshalListExchangeFiltersResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListExchangesForListingRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExchangesForListingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExchangesForListingRequest): string =>
+    jsonBigint.stringify(
+      marshalListExchangesForListingRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListExchangesForListingResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExchangesForListingResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExchangesForListingResponse): string =>
+    jsonBigint.stringify(
+      marshalListExchangesForListingResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListExchangesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExchangesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExchangesRequest): string =>
+    jsonBigint.stringify(marshalListExchangesRequestSchema.parse(message)),
+};
+
+/** Converts ListExchangesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExchangesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExchangesResponse): string =>
+    jsonBigint.stringify(marshalListExchangesResponseSchema.parse(message)),
+};
+
+/** Converts ListFilesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFilesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFilesRequest): string =>
+    jsonBigint.stringify(marshalListFilesRequestSchema.parse(message)),
+};
+
+/** Converts ListFilesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFilesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFilesResponse): string =>
+    jsonBigint.stringify(marshalListFilesResponseSchema.parse(message)),
+};
+
+/** Converts ListFulfillmentsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFulfillmentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFulfillmentsResponse): string =>
+    jsonBigint.stringify(marshalListFulfillmentsResponseSchema.parse(message)),
+};
+
+/** Converts ListInstallationsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListInstallationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListInstallationsRequest): string =>
+    jsonBigint.stringify(marshalListInstallationsRequestSchema.parse(message)),
+};
+
+/** Converts ListInstallationsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListInstallationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListInstallationsResponse): string =>
+    jsonBigint.stringify(marshalListInstallationsResponseSchema.parse(message)),
+};
+
+/** Converts ListListingFulfillmentsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListListingFulfillmentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListListingFulfillmentsRequest): string =>
+    jsonBigint.stringify(
+      marshalListListingFulfillmentsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListListingsForExchangeRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListListingsForExchangeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListListingsForExchangeRequest): string =>
+    jsonBigint.stringify(
+      marshalListListingsForExchangeRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListListingsForExchangeResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListListingsForExchangeResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListListingsForExchangeResponse): string =>
+    jsonBigint.stringify(
+      marshalListListingsForExchangeResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListListingsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListListingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListListingsRequest): string =>
+    jsonBigint.stringify(marshalListListingsRequestSchema.parse(message)),
+};
+
+/** Converts ListPersonalizationRequestsForConsumerRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPersonalizationRequestsForConsumerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPersonalizationRequestsForConsumerRequest): string =>
+    jsonBigint.stringify(
+      marshalListPersonalizationRequestsForConsumerRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListProviderAnalyticsDashboardRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderAnalyticsDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProviderAnalyticsDashboardRequest): string =>
+    jsonBigint.stringify(
+      marshalListProviderAnalyticsDashboardRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListProviderAnalyticsDashboardResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderAnalyticsDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProviderAnalyticsDashboardResponse): string =>
+    jsonBigint.stringify(
+      marshalListProviderAnalyticsDashboardResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListProvidersRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProvidersRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProvidersRequest): string =>
+    jsonBigint.stringify(marshalListProvidersRequestSchema.parse(message)),
+};
+
+/** Converts ListProvidersResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProvidersResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProvidersResponse): string =>
+    jsonBigint.stringify(marshalListProvidersResponseSchema.parse(message)),
+};
+
+/** Converts ListPublishedListingsForConsumerRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPublishedListingsForConsumerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPublishedListingsForConsumerRequest): string =>
+    jsonBigint.stringify(
+      marshalListPublishedListingsForConsumerRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListPublishedProvidersForConsumerRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPublishedProvidersForConsumerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPublishedProvidersForConsumerRequest): string =>
+    jsonBigint.stringify(
+      marshalListPublishedProvidersForConsumerRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListPublishedProvidersForConsumerResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPublishedProvidersForConsumerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPublishedProvidersForConsumerResponse): string =>
+    jsonBigint.stringify(
+      marshalListPublishedProvidersForConsumerResponseSchema.parse(message)
+    ),
+};
+
+/** Converts Listing messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Listing = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Listing): string =>
+    jsonBigint.stringify(marshalListingSchema.parse(message)),
+};
+
+/** Converts ListingDetail messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListingDetail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListingDetail): string =>
+    jsonBigint.stringify(marshalListingDetailSchema.parse(message)),
+};
+
+/** Converts ListingFulfillment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListingFulfillment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListingFulfillment): string =>
+    jsonBigint.stringify(marshalListingFulfillmentSchema.parse(message)),
+};
+
+/** Converts ListingSetting messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListingSetting = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListingSetting): string =>
+    jsonBigint.stringify(marshalListingSettingSchema.parse(message)),
+};
+
+/** Converts ListingSummary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListingSummary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListingSummary): string =>
+    jsonBigint.stringify(marshalListingSummarySchema.parse(message)),
+};
+
+/** Converts ListingTag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListingTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListingTag): string =>
+    jsonBigint.stringify(marshalListingTagSchema.parse(message)),
+};
+
+/** Converts PersonalizationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PersonalizationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PersonalizationRequest): string =>
+    jsonBigint.stringify(marshalPersonalizationRequestSchema.parse(message)),
+};
+
+/** Converts ProviderInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProviderInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProviderInfo): string =>
+    jsonBigint.stringify(marshalProviderInfoSchema.parse(message)),
+};
+
+/** Converts RegionInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegionInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegionInfo): string =>
+    jsonBigint.stringify(marshalRegionInfoSchema.parse(message)),
+};
+
+/** Converts RemoveExchangeForListingRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RemoveExchangeForListingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RemoveExchangeForListingRequest): string =>
+    jsonBigint.stringify(
+      marshalRemoveExchangeForListingRequestSchema.parse(message)
+    ),
+};
+
+/** Converts RemoveExchangeForListingResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RemoveExchangeForListingResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RemoveExchangeForListingResponse): string =>
+    jsonBigint.stringify(
+      marshalRemoveExchangeForListingResponseSchema.parse(message)
+    ),
+};
+
+/** Converts RepoInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepoInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepoInfo): string =>
+    jsonBigint.stringify(marshalRepoInfoSchema.parse(message)),
+};
+
+/** Converts RepoInstallation messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepoInstallation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepoInstallation): string =>
+    jsonBigint.stringify(marshalRepoInstallationSchema.parse(message)),
+};
+
+/** Converts SearchPublishedListingsForConsumerRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchPublishedListingsForConsumerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchPublishedListingsForConsumerRequest): string =>
+    jsonBigint.stringify(
+      marshalSearchPublishedListingsForConsumerRequestSchema.parse(message)
+    ),
+};
+
+/** Converts SearchPublishedListingsForConsumerResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchPublishedListingsForConsumerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchPublishedListingsForConsumerResponse): string =>
+    jsonBigint.stringify(
+      marshalSearchPublishedListingsForConsumerResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ShareInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ShareInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ShareInfo): string =>
+    jsonBigint.stringify(marshalShareInfoSchema.parse(message)),
+};
+
+/** Converts SharedDataObject messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SharedDataObject = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SharedDataObject): string =>
+    jsonBigint.stringify(marshalSharedDataObjectSchema.parse(message)),
+};
+
+/** Converts TokenDetail messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TokenDetail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TokenDetail): string =>
+    jsonBigint.stringify(marshalTokenDetailSchema.parse(message)),
+};
+
+/** Converts TokenInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TokenInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TokenInfo): string =>
+    jsonBigint.stringify(marshalTokenInfoSchema.parse(message)),
+};
+
+/** Converts UpdateExchangeFilterRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExchangeFilterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExchangeFilterRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateExchangeFilterRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateExchangeFilterResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExchangeFilterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExchangeFilterResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateExchangeFilterResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateExchangeRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExchangeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExchangeRequest): string =>
+    jsonBigint.stringify(marshalUpdateExchangeRequestSchema.parse(message)),
+};
+
+/** Converts UpdateExchangeResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExchangeResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExchangeResponse): string =>
+    jsonBigint.stringify(marshalUpdateExchangeResponseSchema.parse(message)),
+};
+
+/** Converts UpdateInstallationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateInstallationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateInstallationRequest): string =>
+    jsonBigint.stringify(marshalUpdateInstallationRequestSchema.parse(message)),
+};
+
+/** Converts UpdateInstallationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateInstallationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateInstallationResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateInstallationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateListingRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateListingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateListingRequest): string =>
+    jsonBigint.stringify(marshalUpdateListingRequestSchema.parse(message)),
+};
+
+/** Converts UpdateListingResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateListingResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateListingResponse): string =>
+    jsonBigint.stringify(marshalUpdateListingResponseSchema.parse(message)),
+};
+
+/** Converts UpdatePersonalizationRequestStatusRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePersonalizationRequestStatusRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePersonalizationRequestStatusRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdatePersonalizationRequestStatusRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdatePersonalizationRequestStatusResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePersonalizationRequestStatusResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePersonalizationRequestStatusResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdatePersonalizationRequestStatusResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateProviderAnalyticsDashboardRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateProviderAnalyticsDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateProviderAnalyticsDashboardRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateProviderAnalyticsDashboardRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateProviderAnalyticsDashboardResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateProviderAnalyticsDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateProviderAnalyticsDashboardResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateProviderAnalyticsDashboardResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateProviderRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateProviderRequest): string =>
+    jsonBigint.stringify(marshalUpdateProviderRequestSchema.parse(message)),
+};
+
+/** Converts UpdateProviderResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateProviderResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateProviderResponse): string =>
+    jsonBigint.stringify(marshalUpdateProviderResponseSchema.parse(message)),
+};

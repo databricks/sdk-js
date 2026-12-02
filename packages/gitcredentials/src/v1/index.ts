@@ -6,7 +6,7 @@
 
 export {GitCredentialsClient} from './client';
 
-export type {
+export {
   CreateCredentialsRequest,
   CreateCredentialsResponse,
   Credential,

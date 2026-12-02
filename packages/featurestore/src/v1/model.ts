@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const OnlineStore_State = {
@@ -153,13 +157,83 @@ export interface UpdateOnlineStoreRequest {
   updateMask?: FieldMask<OnlineStore> | undefined;
 }
 
+export const unmarshalCreateOnlineStoreRequestSchema: z.ZodType<CreateOnlineStoreRequest> =
+  z
+    .object({
+      online_store: z
+        .lazy(() => unmarshalOnlineStoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onlineStore: d.online_store,
+    }));
+
+export const unmarshalDeleteOnlineStoreRequestSchema: z.ZodType<DeleteOnlineStoreRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteOnlineTableRequestSchema: z.ZodType<DeleteOnlineTableRequest> =
+  z
+    .object({
+      online_table_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onlineTableName: d.online_table_name,
+    }));
+
+export const unmarshalGetOnlineStoreRequestSchema: z.ZodType<GetOnlineStoreRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalListOnlineStoresRequestSchema: z.ZodType<ListOnlineStoresRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListOnlineStoresResponseSchema: z.ZodType<ListOnlineStoresResponse> =
   z
     .object({
       online_stores: z
         .array(z.lazy(() => unmarshalOnlineStoreSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       onlineStores: d.online_stores,
@@ -168,16 +242,36 @@ export const unmarshalListOnlineStoresResponseSchema: z.ZodType<ListOnlineStores
 
 export const unmarshalOnlineStoreSchema: z.ZodType<OnlineStore> = z
   .object({
-    name: z.string().optional(),
-    creator: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    state: z.string().optional(),
-    capacity: z.string().optional(),
-    read_replica_count: z.number().optional(),
-    usage_policy_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    capacity: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    read_replica_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -189,16 +283,147 @@ export const unmarshalOnlineStoreSchema: z.ZodType<OnlineStore> = z
     usagePolicyId: d.usage_policy_id,
   }));
 
+export const unmarshalPublishSpecSchema: z.ZodType<PublishSpec> = z
+  .object({
+    online_store: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    online_table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    publish_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_feature_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    onlineStore: d.online_store,
+    onlineTableName: d.online_table_name,
+    publishMode: d.publish_mode,
+    fullFeatureName: d.full_feature_name,
+    tags: d.tags,
+    budgetPolicyId: d.budget_policy_id,
+  }));
+
+export const unmarshalPublishTableRequestSchema: z.ZodType<PublishTableRequest> =
+  z
+    .object({
+      source_table_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      publish_spec: z
+        .lazy(() => unmarshalPublishSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sourceTableName: d.source_table_name,
+      publishSpec: d.publish_spec,
+    }));
+
 export const unmarshalPublishTableResponseSchema: z.ZodType<PublishTableResponse> =
   z
     .object({
-      online_table_name: z.string().optional(),
-      pipeline_id: z.string().optional(),
+      online_table_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       onlineTableName: d.online_table_name,
       pipelineId: d.pipeline_id,
     }));
+
+export const unmarshalUpdateOnlineStoreRequestSchema: z.ZodType<UpdateOnlineStoreRequest> =
+  z
+    .object({
+      online_store: z
+        .lazy(() => unmarshalOnlineStoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<OnlineStore>(s, onlineStoreFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onlineStore: d.online_store,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateOnlineStoreRequestSchema: z.ZodType = z
+  .object({
+    onlineStore: z.lazy(() => marshalOnlineStoreSchema).optional(),
+  })
+  .transform(d => ({
+    online_store: d.onlineStore,
+  }));
+
+export const marshalDeleteOnlineStoreRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteOnlineTableRequestSchema: z.ZodType = z
+  .object({
+    onlineTableName: z.string().optional(),
+  })
+  .transform(d => ({
+    online_table_name: d.onlineTableName,
+  }));
+
+export const marshalGetOnlineStoreRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListOnlineStoresRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListOnlineStoresResponseSchema: z.ZodType = z
+  .object({
+    onlineStores: z.array(z.lazy(() => marshalOnlineStoreSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    online_stores: d.onlineStores,
+    next_page_token: d.nextPageToken,
+  }));
 
 export const marshalOnlineStoreSchema: z.ZodType = z
   .object({
@@ -210,7 +435,7 @@ export const marshalOnlineStoreSchema: z.ZodType = z
       .optional(),
     state: z.string().optional(),
     capacity: z.string().optional(),
-    readReplicaCount: z.number().optional(),
+    readReplicaCount: z.number().int().optional(),
     usagePolicyId: z.string().optional(),
   })
   .transform(d => ({
@@ -251,6 +476,29 @@ export const marshalPublishTableRequestSchema: z.ZodType = z
     publish_spec: d.publishSpec,
   }));
 
+export const marshalPublishTableResponseSchema: z.ZodType = z
+  .object({
+    onlineTableName: z.string().optional(),
+    pipelineId: z.string().optional(),
+  })
+  .transform(d => ({
+    online_table_name: d.onlineTableName,
+    pipeline_id: d.pipelineId,
+  }));
+
+export const marshalUpdateOnlineStoreRequestSchema: z.ZodType = z
+  .object({
+    onlineStore: z.lazy(() => marshalOnlineStoreSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    online_store: d.onlineStore,
+    update_mask: d.updateMask,
+  }));
+
 const onlineStoreFieldMaskSchema: FieldMaskSchema = {
   capacity: {wire: 'capacity'},
   creationTime: {wire: 'creation_time'},
@@ -266,3 +514,116 @@ export function onlineStoreFieldMask(
 ): FieldMask<OnlineStore> {
   return FieldMask.build<OnlineStore>(paths, onlineStoreFieldMaskSchema);
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateOnlineStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateOnlineStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateOnlineStoreRequest): string =>
+    jsonBigint.stringify(marshalCreateOnlineStoreRequestSchema.parse(message)),
+};
+
+/** Converts DeleteOnlineStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteOnlineStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteOnlineStoreRequest): string =>
+    jsonBigint.stringify(marshalDeleteOnlineStoreRequestSchema.parse(message)),
+};
+
+/** Converts DeleteOnlineTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteOnlineTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteOnlineTableRequest): string =>
+    jsonBigint.stringify(marshalDeleteOnlineTableRequestSchema.parse(message)),
+};
+
+/** Converts GetOnlineStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetOnlineStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetOnlineStoreRequest): string =>
+    jsonBigint.stringify(marshalGetOnlineStoreRequestSchema.parse(message)),
+};
+
+/** Converts ListOnlineStoresRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListOnlineStoresRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListOnlineStoresRequest): string =>
+    jsonBigint.stringify(marshalListOnlineStoresRequestSchema.parse(message)),
+};
+
+/** Converts ListOnlineStoresResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListOnlineStoresResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListOnlineStoresResponse): string =>
+    jsonBigint.stringify(marshalListOnlineStoresResponseSchema.parse(message)),
+};
+
+/** Converts OnlineStore messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OnlineStore = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OnlineStore): string =>
+    jsonBigint.stringify(marshalOnlineStoreSchema.parse(message)),
+};
+
+/** Converts PublishSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublishSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublishSpec): string =>
+    jsonBigint.stringify(marshalPublishSpecSchema.parse(message)),
+};
+
+/** Converts PublishTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublishTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublishTableRequest): string =>
+    jsonBigint.stringify(marshalPublishTableRequestSchema.parse(message)),
+};
+
+/** Converts PublishTableResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublishTableResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublishTableResponse): string =>
+    jsonBigint.stringify(marshalPublishTableResponseSchema.parse(message)),
+};
+
+/** Converts UpdateOnlineStoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateOnlineStoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateOnlineStoreRequest): string =>
+    jsonBigint.stringify(marshalUpdateOnlineStoreRequestSchema.parse(message)),
+};

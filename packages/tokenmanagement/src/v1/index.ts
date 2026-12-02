@@ -6,9 +6,8 @@
 
 export {TokenManagementClient} from './client';
 
-export {AutoscopeState} from './model';
-
-export type {
+export {
+  AutoscopeState,
   AdminTokenInfo,
   CreateOnBehalfOfTokenRequest,
   CreateOnBehalfOfTokenResponse,

@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The type of token request. As of now, only `AZURE_ACTIVE_DIRECTORY_TOKEN` is supported. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -345,35 +349,143 @@ export interface UpdatePublishedOAuthAppIntegrationRequest {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface UpdatePublishedOAuthAppIntegrationResponse {}
 
+export const unmarshalCreateCustomOAuthAppIntegrationRequestSchema: z.ZodType<CreateCustomOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      redirect_urls: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      confidential: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      token_access_policy: z
+        .lazy(() => unmarshalTokenAccessPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_authorized_scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      redirectUrls: d.redirect_urls,
+      name: d.name,
+      confidential: d.confidential,
+      tokenAccessPolicy: d.token_access_policy,
+      scopes: d.scopes,
+      userAuthorizedScopes: d.user_authorized_scopes,
+    }));
+
+export const unmarshalCreatePublishedOAuthAppIntegrationRequestSchema: z.ZodType<CreatePublishedOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      app_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      token_access_policy: z
+        .lazy(() => unmarshalTokenAccessPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      appId: d.app_id,
+      tokenAccessPolicy: d.token_access_policy,
+    }));
+
 export const unmarshalCreatePublishedOAuthAppIntegrationResponseSchema: z.ZodType<CreatePublishedOAuthAppIntegrationResponse> =
   z
     .object({
-      integration_id: z.string().optional(),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       integrationId: d.integration_id,
     }));
 
+export const unmarshalCredentialPartitionIdSchema: z.ZodType<CredentialPartitionId> =
+  z
+    .object({
+      workspaceId: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspaceId,
+    }));
+
 export const unmarshalCustomOAuthAppIntegrationSchema: z.ZodType<CustomOAuthAppIntegration> =
   z
     .object({
-      integration_id: z.string().optional(),
-      client_id: z.string().optional(),
-      redirect_urls: z.array(z.string()).optional(),
-      name: z.string().optional(),
-      confidential: z.boolean().optional(),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      redirect_urls: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      confidential: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       token_access_policy: z
         .lazy(() => unmarshalTokenAccessPolicySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      scopes: z.array(z.string()).optional(),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       created_by: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      create_time: z.string().optional(),
-      creator_username: z.string().optional(),
-      user_authorized_scopes: z.array(z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      create_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator_username: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_authorized_scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       integrationId: d.integration_id,
@@ -392,9 +504,18 @@ export const unmarshalCustomOAuthAppIntegrationSchema: z.ZodType<CustomOAuthAppI
 export const unmarshalCustomOAuthAppIntegrationSecretSchema: z.ZodType<CustomOAuthAppIntegrationSecret> =
   z
     .object({
-      integration_id: z.string().optional(),
-      client_id: z.string().optional(),
-      client_secret: z.string().optional(),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_secret: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       integrationId: d.integration_id,
@@ -402,25 +523,70 @@ export const unmarshalCustomOAuthAppIntegrationSecretSchema: z.ZodType<CustomOAu
       clientSecret: d.client_secret,
     }));
 
+export const unmarshalDeleteCustomOAuthAppIntegrationRequestSchema: z.ZodType<DeleteCustomOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      integrationId: d.integration_id,
+    }));
+
 export const unmarshalDeleteCustomOAuthAppIntegrationResponseSchema: z.ZodType<DeleteCustomOAuthAppIntegrationResponse> =
   z.object({});
+
+export const unmarshalDeletePublishedOAuthAppIntegrationRequestSchema: z.ZodType<DeletePublishedOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      integrationId: d.integration_id,
+    }));
 
 export const unmarshalDeletePublishedOAuthAppIntegrationResponseSchema: z.ZodType<DeletePublishedOAuthAppIntegrationResponse> =
   z.object({});
 
 export const unmarshalExchangeTokenSchema: z.ZodType<ExchangeToken> = z
   .object({
-    tokenType: z.string().optional(),
-    credential: z.string().optional(),
-    scopes: z.array(z.string()).optional(),
+    tokenType: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    credential: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     credentialEolTime: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     ownerId: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tokenType: d.tokenType,
@@ -430,14 +596,98 @@ export const unmarshalExchangeTokenSchema: z.ZodType<ExchangeToken> = z
     ownerId: d.ownerId,
   }));
 
+export const unmarshalExchangeTokenExchangeRequestSchema: z.ZodType<ExchangeTokenExchangeRequest> =
+  z
+    .object({
+      partitionId: z.lazy(() => unmarshalCredentialPartitionIdSchema),
+      tokenType: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      partitionId: d.partitionId,
+      tokenType: d.tokenType,
+      scopes: d.scopes,
+    }));
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalExchangeTokenExchangeRequest_ResponseSchema: z.ZodType<ExchangeTokenExchangeRequest_Response> =
   z
     .object({
-      values: z.array(z.lazy(() => unmarshalExchangeTokenSchema)).optional(),
+      values: z
+        .array(z.lazy(() => unmarshalExchangeTokenSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       values: d.values,
+    }));
+
+export const unmarshalGetCustomOAuthAppIntegrationRequestSchema: z.ZodType<GetCustomOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      integrationId: d.integration_id,
+    }));
+
+export const unmarshalGetPublishedOAuthAppIntegrationRequestSchema: z.ZodType<GetPublishedOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      integrationId: d.integration_id,
+    }));
+
+export const unmarshalListCustomOAuthAppIntegrationsRequestSchema: z.ZodType<ListCustomOAuthAppIntegrationsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_creator_username: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+      includeCreatorUsername: d.include_creator_username,
     }));
 
 export const unmarshalListCustomOAuthAppIntegrationsResponseSchema: z.ZodType<ListCustomOAuthAppIntegrationsResponse> =
@@ -445,12 +695,39 @@ export const unmarshalListCustomOAuthAppIntegrationsResponseSchema: z.ZodType<Li
     .object({
       apps: z
         .array(z.lazy(() => unmarshalCustomOAuthAppIntegrationSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       apps: d.apps,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListPublishedOAuthAppIntegrationsRequestSchema: z.ZodType<ListPublishedOAuthAppIntegrationsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListPublishedOAuthAppIntegrationsResponseSchema: z.ZodType<ListPublishedOAuthAppIntegrationsResponse> =
@@ -458,19 +735,52 @@ export const unmarshalListPublishedOAuthAppIntegrationsResponseSchema: z.ZodType
     .object({
       apps: z
         .array(z.lazy(() => unmarshalPublishedOAuthAppIntegrationSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       apps: d.apps,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListPublishedOAuthAppsRequestSchema: z.ZodType<ListPublishedOAuthAppsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListPublishedOAuthAppsResponseSchema: z.ZodType<ListPublishedOAuthAppsResponse> =
   z
     .object({
-      apps: z.array(z.lazy(() => unmarshalPublishedOAuthAppSchema)).optional(),
-      next_page_token: z.string().optional(),
+      apps: z
+        .array(z.lazy(() => unmarshalPublishedOAuthAppSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       apps: d.apps,
@@ -479,13 +789,34 @@ export const unmarshalListPublishedOAuthAppsResponseSchema: z.ZodType<ListPublis
 
 export const unmarshalPublishedOAuthAppSchema: z.ZodType<PublishedOAuthApp> = z
   .object({
-    app_id: z.string().optional(),
-    client_id: z.string().optional(),
-    name: z.string().optional(),
-    description: z.string().optional(),
-    is_confidential_client: z.boolean().optional(),
-    redirect_urls: z.array(z.string()).optional(),
-    scopes: z.array(z.string()).optional(),
+    app_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    client_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_confidential_client: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    redirect_urls: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     appId: d.app_id,
@@ -500,18 +831,31 @@ export const unmarshalPublishedOAuthAppSchema: z.ZodType<PublishedOAuthApp> = z
 export const unmarshalPublishedOAuthAppIntegrationSchema: z.ZodType<PublishedOAuthAppIntegration> =
   z
     .object({
-      app_id: z.string().optional(),
-      integration_id: z.string().optional(),
-      name: z.string().optional(),
+      app_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       token_access_policy: z
         .lazy(() => unmarshalTokenAccessPolicySchema)
         .nullish()
         .transform(v => v ?? undefined),
       created_by: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      create_time: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      create_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       appId: d.app_id,
@@ -524,10 +868,25 @@ export const unmarshalPublishedOAuthAppIntegrationSchema: z.ZodType<PublishedOAu
 
 export const unmarshalTokenAccessPolicySchema: z.ZodType<TokenAccessPolicy> = z
   .object({
-    access_token_ttl_in_minutes: z.number().optional(),
-    refresh_token_ttl_in_minutes: z.number().optional(),
-    enable_single_use_refresh_tokens: z.boolean().optional(),
-    absolute_session_lifetime_in_minutes: z.number().optional(),
+    access_token_ttl_in_minutes: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    refresh_token_ttl_in_minutes: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_single_use_refresh_tokens: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    absolute_session_lifetime_in_minutes: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     accessTokenTtlInMinutes: d.access_token_ttl_in_minutes,
@@ -536,8 +895,67 @@ export const unmarshalTokenAccessPolicySchema: z.ZodType<TokenAccessPolicy> = z
     absoluteSessionLifetimeInMinutes: d.absolute_session_lifetime_in_minutes,
   }));
 
+export const unmarshalUpdateCustomOAuthAppIntegrationRequestSchema: z.ZodType<UpdateCustomOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      redirect_urls: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      token_access_policy: z
+        .lazy(() => unmarshalTokenAccessPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_authorized_scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      integrationId: d.integration_id,
+      redirectUrls: d.redirect_urls,
+      tokenAccessPolicy: d.token_access_policy,
+      scopes: d.scopes,
+      userAuthorizedScopes: d.user_authorized_scopes,
+    }));
+
 export const unmarshalUpdateCustomOAuthAppIntegrationResponseSchema: z.ZodType<UpdateCustomOAuthAppIntegrationResponse> =
   z.object({});
+
+export const unmarshalUpdatePublishedOAuthAppIntegrationRequestSchema: z.ZodType<UpdatePublishedOAuthAppIntegrationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      integration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      token_access_policy: z
+        .lazy(() => unmarshalTokenAccessPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      integrationId: d.integration_id,
+      tokenAccessPolicy: d.token_access_policy,
+    }));
 
 export const unmarshalUpdatePublishedOAuthAppIntegrationResponseSchema: z.ZodType<UpdatePublishedOAuthAppIntegrationResponse> =
   z.object({});
@@ -577,12 +995,104 @@ export const marshalCreatePublishedOAuthAppIntegrationRequestSchema: z.ZodType =
       token_access_policy: d.tokenAccessPolicy,
     }));
 
+export const marshalCreatePublishedOAuthAppIntegrationResponseSchema: z.ZodType =
+  z
+    .object({
+      integrationId: z.string().optional(),
+    })
+    .transform(d => ({
+      integration_id: d.integrationId,
+    }));
+
 export const marshalCredentialPartitionIdSchema: z.ZodType = z
   .object({
     workspaceId: z.bigint().optional(),
   })
   .transform(d => ({
     workspaceId: d.workspaceId,
+  }));
+
+export const marshalCustomOAuthAppIntegrationSchema: z.ZodType = z
+  .object({
+    integrationId: z.string().optional(),
+    clientId: z.string().optional(),
+    redirectUrls: z.array(z.string()).optional(),
+    name: z.string().optional(),
+    confidential: z.boolean().optional(),
+    tokenAccessPolicy: z.lazy(() => marshalTokenAccessPolicySchema).optional(),
+    scopes: z.array(z.string()).optional(),
+    createdBy: z.bigint().optional(),
+    createTime: z.string().optional(),
+    creatorUsername: z.string().optional(),
+    userAuthorizedScopes: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    integration_id: d.integrationId,
+    client_id: d.clientId,
+    redirect_urls: d.redirectUrls,
+    name: d.name,
+    confidential: d.confidential,
+    token_access_policy: d.tokenAccessPolicy,
+    scopes: d.scopes,
+    created_by: d.createdBy,
+    create_time: d.createTime,
+    creator_username: d.creatorUsername,
+    user_authorized_scopes: d.userAuthorizedScopes,
+  }));
+
+export const marshalCustomOAuthAppIntegrationSecretSchema: z.ZodType = z
+  .object({
+    integrationId: z.string().optional(),
+    clientId: z.string().optional(),
+    clientSecret: z.string().optional(),
+  })
+  .transform(d => ({
+    integration_id: d.integrationId,
+    client_id: d.clientId,
+    client_secret: d.clientSecret,
+  }));
+
+export const marshalDeleteCustomOAuthAppIntegrationRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    integrationId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    integration_id: d.integrationId,
+  }));
+
+export const marshalDeleteCustomOAuthAppIntegrationResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalDeletePublishedOAuthAppIntegrationRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      integrationId: z.string().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      integration_id: d.integrationId,
+    }));
+
+export const marshalDeletePublishedOAuthAppIntegrationResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalExchangeTokenSchema: z.ZodType = z
+  .object({
+    tokenType: z.string().optional(),
+    credential: z.string().optional(),
+    scopes: z.array(z.string()).optional(),
+    credentialEolTime: z.bigint().optional(),
+    ownerId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    tokenType: d.tokenType,
+    credential: d.credential,
+    scopes: d.scopes,
+    credentialEolTime: d.credentialEolTime,
+    ownerId: d.ownerId,
   }));
 
 export const marshalExchangeTokenExchangeRequestSchema: z.ZodType = z
@@ -597,12 +1107,153 @@ export const marshalExchangeTokenExchangeRequestSchema: z.ZodType = z
     scopes: d.scopes,
   }));
 
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalExchangeTokenExchangeRequest_ResponseSchema: z.ZodType = z
+  .object({
+    values: z.array(z.lazy(() => marshalExchangeTokenSchema)).optional(),
+  })
+  .transform(d => ({
+    values: d.values,
+  }));
+
+export const marshalGetCustomOAuthAppIntegrationRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    integrationId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    integration_id: d.integrationId,
+  }));
+
+export const marshalGetPublishedOAuthAppIntegrationRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    integrationId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    integration_id: d.integrationId,
+  }));
+
+export const marshalListCustomOAuthAppIntegrationsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    includeCreatorUsername: z.boolean().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+    include_creator_username: d.includeCreatorUsername,
+  }));
+
+export const marshalListCustomOAuthAppIntegrationsResponseSchema: z.ZodType = z
+  .object({
+    apps: z
+      .array(z.lazy(() => marshalCustomOAuthAppIntegrationSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    apps: d.apps,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListPublishedOAuthAppIntegrationsRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      pageToken: z.string().optional(),
+      pageSize: z.number().int().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      page_token: d.pageToken,
+      page_size: d.pageSize,
+    }));
+
+export const marshalListPublishedOAuthAppIntegrationsResponseSchema: z.ZodType =
+  z
+    .object({
+      apps: z
+        .array(z.lazy(() => marshalPublishedOAuthAppIntegrationSchema))
+        .optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      apps: d.apps,
+      next_page_token: d.nextPageToken,
+    }));
+
+export const marshalListPublishedOAuthAppsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListPublishedOAuthAppsResponseSchema: z.ZodType = z
+  .object({
+    apps: z.array(z.lazy(() => marshalPublishedOAuthAppSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    apps: d.apps,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalPublishedOAuthAppSchema: z.ZodType = z
+  .object({
+    appId: z.string().optional(),
+    clientId: z.string().optional(),
+    name: z.string().optional(),
+    description: z.string().optional(),
+    isConfidentialClient: z.boolean().optional(),
+    redirectUrls: z.array(z.string()).optional(),
+    scopes: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    app_id: d.appId,
+    client_id: d.clientId,
+    name: d.name,
+    description: d.description,
+    is_confidential_client: d.isConfidentialClient,
+    redirect_urls: d.redirectUrls,
+    scopes: d.scopes,
+  }));
+
+export const marshalPublishedOAuthAppIntegrationSchema: z.ZodType = z
+  .object({
+    appId: z.string().optional(),
+    integrationId: z.string().optional(),
+    name: z.string().optional(),
+    tokenAccessPolicy: z.lazy(() => marshalTokenAccessPolicySchema).optional(),
+    createdBy: z.bigint().optional(),
+    createTime: z.string().optional(),
+  })
+  .transform(d => ({
+    app_id: d.appId,
+    integration_id: d.integrationId,
+    name: d.name,
+    token_access_policy: d.tokenAccessPolicy,
+    created_by: d.createdBy,
+    create_time: d.createTime,
+  }));
+
 export const marshalTokenAccessPolicySchema: z.ZodType = z
   .object({
-    accessTokenTtlInMinutes: z.number().optional(),
-    refreshTokenTtlInMinutes: z.number().optional(),
+    accessTokenTtlInMinutes: z.number().int().optional(),
+    refreshTokenTtlInMinutes: z.number().int().optional(),
     enableSingleUseRefreshTokens: z.boolean().optional(),
-    absoluteSessionLifetimeInMinutes: z.number().optional(),
+    absoluteSessionLifetimeInMinutes: z.number().int().optional(),
   })
   .transform(d => ({
     access_token_ttl_in_minutes: d.accessTokenTtlInMinutes,
@@ -629,6 +1280,9 @@ export const marshalUpdateCustomOAuthAppIntegrationRequestSchema: z.ZodType = z
     user_authorized_scopes: d.userAuthorizedScopes,
   }));
 
+export const marshalUpdateCustomOAuthAppIntegrationResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalUpdatePublishedOAuthAppIntegrationRequestSchema: z.ZodType =
   z
     .object({
@@ -643,3 +1297,276 @@ export const marshalUpdatePublishedOAuthAppIntegrationRequestSchema: z.ZodType =
       integration_id: d.integrationId,
       token_access_policy: d.tokenAccessPolicy,
     }));
+
+export const marshalUpdatePublishedOAuthAppIntegrationResponseSchema: z.ZodType =
+  z.object({});
+
+/** Converts CreateCustomOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCustomOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCustomOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateCustomOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreatePublishedOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePublishedOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePublishedOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalCreatePublishedOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreatePublishedOAuthAppIntegrationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePublishedOAuthAppIntegrationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePublishedOAuthAppIntegrationResponse): string =>
+    jsonBigint.stringify(
+      marshalCreatePublishedOAuthAppIntegrationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts CredentialPartitionId messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CredentialPartitionId = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CredentialPartitionId): string =>
+    jsonBigint.stringify(marshalCredentialPartitionIdSchema.parse(message)),
+};
+
+/** Converts CustomOAuthAppIntegration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomOAuthAppIntegration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CustomOAuthAppIntegration): string =>
+    jsonBigint.stringify(marshalCustomOAuthAppIntegrationSchema.parse(message)),
+};
+
+/** Converts CustomOAuthAppIntegrationSecret messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomOAuthAppIntegrationSecret = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CustomOAuthAppIntegrationSecret): string =>
+    jsonBigint.stringify(
+      marshalCustomOAuthAppIntegrationSecretSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteCustomOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCustomOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCustomOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteCustomOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteCustomOAuthAppIntegrationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCustomOAuthAppIntegrationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCustomOAuthAppIntegrationResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteCustomOAuthAppIntegrationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeletePublishedOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePublishedOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePublishedOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalDeletePublishedOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeletePublishedOAuthAppIntegrationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePublishedOAuthAppIntegrationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePublishedOAuthAppIntegrationResponse): string =>
+    jsonBigint.stringify(
+      marshalDeletePublishedOAuthAppIntegrationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ExchangeToken messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExchangeToken = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExchangeToken): string =>
+    jsonBigint.stringify(marshalExchangeTokenSchema.parse(message)),
+};
+
+/** Converts ExchangeTokenExchangeRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExchangeTokenExchangeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExchangeTokenExchangeRequest): string =>
+    jsonBigint.stringify(
+      marshalExchangeTokenExchangeRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ExchangeTokenExchangeRequest_Response messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExchangeTokenExchangeRequest_Response = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExchangeTokenExchangeRequest_Response): string =>
+    jsonBigint.stringify(
+      marshalExchangeTokenExchangeRequest_ResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetCustomOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCustomOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCustomOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalGetCustomOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetPublishedOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListCustomOAuthAppIntegrationsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCustomOAuthAppIntegrationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCustomOAuthAppIntegrationsRequest): string =>
+    jsonBigint.stringify(
+      marshalListCustomOAuthAppIntegrationsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListCustomOAuthAppIntegrationsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCustomOAuthAppIntegrationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCustomOAuthAppIntegrationsResponse): string =>
+    jsonBigint.stringify(
+      marshalListCustomOAuthAppIntegrationsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListPublishedOAuthAppIntegrationsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPublishedOAuthAppIntegrationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPublishedOAuthAppIntegrationsRequest): string =>
+    jsonBigint.stringify(
+      marshalListPublishedOAuthAppIntegrationsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListPublishedOAuthAppIntegrationsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPublishedOAuthAppIntegrationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPublishedOAuthAppIntegrationsResponse): string =>
+    jsonBigint.stringify(
+      marshalListPublishedOAuthAppIntegrationsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListPublishedOAuthAppsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPublishedOAuthAppsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPublishedOAuthAppsRequest): string =>
+    jsonBigint.stringify(
+      marshalListPublishedOAuthAppsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListPublishedOAuthAppsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPublishedOAuthAppsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPublishedOAuthAppsResponse): string =>
+    jsonBigint.stringify(
+      marshalListPublishedOAuthAppsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts PublishedOAuthApp messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublishedOAuthApp = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublishedOAuthApp): string =>
+    jsonBigint.stringify(marshalPublishedOAuthAppSchema.parse(message)),
+};
+
+/** Converts PublishedOAuthAppIntegration messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublishedOAuthAppIntegration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublishedOAuthAppIntegration): string =>
+    jsonBigint.stringify(
+      marshalPublishedOAuthAppIntegrationSchema.parse(message)
+    ),
+};
+
+/** Converts TokenAccessPolicy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TokenAccessPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TokenAccessPolicy): string =>
+    jsonBigint.stringify(marshalTokenAccessPolicySchema.parse(message)),
+};
+
+/** Converts UpdateCustomOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCustomOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCustomOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateCustomOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateCustomOAuthAppIntegrationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCustomOAuthAppIntegrationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCustomOAuthAppIntegrationResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateCustomOAuthAppIntegrationResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdatePublishedOAuthAppIntegrationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePublishedOAuthAppIntegrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePublishedOAuthAppIntegrationRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdatePublishedOAuthAppIntegrationRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdatePublishedOAuthAppIntegrationResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePublishedOAuthAppIntegrationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePublishedOAuthAppIntegrationResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdatePublishedOAuthAppIntegrationResponseSchema.parse(message)
+    ),
+};

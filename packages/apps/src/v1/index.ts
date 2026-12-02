@@ -23,6 +23,8 @@ export {
   ScanFindingScannerType,
   ScanFindingSeverity,
   ScanFindingStatus,
+  SpaceSharingPolicy,
+  SpaceType,
   SpaceUpdateState,
   AppDeployment_Mode,
   AppDeployment_State,
@@ -48,9 +50,6 @@ export {
   ApplicationStatus_ApplicationState,
   ComputeStatus_ComputeState,
   SpaceStatus_SpaceState,
-} from './model';
-
-export type {
   ApiError,
   App,
   AppDeployment,

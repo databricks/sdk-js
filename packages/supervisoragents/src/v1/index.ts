@@ -6,7 +6,7 @@
 
 export {SupervisorAgentsClient} from './client';
 
-export type {
+export {
   App,
   CreateExampleRequest,
   CreateSupervisorAgentRequest,

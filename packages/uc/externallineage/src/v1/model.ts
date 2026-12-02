@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const SystemType = {
@@ -335,13 +339,109 @@ export interface UpdateRequestExternalLineage {
 export const unmarshalColumnRelationshipSchema: z.ZodType<ColumnRelationship> =
   z
     .object({
-      source: z.string().optional(),
-      target: z.string().optional(),
+      source: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       source: d.source,
       target: d.target,
     }));
+
+export const unmarshalCreateExternalLineageRelationshipRequestSchema: z.ZodType<CreateExternalLineageRelationshipRequest> =
+  z
+    .object({
+      external_lineage_relationship: z
+        .lazy(() => unmarshalCreateRequestExternalLineageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      externalLineageRelationship: d.external_lineage_relationship,
+    }));
+
+export const unmarshalCreateRequestExternalLineageSchema: z.ZodType<CreateRequestExternalLineage> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source: z
+        .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnRelationshipSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      source: d.source,
+      target: d.target,
+      columns: d.columns,
+      properties: d.properties,
+    }));
+
+export const unmarshalDeleteExternalLineageRelationshipRequestSchema: z.ZodType<DeleteExternalLineageRelationshipRequest> =
+  z
+    .object({
+      external_lineage_relationship: z
+        .lazy(() => unmarshalDeleteRequestExternalLineageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      externalLineageRelationship: d.external_lineage_relationship,
+    }));
+
+export const unmarshalDeleteRequestExternalLineageSchema: z.ZodType<DeleteRequestExternalLineage> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source: z
+        .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnRelationshipSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      source: d.source,
+      target: d.target,
+      columns: d.columns,
+      properties: d.properties,
+    }));
+
+export const unmarshalDirectionSchema: z.ZodType<Direction> = z.object({});
 
 export const unmarshalExternalLineageInfoSchema: z.ZodType<ExternalLineageInfo> =
   z
@@ -378,7 +478,10 @@ export const unmarshalExternalLineageInfoSchema: z.ZodType<ExternalLineageInfo> 
 export const unmarshalExternalLineageRelationshipSchema: z.ZodType<ExternalLineageRelationship> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       source: z
         .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
         .nullish()
@@ -389,8 +492,12 @@ export const unmarshalExternalLineageRelationshipSchema: z.ZodType<ExternalLinea
         .transform(v => v ?? undefined),
       columns: z
         .array(z.lazy(() => unmarshalColumnRelationshipSchema))
-        .optional(),
-      properties: z.record(z.string(), z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -403,7 +510,10 @@ export const unmarshalExternalLineageRelationshipSchema: z.ZodType<ExternalLinea
 export const unmarshalExternalLineageRelationshipExternalMetadataSchema: z.ZodType<ExternalLineageRelationshipExternalMetadata> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -412,8 +522,14 @@ export const unmarshalExternalLineageRelationshipExternalMetadataSchema: z.ZodTy
 export const unmarshalExternalLineageRelationshipModelVersionSchema: z.ZodType<ExternalLineageRelationshipModelVersion> =
   z
     .object({
-      name: z.string().optional(),
-      version: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -425,16 +541,20 @@ export const unmarshalExternalLineageRelationshipObjectSchema: z.ZodType<Externa
     .object({
       table: z
         .lazy(() => unmarshalExternalLineageRelationshipTableSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       path: z
         .lazy(() => unmarshalExternalLineageRelationshipPathSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       model_version: z
         .lazy(() => unmarshalExternalLineageRelationshipModelVersionSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       external_metadata: z
         .lazy(() => unmarshalExternalLineageRelationshipExternalMetadataSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -465,7 +585,10 @@ export const unmarshalExternalLineageRelationshipObjectSchema: z.ZodType<Externa
 export const unmarshalExternalLineageRelationshipPathSchema: z.ZodType<ExternalLineageRelationshipPath> =
   z
     .object({
-      url: z.string().optional(),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       url: d.url,
@@ -474,7 +597,10 @@ export const unmarshalExternalLineageRelationshipPathSchema: z.ZodType<ExternalL
 export const unmarshalExternalLineageRelationshipTableSchema: z.ZodType<ExternalLineageRelationshipTable> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -483,13 +609,23 @@ export const unmarshalExternalLineageRelationshipTableSchema: z.ZodType<External
 export const unmarshalLineageExternalMetadataInfoSchema: z.ZodType<LineageExternalMetadataInfo> =
   z
     .object({
-      name: z.string().optional(),
-      system_type: z.string().optional(),
-      entity_type: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      system_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      entity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       event_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -500,14 +636,27 @@ export const unmarshalLineageExternalMetadataInfoSchema: z.ZodType<LineageExtern
 
 export const unmarshalLineageFileInfoSchema: z.ZodType<LineageFileInfo> = z
   .object({
-    path: z.string().optional(),
-    securable_name: z.string().optional(),
-    storage_location: z.string().optional(),
-    securable_type: z.string().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    securable_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     event_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
@@ -520,15 +669,20 @@ export const unmarshalLineageFileInfoSchema: z.ZodType<LineageFileInfo> = z
 export const unmarshalLineageModelVersionInfoSchema: z.ZodType<LineageModelVersionInfo> =
   z
     .object({
-      model_name: z.string().optional(),
+      model_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       event_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       modelName: d.model_name,
@@ -538,13 +692,23 @@ export const unmarshalLineageModelVersionInfoSchema: z.ZodType<LineageModelVersi
 
 export const unmarshalLineageTableInfoSchema: z.ZodType<LineageTableInfo> = z
   .object({
-    name: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     event_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -553,17 +717,104 @@ export const unmarshalLineageTableInfoSchema: z.ZodType<LineageTableInfo> = z
     eventTime: d.event_time,
   }));
 
+export const unmarshalListExternalLineageRelationshipsRequestSchema: z.ZodType<ListExternalLineageRelationshipsRequest> =
+  z
+    .object({
+      object_info: z
+        .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      lineage_direction: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      objectInfo: d.object_info,
+      lineageDirection: d.lineage_direction,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListExternalLineageRelationshipsResponseSchema: z.ZodType<ListExternalLineageRelationshipsResponse> =
   z
     .object({
       external_lineage_relationships: z
         .array(z.lazy(() => unmarshalExternalLineageInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       externalLineageRelationships: d.external_lineage_relationships,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalUpdateExternalLineageRelationshipRequestSchema: z.ZodType<UpdateExternalLineageRelationshipRequest> =
+  z
+    .object({
+      external_lineage_relationship: z
+        .lazy(() => unmarshalUpdateRequestExternalLineageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<UpdateRequestExternalLineage>(
+            s,
+            updateRequestExternalLineageFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      externalLineageRelationship: d.external_lineage_relationship,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateRequestExternalLineageSchema: z.ZodType<UpdateRequestExternalLineage> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source: z
+        .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      target: z
+        .lazy(() => unmarshalExternalLineageRelationshipObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnRelationshipSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      source: d.source,
+      target: d.target,
+      columns: d.columns,
+      properties: d.properties,
     }));
 
 export const marshalColumnRelationshipSchema: z.ZodType = z
@@ -575,6 +826,17 @@ export const marshalColumnRelationshipSchema: z.ZodType = z
     source: d.source,
     target: d.target,
   }));
+
+export const marshalCreateExternalLineageRelationshipRequestSchema: z.ZodType =
+  z
+    .object({
+      externalLineageRelationship: z
+        .lazy(() => marshalCreateRequestExternalLineageSchema)
+        .optional(),
+    })
+    .transform(d => ({
+      external_lineage_relationship: d.externalLineageRelationship,
+    }));
 
 export const marshalCreateRequestExternalLineageSchema: z.ZodType = z
   .object({
@@ -596,7 +858,60 @@ export const marshalCreateRequestExternalLineageSchema: z.ZodType = z
     properties: d.properties,
   }));
 
+export const marshalDeleteExternalLineageRelationshipRequestSchema: z.ZodType =
+  z
+    .object({
+      externalLineageRelationship: z
+        .lazy(() => marshalDeleteRequestExternalLineageSchema)
+        .optional(),
+    })
+    .transform(d => ({
+      external_lineage_relationship: d.externalLineageRelationship,
+    }));
+
 export const marshalDeleteRequestExternalLineageSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    source: z
+      .lazy(() => marshalExternalLineageRelationshipObjectSchema)
+      .optional(),
+    target: z
+      .lazy(() => marshalExternalLineageRelationshipObjectSchema)
+      .optional(),
+    columns: z.array(z.lazy(() => marshalColumnRelationshipSchema)).optional(),
+    properties: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    source: d.source,
+    target: d.target,
+    columns: d.columns,
+    properties: d.properties,
+  }));
+
+export const marshalDirectionSchema: z.ZodType = z.object({});
+
+export const marshalExternalLineageInfoSchema: z.ZodType = z
+  .object({
+    tableInfo: z.lazy(() => marshalLineageTableInfoSchema).optional(),
+    fileInfo: z.lazy(() => marshalLineageFileInfoSchema).optional(),
+    modelInfo: z.lazy(() => marshalLineageModelVersionInfoSchema).optional(),
+    externalMetadataInfo: z
+      .lazy(() => marshalLineageExternalMetadataInfoSchema)
+      .optional(),
+    externalLineageInfo: z
+      .lazy(() => marshalExternalLineageRelationshipSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    table_info: d.tableInfo,
+    file_info: d.fileInfo,
+    model_info: d.modelInfo,
+    external_metadata_info: d.externalMetadataInfo,
+    external_lineage_info: d.externalLineageInfo,
+  }));
+
+export const marshalExternalLineageRelationshipSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
     source: z
@@ -687,6 +1002,119 @@ export const marshalExternalLineageRelationshipTableSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalLineageExternalMetadataInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    systemType: z.string().optional(),
+    entityType: z.string().optional(),
+    eventTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    system_type: d.systemType,
+    entity_type: d.entityType,
+    event_time: d.eventTime,
+  }));
+
+export const marshalLineageFileInfoSchema: z.ZodType = z
+  .object({
+    path: z.string().optional(),
+    securableName: z.string().optional(),
+    storageLocation: z.string().optional(),
+    securableType: z.string().optional(),
+    eventTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    path: d.path,
+    securable_name: d.securableName,
+    storage_location: d.storageLocation,
+    securable_type: d.securableType,
+    event_time: d.eventTime,
+  }));
+
+export const marshalLineageModelVersionInfoSchema: z.ZodType = z
+  .object({
+    modelName: z.string().optional(),
+    version: z.bigint().optional(),
+    eventTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    model_name: d.modelName,
+    version: d.version,
+    event_time: d.eventTime,
+  }));
+
+export const marshalLineageTableInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    eventTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    event_time: d.eventTime,
+  }));
+
+export const marshalListExternalLineageRelationshipsRequestSchema: z.ZodType = z
+  .object({
+    objectInfo: z
+      .lazy(() => marshalExternalLineageRelationshipObjectSchema)
+      .optional(),
+    lineageDirection: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    object_info: d.objectInfo,
+    lineage_direction: d.lineageDirection,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListExternalLineageRelationshipsResponseSchema: z.ZodType =
+  z
+    .object({
+      externalLineageRelationships: z
+        .array(z.lazy(() => marshalExternalLineageInfoSchema))
+        .optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      external_lineage_relationships: d.externalLineageRelationships,
+      next_page_token: d.nextPageToken,
+    }));
+
+export const marshalUpdateExternalLineageRelationshipRequestSchema: z.ZodType =
+  z
+    .object({
+      externalLineageRelationship: z
+        .lazy(() => marshalUpdateRequestExternalLineageSchema)
+        .optional(),
+      updateMask: z
+        .any()
+        .transform((m: FieldMask) => m.toString())
+        .optional(),
+    })
+    .transform(d => ({
+      external_lineage_relationship: d.externalLineageRelationship,
+      update_mask: d.updateMask,
+    }));
+
 export const marshalUpdateRequestExternalLineageSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -767,3 +1195,226 @@ export function updateRequestExternalLineageFieldMask(
     updateRequestExternalLineageFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts ColumnRelationship messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnRelationship = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnRelationship): string =>
+    jsonBigint.stringify(marshalColumnRelationshipSchema.parse(message)),
+};
+
+/** Converts CreateExternalLineageRelationshipRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExternalLineageRelationshipRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExternalLineageRelationshipRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateExternalLineageRelationshipRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateRequestExternalLineage messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRequestExternalLineage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRequestExternalLineage): string =>
+    jsonBigint.stringify(
+      marshalCreateRequestExternalLineageSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteExternalLineageRelationshipRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExternalLineageRelationshipRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExternalLineageRelationshipRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteExternalLineageRelationshipRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteRequestExternalLineage messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRequestExternalLineage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRequestExternalLineage): string =>
+    jsonBigint.stringify(
+      marshalDeleteRequestExternalLineageSchema.parse(message)
+    ),
+};
+
+/** Converts Direction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Direction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Direction): string =>
+    jsonBigint.stringify(marshalDirectionSchema.parse(message)),
+};
+
+/** Converts ExternalLineageInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLineageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLineageInfo): string =>
+    jsonBigint.stringify(marshalExternalLineageInfoSchema.parse(message)),
+};
+
+/** Converts ExternalLineageRelationship messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLineageRelationship = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLineageRelationship): string =>
+    jsonBigint.stringify(
+      marshalExternalLineageRelationshipSchema.parse(message)
+    ),
+};
+
+/** Converts ExternalLineageRelationshipExternalMetadata messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLineageRelationshipExternalMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLineageRelationshipExternalMetadata): string =>
+    jsonBigint.stringify(
+      marshalExternalLineageRelationshipExternalMetadataSchema.parse(message)
+    ),
+};
+
+/** Converts ExternalLineageRelationshipModelVersion messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLineageRelationshipModelVersion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLineageRelationshipModelVersion): string =>
+    jsonBigint.stringify(
+      marshalExternalLineageRelationshipModelVersionSchema.parse(message)
+    ),
+};
+
+/** Converts ExternalLineageRelationshipObject messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLineageRelationshipObject = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLineageRelationshipObject): string =>
+    jsonBigint.stringify(
+      marshalExternalLineageRelationshipObjectSchema.parse(message)
+    ),
+};
+
+/** Converts ExternalLineageRelationshipPath messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLineageRelationshipPath = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLineageRelationshipPath): string =>
+    jsonBigint.stringify(
+      marshalExternalLineageRelationshipPathSchema.parse(message)
+    ),
+};
+
+/** Converts ExternalLineageRelationshipTable messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLineageRelationshipTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLineageRelationshipTable): string =>
+    jsonBigint.stringify(
+      marshalExternalLineageRelationshipTableSchema.parse(message)
+    ),
+};
+
+/** Converts LineageExternalMetadataInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LineageExternalMetadataInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LineageExternalMetadataInfo): string =>
+    jsonBigint.stringify(
+      marshalLineageExternalMetadataInfoSchema.parse(message)
+    ),
+};
+
+/** Converts LineageFileInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LineageFileInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LineageFileInfo): string =>
+    jsonBigint.stringify(marshalLineageFileInfoSchema.parse(message)),
+};
+
+/** Converts LineageModelVersionInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LineageModelVersionInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LineageModelVersionInfo): string =>
+    jsonBigint.stringify(marshalLineageModelVersionInfoSchema.parse(message)),
+};
+
+/** Converts LineageTableInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LineageTableInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LineageTableInfo): string =>
+    jsonBigint.stringify(marshalLineageTableInfoSchema.parse(message)),
+};
+
+/** Converts ListExternalLineageRelationshipsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExternalLineageRelationshipsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExternalLineageRelationshipsRequest): string =>
+    jsonBigint.stringify(
+      marshalListExternalLineageRelationshipsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListExternalLineageRelationshipsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExternalLineageRelationshipsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExternalLineageRelationshipsResponse): string =>
+    jsonBigint.stringify(
+      marshalListExternalLineageRelationshipsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateExternalLineageRelationshipRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExternalLineageRelationshipRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExternalLineageRelationshipRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateExternalLineageRelationshipRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateRequestExternalLineage messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRequestExternalLineage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRequestExternalLineage): string =>
+    jsonBigint.stringify(
+      marshalUpdateRequestExternalLineageSchema.parse(message)
+    ),
+};

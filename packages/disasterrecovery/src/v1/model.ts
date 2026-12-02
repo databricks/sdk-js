@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The type of failover to perform. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -434,38 +438,173 @@ export interface WorkspaceSet {
   stableUrlNames?: string[] | undefined;
 }
 
+export const unmarshalCreateFailoverGroupRequestSchema: z.ZodType<CreateFailoverGroupRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      failover_group: z
+        .lazy(() => unmarshalFailoverGroupSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      validate_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      failover_group_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      failoverGroup: d.failover_group,
+      validateOnly: d.validate_only,
+      failoverGroupId: d.failover_group_id,
+    }));
+
+export const unmarshalCreateStableUrlRequestSchema: z.ZodType<CreateStableUrlRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stable_url: z
+        .lazy(() => unmarshalStableUrlSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      validate_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stable_url_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      stableUrl: d.stable_url,
+      validateOnly: d.validate_only,
+      stableUrlId: d.stable_url_id,
+    }));
+
+export const unmarshalDeleteFailoverGroupRequestSchema: z.ZodType<DeleteFailoverGroupRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      etag: d.etag,
+    }));
+
+export const unmarshalDeleteStableUrlRequestSchema: z.ZodType<DeleteStableUrlRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalFailoverFailoverGroupRequestSchema: z.ZodType<FailoverFailoverGroupRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target_primary_region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      failover_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      targetPrimaryRegion: d.target_primary_region,
+      etag: d.etag,
+      failoverType: d.failover_type,
+    }));
+
 export const unmarshalFailoverGroupSchema: z.ZodType<FailoverGroup> = z
   .object({
-    name: z.string().optional(),
-    effective_primary_region: z.string().optional(),
-    regions: z.array(z.string()).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_primary_region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    regions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     workspace_sets: z
       .array(z.lazy(() => unmarshalWorkspaceSetSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     unity_catalog_assets: z
       .lazy(() => unmarshalUcReplicationConfigSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    state: z.string().optional(),
-    etag: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     replication_point: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    initial_primary_region: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    initial_primary_region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     initial_replication_progress: z
       .lazy(() => unmarshalInitialReplicationProgressSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    has_replication_point_blocking_errors: z.boolean().optional(),
+    has_replication_point_blocking_errors: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -483,13 +622,64 @@ export const unmarshalFailoverGroupSchema: z.ZodType<FailoverGroup> = z
     hasReplicationPointBlockingErrors: d.has_replication_point_blocking_errors,
   }));
 
+export const unmarshalGetFailoverGroupRequestSchema: z.ZodType<GetFailoverGroupRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetStableUrlRequestSchema: z.ZodType<GetStableUrlRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalInitialReplicationProgressSchema: z.ZodType<InitialReplicationProgress> =
   z
     .object({
-      completed: z.number().optional(),
+      completed: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       completed: d.completed,
+    }));
+
+export const unmarshalListFailoverGroupsRequestSchema: z.ZodType<ListFailoverGroupsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListFailoverGroupsResponseSchema: z.ZodType<ListFailoverGroupsResponse> =
@@ -497,19 +687,52 @@ export const unmarshalListFailoverGroupsResponseSchema: z.ZodType<ListFailoverGr
     .object({
       failover_groups: z
         .array(z.lazy(() => unmarshalFailoverGroupSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       failoverGroups: d.failover_groups,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListStableUrlsRequestSchema: z.ZodType<ListStableUrlsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListStableUrlsResponseSchema: z.ZodType<ListStableUrlsResponse> =
   z
     .object({
-      stable_urls: z.array(z.lazy(() => unmarshalStableUrlSchema)).optional(),
-      next_page_token: z.string().optional(),
+      stable_urls: z
+        .array(z.lazy(() => unmarshalStableUrlSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       stableUrls: d.stable_urls,
@@ -518,10 +741,14 @@ export const unmarshalListStableUrlsResponseSchema: z.ZodType<ListStableUrlsResp
 
 export const unmarshalLocationMappingSchema: z.ZodType<LocationMapping> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     uri_by_region: z
       .array(z.lazy(() => unmarshalLocationMappingEntrySchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -531,8 +758,14 @@ export const unmarshalLocationMappingSchema: z.ZodType<LocationMapping> = z
 export const unmarshalLocationMappingEntrySchema: z.ZodType<LocationMappingEntry> =
   z
     .object({
-      region: z.string().optional(),
-      uri: z.string().optional(),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      uri: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       region: d.region,
@@ -541,12 +774,30 @@ export const unmarshalLocationMappingEntrySchema: z.ZodType<LocationMappingEntry
 
 export const unmarshalStableUrlSchema: z.ZodType<StableUrl> = z
   .object({
-    name: z.string().optional(),
-    url: z.string().optional(),
-    initial_workspace_id: z.string().optional(),
-    failover_group_name: z.string().optional(),
-    effective_workspace_id: z.string().optional(),
-    stable_workspace_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    initial_workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    failover_group_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    stable_workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -559,7 +810,10 @@ export const unmarshalStableUrlSchema: z.ZodType<StableUrl> = z
 
 export const unmarshalUcCatalogSchema: z.ZodType<UcCatalog> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -570,9 +824,16 @@ export const unmarshalUcReplicationConfigSchema: z.ZodType<UcReplicationConfig> 
     .object({
       location_mappings: z
         .array(z.lazy(() => unmarshalLocationMappingSchema))
-        .optional(),
-      catalogs: z.array(z.lazy(() => unmarshalUcCatalogSchema)).optional(),
-      data_replication_workspace_set: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalogs: z
+        .array(z.lazy(() => unmarshalUcCatalogSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_replication_workspace_set: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       locationMappings: d.location_mappings,
@@ -580,18 +841,101 @@ export const unmarshalUcReplicationConfigSchema: z.ZodType<UcReplicationConfig> 
       dataReplicationWorkspaceSet: d.data_replication_workspace_set,
     }));
 
+export const unmarshalUpdateFailoverGroupRequestSchema: z.ZodType<UpdateFailoverGroupRequest> =
+  z
+    .object({
+      failover_group: z
+        .lazy(() => unmarshalFailoverGroupSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<FailoverGroup>(s, failoverGroupFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      failoverGroup: d.failover_group,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
 export const unmarshalWorkspaceSetSchema: z.ZodType<WorkspaceSet> = z
   .object({
-    name: z.string().optional(),
-    workspace_ids: z.array(z.string()).optional(),
-    replicate_workspace_assets: z.boolean().optional(),
-    stable_url_names: z.array(z.string()).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    replicate_workspace_assets: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    stable_url_names: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     workspaceIds: d.workspace_ids,
     replicateWorkspaceAssets: d.replicate_workspace_assets,
     stableUrlNames: d.stable_url_names,
+  }));
+
+export const marshalCreateFailoverGroupRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    failoverGroup: z.lazy(() => marshalFailoverGroupSchema).optional(),
+    validateOnly: z.boolean().optional(),
+    failoverGroupId: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    failover_group: d.failoverGroup,
+    validate_only: d.validateOnly,
+    failover_group_id: d.failoverGroupId,
+  }));
+
+export const marshalCreateStableUrlRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    stableUrl: z.lazy(() => marshalStableUrlSchema).optional(),
+    validateOnly: z.boolean().optional(),
+    stableUrlId: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    stable_url: d.stableUrl,
+    validate_only: d.validateOnly,
+    stable_url_id: d.stableUrlId,
+  }));
+
+export const marshalDeleteFailoverGroupRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    etag: d.etag,
+  }));
+
+export const marshalDeleteStableUrlRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
   }));
 
 export const marshalFailoverFailoverGroupRequestSchema: z.ZodType = z
@@ -653,12 +997,74 @@ export const marshalFailoverGroupSchema: z.ZodType = z
     has_replication_point_blocking_errors: d.hasReplicationPointBlockingErrors,
   }));
 
+export const marshalGetFailoverGroupRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetStableUrlRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalInitialReplicationProgressSchema: z.ZodType = z
   .object({
-    completed: z.number().optional(),
+    completed: z.number().int().optional(),
   })
   .transform(d => ({
     completed: d.completed,
+  }));
+
+export const marshalListFailoverGroupsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListFailoverGroupsResponseSchema: z.ZodType = z
+  .object({
+    failoverGroups: z
+      .array(z.lazy(() => marshalFailoverGroupSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    failover_groups: d.failoverGroups,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListStableUrlsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListStableUrlsResponseSchema: z.ZodType = z
+  .object({
+    stableUrls: z.array(z.lazy(() => marshalStableUrlSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    stable_urls: d.stableUrls,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalLocationMappingSchema: z.ZodType = z
@@ -723,6 +1129,21 @@ export const marshalUcReplicationConfigSchema: z.ZodType = z
     data_replication_workspace_set: d.dataReplicationWorkspaceSet,
   }));
 
+export const marshalUpdateFailoverGroupRequestSchema: z.ZodType = z
+  .object({
+    failoverGroup: z.lazy(() => marshalFailoverGroupSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    failover_group: d.failoverGroup,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
 export const marshalWorkspaceSetSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -775,4 +1196,201 @@ const ucReplicationConfigFieldMaskSchema: FieldMaskSchema = {
   catalogs: {wire: 'catalogs'},
   dataReplicationWorkspaceSet: {wire: 'data_replication_workspace_set'},
   locationMappings: {wire: 'location_mappings'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateFailoverGroupRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateFailoverGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateFailoverGroupRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateFailoverGroupRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateStableUrlRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateStableUrlRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateStableUrlRequest): string =>
+    jsonBigint.stringify(marshalCreateStableUrlRequestSchema.parse(message)),
+};
+
+/** Converts DeleteFailoverGroupRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteFailoverGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteFailoverGroupRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteFailoverGroupRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteStableUrlRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteStableUrlRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteStableUrlRequest): string =>
+    jsonBigint.stringify(marshalDeleteStableUrlRequestSchema.parse(message)),
+};
+
+/** Converts FailoverFailoverGroupRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FailoverFailoverGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FailoverFailoverGroupRequest): string =>
+    jsonBigint.stringify(
+      marshalFailoverFailoverGroupRequestSchema.parse(message)
+    ),
+};
+
+/** Converts FailoverGroup messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FailoverGroup = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FailoverGroup): string =>
+    jsonBigint.stringify(marshalFailoverGroupSchema.parse(message)),
+};
+
+/** Converts GetFailoverGroupRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetFailoverGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetFailoverGroupRequest): string =>
+    jsonBigint.stringify(marshalGetFailoverGroupRequestSchema.parse(message)),
+};
+
+/** Converts GetStableUrlRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetStableUrlRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetStableUrlRequest): string =>
+    jsonBigint.stringify(marshalGetStableUrlRequestSchema.parse(message)),
+};
+
+/** Converts InitialReplicationProgress messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InitialReplicationProgress = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InitialReplicationProgress): string =>
+    jsonBigint.stringify(
+      marshalInitialReplicationProgressSchema.parse(message)
+    ),
+};
+
+/** Converts ListFailoverGroupsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFailoverGroupsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFailoverGroupsRequest): string =>
+    jsonBigint.stringify(marshalListFailoverGroupsRequestSchema.parse(message)),
+};
+
+/** Converts ListFailoverGroupsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFailoverGroupsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFailoverGroupsResponse): string =>
+    jsonBigint.stringify(
+      marshalListFailoverGroupsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListStableUrlsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListStableUrlsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListStableUrlsRequest): string =>
+    jsonBigint.stringify(marshalListStableUrlsRequestSchema.parse(message)),
+};
+
+/** Converts ListStableUrlsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListStableUrlsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListStableUrlsResponse): string =>
+    jsonBigint.stringify(marshalListStableUrlsResponseSchema.parse(message)),
+};
+
+/** Converts LocationMapping messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LocationMapping = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LocationMapping): string =>
+    jsonBigint.stringify(marshalLocationMappingSchema.parse(message)),
+};
+
+/** Converts LocationMappingEntry messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LocationMappingEntry = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LocationMappingEntry): string =>
+    jsonBigint.stringify(marshalLocationMappingEntrySchema.parse(message)),
+};
+
+/** Converts StableUrl messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StableUrl = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StableUrl): string =>
+    jsonBigint.stringify(marshalStableUrlSchema.parse(message)),
+};
+
+/** Converts UcCatalog messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UcCatalog = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UcCatalog): string =>
+    jsonBigint.stringify(marshalUcCatalogSchema.parse(message)),
+};
+
+/** Converts UcReplicationConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UcReplicationConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UcReplicationConfig): string =>
+    jsonBigint.stringify(marshalUcReplicationConfigSchema.parse(message)),
+};
+
+/** Converts UpdateFailoverGroupRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateFailoverGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateFailoverGroupRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateFailoverGroupRequestSchema.parse(message)
+    ),
+};
+
+/** Converts WorkspaceSet messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceSet = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceSet): string =>
+    jsonBigint.stringify(marshalWorkspaceSetSchema.parse(message)),
 };

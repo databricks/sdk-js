@@ -2,7 +2,11 @@
 
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The granularity for aggregating data into time windows based on their timestamp. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -631,7 +635,10 @@ export interface UpdateRefreshRequest {
 export const unmarshalAnomalyDetectionConfigSchema: z.ZodType<AnomalyDetectionConfig> =
   z
     .object({
-      excluded_table_full_names: z.array(z.string()).optional(),
+      excluded_table_full_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       notification_settings: z
         .lazy(() => unmarshalNotificationSettingsSchema)
         .nullish()
@@ -640,6 +647,29 @@ export const unmarshalAnomalyDetectionConfigSchema: z.ZodType<AnomalyDetectionCo
     .transform(d => ({
       excludedTableFullNames: d.excluded_table_full_names,
       notificationSettings: d.notification_settings,
+    }));
+
+export const unmarshalCancelRefreshRequestSchema: z.ZodType<CancelRefreshRequest> =
+  z
+    .object({
+      object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      objectType: d.object_type,
+      objectId: d.object_id,
+      refreshId: d.refresh_id,
     }));
 
 export const unmarshalCancelRefreshResponseSchema: z.ZodType<CancelRefreshResponse> =
@@ -654,11 +684,44 @@ export const unmarshalCancelRefreshResponseSchema: z.ZodType<CancelRefreshRespon
       refresh: d.refresh,
     }));
 
+export const unmarshalCreateMonitorRequestSchema: z.ZodType<CreateMonitorRequest> =
+  z
+    .object({
+      monitor: z
+        .lazy(() => unmarshalMonitorSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      monitor: d.monitor,
+    }));
+
+export const unmarshalCreateRefreshRequestSchema: z.ZodType<CreateRefreshRequest> =
+  z
+    .object({
+      refresh: z
+        .lazy(() => unmarshalRefreshSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      refresh: d.refresh,
+    }));
+
 export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
   .object({
-    quartz_cron_expression: z.string().optional(),
-    timezone_id: z.string().optional(),
-    pause_status: z.string().optional(),
+    quartz_cron_expression: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timezone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     quartzCronExpression: d.quartz_cron_expression,
@@ -669,16 +732,38 @@ export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
 export const unmarshalDataProfilingConfigSchema: z.ZodType<DataProfilingConfig> =
   z
     .object({
-      output_schema_id: z.string().optional(),
-      assets_dir: z.string().optional(),
-      inference_log: z.lazy(() => unmarshalInferenceLogConfigSchema).optional(),
-      time_series: z.lazy(() => unmarshalTimeSeriesConfigSchema).optional(),
-      snapshot: z.lazy(() => unmarshalSnapshotConfigSchema).optional(),
-      slicing_exprs: z.array(z.string()).optional(),
+      output_schema_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      assets_dir: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      inference_log: z
+        .lazy(() => unmarshalInferenceLogConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      time_series: z
+        .lazy(() => unmarshalTimeSeriesConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      snapshot: z
+        .lazy(() => unmarshalSnapshotConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      slicing_exprs: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       custom_metrics: z
         .array(z.lazy(() => unmarshalDataProfilingCustomMetricSchema))
-        .optional(),
-      baseline_table_name: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      baseline_table_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       schedule: z
         .lazy(() => unmarshalCronScheduleSchema)
         .nullish()
@@ -687,19 +772,47 @@ export const unmarshalDataProfilingConfigSchema: z.ZodType<DataProfilingConfig> 
         .lazy(() => unmarshalNotificationSettingsSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      skip_builtin_dashboard: z.boolean().optional(),
-      warehouse_id: z.string().optional(),
-      monitored_table_name: z.string().optional(),
-      status: z.string().optional(),
-      latest_monitor_failure_message: z.string().optional(),
-      profile_metrics_table_name: z.string().optional(),
-      drift_metrics_table_name: z.string().optional(),
-      dashboard_id: z.string().optional(),
+      skip_builtin_dashboard: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      monitored_table_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      latest_monitor_failure_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      profile_metrics_table_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      drift_metrics_table_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       monitor_version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      effective_warehouse_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -742,11 +855,26 @@ export const unmarshalDataProfilingConfigSchema: z.ZodType<DataProfilingConfig> 
 export const unmarshalDataProfilingCustomMetricSchema: z.ZodType<DataProfilingCustomMetric> =
   z
     .object({
-      name: z.string().optional(),
-      definition: z.string().optional(),
-      input_columns: z.array(z.string()).optional(),
-      output_data_type: z.string().optional(),
-      type: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      definition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      input_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      output_data_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -756,15 +884,111 @@ export const unmarshalDataProfilingCustomMetricSchema: z.ZodType<DataProfilingCu
       type: d.type,
     }));
 
+export const unmarshalDeleteMonitorRequestSchema: z.ZodType<DeleteMonitorRequest> =
+  z
+    .object({
+      object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      objectType: d.object_type,
+      objectId: d.object_id,
+    }));
+
+export const unmarshalDeleteRefreshRequestSchema: z.ZodType<DeleteRefreshRequest> =
+  z
+    .object({
+      object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      objectType: d.object_type,
+      objectId: d.object_id,
+      refreshId: d.refresh_id,
+    }));
+
+export const unmarshalGetMonitorRequestSchema: z.ZodType<GetMonitorRequest> = z
+  .object({
+    object_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    object_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    objectType: d.object_type,
+    objectId: d.object_id,
+  }));
+
+export const unmarshalGetRefreshRequestSchema: z.ZodType<GetRefreshRequest> = z
+  .object({
+    object_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    object_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    refresh_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    objectType: d.object_type,
+    objectId: d.object_id,
+    refreshId: d.refresh_id,
+  }));
+
 export const unmarshalInferenceLogConfigSchema: z.ZodType<InferenceLogConfig> =
   z
     .object({
-      problem_type: z.string().optional(),
-      timestamp_column: z.string().optional(),
-      granularities: z.array(z.string()).optional(),
-      prediction_column: z.string().optional(),
-      label_column: z.string().optional(),
-      model_id_column: z.string().optional(),
+      problem_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      timestamp_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      granularities: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      prediction_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      label_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_id_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       problemType: d.problem_type,
@@ -775,22 +999,80 @@ export const unmarshalInferenceLogConfigSchema: z.ZodType<InferenceLogConfig> =
       modelIdColumn: d.model_id_column,
     }));
 
+export const unmarshalListMonitorRequestSchema: z.ZodType<ListMonitorRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListMonitorResponseSchema: z.ZodType<ListMonitorResponse> =
   z
     .object({
-      monitors: z.array(z.lazy(() => unmarshalMonitorSchema)).optional(),
-      next_page_token: z.string().optional(),
+      monitors: z
+        .array(z.lazy(() => unmarshalMonitorSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       monitors: d.monitors,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListRefreshRequestSchema: z.ZodType<ListRefreshRequest> =
+  z
+    .object({
+      object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      objectType: d.object_type,
+      objectId: d.object_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListRefreshResponseSchema: z.ZodType<ListRefreshResponse> =
   z
     .object({
-      refreshes: z.array(z.lazy(() => unmarshalRefreshSchema)).optional(),
-      next_page_token: z.string().optional(),
+      refreshes: z
+        .array(z.lazy(() => unmarshalRefreshSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       refreshes: d.refreshes,
@@ -799,8 +1081,14 @@ export const unmarshalListRefreshResponseSchema: z.ZodType<ListRefreshResponse> 
 
 export const unmarshalMonitorSchema: z.ZodType<Monitor> = z
   .object({
-    object_type: z.string().optional(),
-    object_id: z.string().optional(),
+    object_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    object_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     anomaly_detection_config: z
       .lazy(() => unmarshalAnomalyDetectionConfigSchema)
       .nullish()
@@ -820,15 +1108,22 @@ export const unmarshalMonitorSchema: z.ZodType<Monitor> = z
 export const unmarshalNotificationDestinationSchema: z.ZodType<NotificationDestination> =
   z
     .object({
-      email_addresses: z.array(z.string()).optional(),
-      destination_ids: z.array(z.string()).optional(),
+      email_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       destination_user_ids: z
         .array(
           z
-            .union([z.number(), z.bigint(), z.string()])
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
             .transform(v => BigInt(v))
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       emailAddresses: d.email_addresses,
@@ -855,23 +1150,41 @@ export const unmarshalNotificationSettingsSchema: z.ZodType<NotificationSettings
 
 export const unmarshalRefreshSchema: z.ZodType<Refresh> = z
   .object({
-    object_type: z.string().optional(),
-    object_id: z.string().optional(),
+    object_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    object_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     refresh_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    state: z.string().optional(),
-    message: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    trigger: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    trigger: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     objectType: d.object_type,
@@ -889,13 +1202,81 @@ export const unmarshalSnapshotConfigSchema: z.ZodType<SnapshotConfig> =
 
 export const unmarshalTimeSeriesConfigSchema: z.ZodType<TimeSeriesConfig> = z
   .object({
-    timestamp_column: z.string().optional(),
-    granularities: z.array(z.string()).optional(),
+    timestamp_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    granularities: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     timestampColumn: d.timestamp_column,
     granularities: d.granularities,
   }));
+
+export const unmarshalUpdateMonitorRequestSchema: z.ZodType<UpdateMonitorRequest> =
+  z
+    .object({
+      object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      monitor: z
+        .lazy(() => unmarshalMonitorSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Monitor>(s, monitorFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      objectType: d.object_type,
+      objectId: d.object_id,
+      monitor: d.monitor,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateRefreshRequestSchema: z.ZodType<UpdateRefreshRequest> =
+  z
+    .object({
+      object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh: z
+        .lazy(() => unmarshalRefreshSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Refresh>(s, refreshFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      objectType: d.object_type,
+      objectId: d.object_id,
+      refreshId: d.refresh_id,
+      refresh: d.refresh,
+      updateMask: d.update_mask,
+    }));
 
 export const marshalAnomalyDetectionConfigSchema: z.ZodType = z
   .object({
@@ -919,6 +1300,30 @@ export const marshalCancelRefreshRequestSchema: z.ZodType = z
     object_type: d.objectType,
     object_id: d.objectId,
     refresh_id: d.refreshId,
+  }));
+
+export const marshalCancelRefreshResponseSchema: z.ZodType = z
+  .object({
+    refresh: z.lazy(() => marshalRefreshSchema).optional(),
+  })
+  .transform(d => ({
+    refresh: d.refresh,
+  }));
+
+export const marshalCreateMonitorRequestSchema: z.ZodType = z
+  .object({
+    monitor: z.lazy(() => marshalMonitorSchema).optional(),
+  })
+  .transform(d => ({
+    monitor: d.monitor,
+  }));
+
+export const marshalCreateRefreshRequestSchema: z.ZodType = z
+  .object({
+    refresh: z.lazy(() => marshalRefreshSchema).optional(),
+  })
+  .transform(d => ({
+    refresh: d.refresh,
   }));
 
 export const marshalCronScheduleSchema: z.ZodType = z
@@ -1018,6 +1423,50 @@ export const marshalDataProfilingCustomMetricSchema: z.ZodType = z
     type: d.type,
   }));
 
+export const marshalDeleteMonitorRequestSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    objectId: z.string().optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    object_id: d.objectId,
+  }));
+
+export const marshalDeleteRefreshRequestSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    objectId: z.string().optional(),
+    refreshId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    object_id: d.objectId,
+    refresh_id: d.refreshId,
+  }));
+
+export const marshalGetMonitorRequestSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    objectId: z.string().optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    object_id: d.objectId,
+  }));
+
+export const marshalGetRefreshRequestSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    objectId: z.string().optional(),
+    refreshId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    object_id: d.objectId,
+    refresh_id: d.refreshId,
+  }));
+
 export const marshalInferenceLogConfigSchema: z.ZodType = z
   .object({
     problemType: z.string().optional(),
@@ -1034,6 +1483,50 @@ export const marshalInferenceLogConfigSchema: z.ZodType = z
     prediction_column: d.predictionColumn,
     label_column: d.labelColumn,
     model_id_column: d.modelIdColumn,
+  }));
+
+export const marshalListMonitorRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListMonitorResponseSchema: z.ZodType = z
+  .object({
+    monitors: z.array(z.lazy(() => marshalMonitorSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    monitors: d.monitors,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListRefreshRequestSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    objectId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    object_id: d.objectId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListRefreshResponseSchema: z.ZodType = z
+  .object({
+    refreshes: z.array(z.lazy(() => marshalRefreshSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    refreshes: d.refreshes,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalMonitorSchema: z.ZodType = z
@@ -1110,6 +1603,42 @@ export const marshalTimeSeriesConfigSchema: z.ZodType = z
   .transform(d => ({
     timestamp_column: d.timestampColumn,
     granularities: d.granularities,
+  }));
+
+export const marshalUpdateMonitorRequestSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    objectId: z.string().optional(),
+    monitor: z.lazy(() => marshalMonitorSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    object_id: d.objectId,
+    monitor: d.monitor,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateRefreshRequestSchema: z.ZodType = z
+  .object({
+    objectType: z.string().optional(),
+    objectId: z.string().optional(),
+    refreshId: z.bigint().optional(),
+    refresh: z.lazy(() => marshalRefreshSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    object_type: d.objectType,
+    object_id: d.objectId,
+    refresh_id: d.refreshId,
+    refresh: d.refresh,
+    update_mask: d.updateMask,
   }));
 
 const anomalyDetectionConfigFieldMaskSchema: FieldMaskSchema = {
@@ -1221,4 +1750,229 @@ const snapshotConfigFieldMaskSchema: FieldMaskSchema = {};
 const timeSeriesConfigFieldMaskSchema: FieldMaskSchema = {
   granularities: {wire: 'granularities'},
   timestampColumn: {wire: 'timestamp_column'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AnomalyDetectionConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AnomalyDetectionConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AnomalyDetectionConfig): string =>
+    jsonBigint.stringify(marshalAnomalyDetectionConfigSchema.parse(message)),
+};
+
+/** Converts CancelRefreshRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelRefreshRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelRefreshRequest): string =>
+    jsonBigint.stringify(marshalCancelRefreshRequestSchema.parse(message)),
+};
+
+/** Converts CancelRefreshResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelRefreshResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelRefreshResponse): string =>
+    jsonBigint.stringify(marshalCancelRefreshResponseSchema.parse(message)),
+};
+
+/** Converts CreateMonitorRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateMonitorRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateMonitorRequest): string =>
+    jsonBigint.stringify(marshalCreateMonitorRequestSchema.parse(message)),
+};
+
+/** Converts CreateRefreshRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRefreshRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRefreshRequest): string =>
+    jsonBigint.stringify(marshalCreateRefreshRequestSchema.parse(message)),
+};
+
+/** Converts CronSchedule messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CronSchedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CronSchedule): string =>
+    jsonBigint.stringify(marshalCronScheduleSchema.parse(message)),
+};
+
+/** Converts DataProfilingConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DataProfilingConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DataProfilingConfig): string =>
+    jsonBigint.stringify(marshalDataProfilingConfigSchema.parse(message)),
+};
+
+/** Converts DataProfilingCustomMetric messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DataProfilingCustomMetric = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DataProfilingCustomMetric): string =>
+    jsonBigint.stringify(marshalDataProfilingCustomMetricSchema.parse(message)),
+};
+
+/** Converts DeleteMonitorRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMonitorRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMonitorRequest): string =>
+    jsonBigint.stringify(marshalDeleteMonitorRequestSchema.parse(message)),
+};
+
+/** Converts DeleteRefreshRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRefreshRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRefreshRequest): string =>
+    jsonBigint.stringify(marshalDeleteRefreshRequestSchema.parse(message)),
+};
+
+/** Converts GetMonitorRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMonitorRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMonitorRequest): string =>
+    jsonBigint.stringify(marshalGetMonitorRequestSchema.parse(message)),
+};
+
+/** Converts GetRefreshRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRefreshRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRefreshRequest): string =>
+    jsonBigint.stringify(marshalGetRefreshRequestSchema.parse(message)),
+};
+
+/** Converts InferenceLogConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InferenceLogConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InferenceLogConfig): string =>
+    jsonBigint.stringify(marshalInferenceLogConfigSchema.parse(message)),
+};
+
+/** Converts ListMonitorRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMonitorRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMonitorRequest): string =>
+    jsonBigint.stringify(marshalListMonitorRequestSchema.parse(message)),
+};
+
+/** Converts ListMonitorResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMonitorResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMonitorResponse): string =>
+    jsonBigint.stringify(marshalListMonitorResponseSchema.parse(message)),
+};
+
+/** Converts ListRefreshRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRefreshRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRefreshRequest): string =>
+    jsonBigint.stringify(marshalListRefreshRequestSchema.parse(message)),
+};
+
+/** Converts ListRefreshResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRefreshResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRefreshResponse): string =>
+    jsonBigint.stringify(marshalListRefreshResponseSchema.parse(message)),
+};
+
+/** Converts Monitor messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Monitor = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Monitor): string =>
+    jsonBigint.stringify(marshalMonitorSchema.parse(message)),
+};
+
+/** Converts NotificationDestination messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotificationDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotificationDestination): string =>
+    jsonBigint.stringify(marshalNotificationDestinationSchema.parse(message)),
+};
+
+/** Converts NotificationSettings messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotificationSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotificationSettings): string =>
+    jsonBigint.stringify(marshalNotificationSettingsSchema.parse(message)),
+};
+
+/** Converts Refresh messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Refresh = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Refresh): string =>
+    jsonBigint.stringify(marshalRefreshSchema.parse(message)),
+};
+
+/** Converts SnapshotConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SnapshotConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SnapshotConfig): string =>
+    jsonBigint.stringify(marshalSnapshotConfigSchema.parse(message)),
+};
+
+/** Converts TimeSeriesConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TimeSeriesConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TimeSeriesConfig): string =>
+    jsonBigint.stringify(marshalTimeSeriesConfigSchema.parse(message)),
+};
+
+/** Converts UpdateMonitorRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateMonitorRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateMonitorRequest): string =>
+    jsonBigint.stringify(marshalUpdateMonitorRequestSchema.parse(message)),
+};
+
+/** Converts UpdateRefreshRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRefreshRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRefreshRequest): string =>
+    jsonBigint.stringify(marshalUpdateRefreshRequestSchema.parse(message)),
 };

@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -54,6 +55,7 @@ export class ExternalLocationsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -74,7 +76,7 @@ export class ExternalLocationsClient {
     req: CreateExternalLocationRequest,
     options?: CallOptions
   ): Promise<ExternalLocationInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/external-locations`;
     const body = marshalRequest(
       req,
@@ -94,7 +96,7 @@ export class ExternalLocationsClient {
       });
       resp = parseResponse(respBody, unmarshalExternalLocationInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -106,12 +108,16 @@ export class ExternalLocationsClient {
     req: DeleteExternalLocationRequest,
     options?: CallOptions
   ): Promise<DeleteExternalLocationResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/external-locations/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/external-locations/${encodePathVariable(req.nameArg)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteExternalLocationResponse | undefined;
@@ -131,7 +137,7 @@ export class ExternalLocationsClient {
         unmarshalDeleteExternalLocationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -146,12 +152,16 @@ export class ExternalLocationsClient {
     req: GetExternalLocationRequest,
     options?: CallOptions
   ): Promise<ExternalLocationInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/external-locations/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/external-locations/${encodePathVariable(req.nameArg)}`;
     const params = new URLSearchParams();
     if (req.includeBrowse !== undefined) {
       params.append('include_browse', String(req.includeBrowse));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ExternalLocationInfo | undefined;
@@ -168,7 +178,7 @@ export class ExternalLocationsClient {
       });
       resp = parseResponse(respBody, unmarshalExternalLocationInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -189,7 +199,7 @@ export class ExternalLocationsClient {
     req: ListExternalLocationsRequest,
     options?: CallOptions
   ): Promise<ListExternalLocationsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/external-locations`;
     const params = new URLSearchParams();
     if (req.includeBrowse !== undefined) {
@@ -204,6 +214,7 @@ export class ExternalLocationsClient {
     if (req.includeUnbound !== undefined) {
       params.append('include_unbound', String(req.includeUnbound));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExternalLocationsResponse | undefined;
@@ -223,7 +234,7 @@ export class ExternalLocationsClient {
         unmarshalListExternalLocationsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -255,8 +266,11 @@ export class ExternalLocationsClient {
     req: UpdateExternalLocationRequest,
     options?: CallOptions
   ): Promise<ExternalLocationInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/external-locations/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/external-locations/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(
       req,
       marshalUpdateExternalLocationRequestSchema
@@ -275,7 +289,7 @@ export class ExternalLocationsClient {
       });
       resp = parseResponse(respBody, unmarshalExternalLocationInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

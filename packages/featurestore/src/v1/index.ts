@@ -6,9 +6,9 @@
 
 export {FeatureStoreClient} from './client';
 
-export {OnlineStore_State, PublishSpec_PublishMode} from './model';
-
-export type {
+export {
+  OnlineStore_State,
+  PublishSpec_PublishMode,
   CreateOnlineStoreRequest,
   DeleteOnlineStoreRequest,
   DeleteOnlineTableRequest,

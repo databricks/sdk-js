@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const SystemType = {
@@ -132,28 +136,90 @@ export interface UpdateExternalMetadataRequest {
   updateMask?: FieldMask<ExternalMetadata> | undefined;
 }
 
+export const unmarshalCreateExternalMetadataRequestSchema: z.ZodType<CreateExternalMetadataRequest> =
+  z
+    .object({
+      external_metadata: z
+        .lazy(() => unmarshalExternalMetadataSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      externalMetadata: d.external_metadata,
+    }));
+
+export const unmarshalDeleteExternalMetadataRequestSchema: z.ZodType<DeleteExternalMetadataRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalExternalMetadataSchema: z.ZodType<ExternalMetadata> = z
   .object({
-    name: z.string().optional(),
-    system_type: z.string().optional(),
-    entity_type: z.string().optional(),
-    url: z.string().optional(),
-    description: z.string().optional(),
-    columns: z.array(z.string()).optional(),
-    properties: z.record(z.string(), z.string()).optional(),
-    owner: z.string().optional(),
-    metastore_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    system_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    entity_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    columns: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    properties: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    updated_by: z.string().optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -172,18 +238,91 @@ export const unmarshalExternalMetadataSchema: z.ZodType<ExternalMetadata> = z
     id: d.id,
   }));
 
+export const unmarshalGetExternalMetadataRequestSchema: z.ZodType<GetExternalMetadataRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalListExternalMetadataRequestSchema: z.ZodType<ListExternalMetadataRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListExternalMetadataResponseV2Schema: z.ZodType<ListExternalMetadataResponseV2> =
   z
     .object({
       external_metadata: z
         .array(z.lazy(() => unmarshalExternalMetadataSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       externalMetadata: d.external_metadata,
       nextPageToken: d.next_page_token,
     }));
+
+export const unmarshalUpdateExternalMetadataRequestSchema: z.ZodType<UpdateExternalMetadataRequest> =
+  z
+    .object({
+      external_metadata: z
+        .lazy(() => unmarshalExternalMetadataSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<ExternalMetadata>(
+            s,
+            externalMetadataFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      externalMetadata: d.external_metadata,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateExternalMetadataRequestSchema: z.ZodType = z
+  .object({
+    externalMetadata: z.lazy(() => marshalExternalMetadataSchema).optional(),
+  })
+  .transform(d => ({
+    external_metadata: d.externalMetadata,
+  }));
+
+export const marshalDeleteExternalMetadataRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
 
 export const marshalExternalMetadataSchema: z.ZodType = z
   .object({
@@ -225,6 +364,49 @@ export const marshalExternalMetadataSchema: z.ZodType = z
     id: d.id,
   }));
 
+export const marshalGetExternalMetadataRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListExternalMetadataRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListExternalMetadataResponseV2Schema: z.ZodType = z
+  .object({
+    externalMetadata: z
+      .array(z.lazy(() => marshalExternalMetadataSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    external_metadata: d.externalMetadata,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalUpdateExternalMetadataRequestSchema: z.ZodType = z
+  .object({
+    externalMetadata: z.lazy(() => marshalExternalMetadataSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    external_metadata: d.externalMetadata,
+    update_mask: d.updateMask,
+  }));
+
 const externalMetadataFieldMaskSchema: FieldMaskSchema = {
   columns: {wire: 'columns'},
   createTime: {wire: 'create_time'},
@@ -250,3 +432,96 @@ export function externalMetadataFieldMask(
     externalMetadataFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateExternalMetadataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExternalMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExternalMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateExternalMetadataRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteExternalMetadataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExternalMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExternalMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteExternalMetadataRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ExternalMetadata messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalMetadata): string =>
+    jsonBigint.stringify(marshalExternalMetadataSchema.parse(message)),
+};
+
+/** Converts GetExternalMetadataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExternalMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExternalMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalGetExternalMetadataRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListExternalMetadataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExternalMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExternalMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalListExternalMetadataRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListExternalMetadataResponseV2 messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExternalMetadataResponseV2 = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExternalMetadataResponseV2): string =>
+    jsonBigint.stringify(
+      marshalListExternalMetadataResponseV2Schema.parse(message)
+    ),
+};
+
+/** Converts UpdateExternalMetadataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExternalMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExternalMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateExternalMetadataRequestSchema.parse(message)
+    ),
+};
