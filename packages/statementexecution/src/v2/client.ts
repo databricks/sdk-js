@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -53,6 +54,7 @@ export class StatementExecutionClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -73,8 +75,14 @@ export class StatementExecutionClient {
     req: CancelStatementRequest,
     options?: CallOptions
   ): Promise<CancelStatementResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.warehouseId ?? ''}/statements/${req.statementId ?? ''}/cancel`;
+    if (req.warehouseId === undefined) {
+      throw new Error('path parameter "warehouse_id" is required');
+    }
+    if (req.statementId === undefined) {
+      throw new Error('path parameter "statement_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.warehouseId)}/statements/${encodePathVariable(req.statementId)}/cancel`;
     const body = marshalRequest(req, marshalCancelStatementRequestSchema);
     let resp: CancelStatementResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -90,7 +98,7 @@ export class StatementExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalCancelStatementResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -146,8 +154,11 @@ export class StatementExecutionClient {
     req: ExecuteStatementRequest,
     options?: CallOptions
   ): Promise<StatementResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.warehouseId ?? ''}/statements`;
+    if (req.warehouseId === undefined) {
+      throw new Error('path parameter "warehouse_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.warehouseId)}/statements`;
     const body = marshalRequest(req, marshalExecuteStatementRequestSchema);
     let resp: StatementResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -163,7 +174,7 @@ export class StatementExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalStatementResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -182,8 +193,17 @@ export class StatementExecutionClient {
     req: GetResultDataRequest,
     options?: CallOptions
   ): Promise<ResultData> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.warehouseId ?? ''}/statements/${req.statementId ?? ''}/result/chunks/${String(req.chunkIndex ?? '')}`;
+    if (req.warehouseId === undefined) {
+      throw new Error('path parameter "warehouse_id" is required');
+    }
+    if (req.statementId === undefined) {
+      throw new Error('path parameter "statement_id" is required');
+    }
+    if (req.chunkIndex === undefined) {
+      throw new Error('path parameter "chunk_index" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.warehouseId)}/statements/${encodePathVariable(req.statementId)}/result/chunks/${String(req.chunkIndex)}`;
     let resp: ResultData | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -198,7 +218,7 @@ export class StatementExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalResultDataSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -221,8 +241,14 @@ export class StatementExecutionClient {
     req: GetStatementResultRequest,
     options?: CallOptions
   ): Promise<StatementResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.warehouseId ?? ''}/statements/${req.statementId ?? ''}`;
+    if (req.warehouseId === undefined) {
+      throw new Error('path parameter "warehouse_id" is required');
+    }
+    if (req.statementId === undefined) {
+      throw new Error('path parameter "statement_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.warehouseId)}/statements/${encodePathVariable(req.statementId)}`;
     let resp: StatementResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -237,7 +263,7 @@ export class StatementExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalStatementResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

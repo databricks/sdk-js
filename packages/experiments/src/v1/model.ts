@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** How serious an Issue is, ordered LOW < MEDIUM < HIGH. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -780,7 +784,7 @@ export interface LogParamResponse {}
 
 /**
  * A logged model message includes logged model attributes,
- * tags, registration info, params, and linked run metrics.
+ * tags, params, and linked run metrics.
  */
 export interface LoggedModel {
   /** The logged model attributes such as model ID, status, tags, etc. */
@@ -797,10 +801,7 @@ export interface LoggedModelData {
   metrics?: Metric[] | undefined;
 }
 
-/**
- * A LoggedModelInfo includes logged model attributes,
- * tags, and registration info.
- */
+/** A LoggedModelInfo includes logged model attributes and tags. */
 export interface LoggedModelInfo {
   /** The unique identifier for the logged model. */
   modelId?: string | undefined;
@@ -850,7 +851,7 @@ export interface Metric {
   key?: string | undefined;
   /** The value of the metric. */
   value?: number | undefined;
-  /** The timestamp at which the metric was recorded. */
+  /** Time at which the metric was recorded, as a Unix timestamp in milliseconds. */
   timestamp?: bigint | undefined;
   /** The step at which the metric was logged. */
   step?: bigint | undefined;
@@ -961,7 +962,7 @@ export interface RunInfo {
    * be removed in a future MLflow version.
    */
   runUuid?: string | undefined;
-  /** The experiment ID. */
+  /** ID of the experiment that the run belongs to. */
   experimentId?: string | undefined;
   /** The name of the run. */
   runName?: string | undefined;
@@ -978,19 +979,17 @@ export interface RunInfo {
   /** Unix timestamp of when the run ended in milliseconds. */
   endTime?: bigint | undefined;
   /**
-   * URI of the directory where artifacts should be uploaded.
-   * This can be a local path (starting with "/"), or a distributed file system (DFS)
-   * path, like ``s3://bucket/directory`` or ``dbfs:/my/directory``.
-   * If not set, the local ``./mlruns`` directory is  chosen.
+   * URI of the directory where the run's artifacts are stored. MLflow sets it when the run is
+   * created, as the `artifact_location` of the run's experiment followed by `/<run_id>/artifacts`.
    */
   artifactUri?: string | undefined;
-  /** Current life cycle stage of the experiment : OneOf("active", "deleted") */
+  /** Current life cycle stage of the run: `active` or `deleted`. */
   lifecycleStage?: string | undefined;
 }
 
 /** Run inputs. */
 export interface RunInputs {
-  /** Run metrics. */
+  /** Datasets used as inputs to the run. */
   datasetInputs?: DatasetInput[] | undefined;
   /** Model inputs to the Run. */
   modelInputs?: ModelInput[] | undefined;
@@ -1313,13 +1312,102 @@ export interface UpdateRunResponse {
   runInfo?: RunInfo | undefined;
 }
 
+export const unmarshalCreateExperimentRequestSchema: z.ZodType<CreateExperimentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      artifact_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalExperimentTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      trace_location: z
+        .lazy(() => unmarshalExperimentTraceLocationSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      artifactLocation: d.artifact_location,
+      tags: d.tags,
+      traceLocation: d.trace_location,
+    }));
+
 export const unmarshalCreateExperimentResponseSchema: z.ZodType<CreateExperimentResponse> =
   z
     .object({
-      experiment_id: z.string().optional(),
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       experimentId: d.experiment_id,
+    }));
+
+export const unmarshalCreateIssueRequestSchema: z.ZodType<CreateIssueRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      issue: z
+        .lazy(() => unmarshalIssueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      issue_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      issue: d.issue,
+      issueId: d.issue_id,
+    }));
+
+export const unmarshalCreateLoggedModelRequestSchema: z.ZodType<CreateLoggedModelRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      params: z
+        .array(z.lazy(() => unmarshalLoggedModelParameterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalLoggedModelTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
+      name: d.name,
+      modelType: d.model_type,
+      sourceRunId: d.source_run_id,
+      params: d.params,
+      tags: d.tags,
     }));
 
 export const unmarshalCreateLoggedModelResponseSchema: z.ZodType<CreateLoggedModelResponse> =
@@ -1334,6 +1422,38 @@ export const unmarshalCreateLoggedModelResponseSchema: z.ZodType<CreateLoggedMod
       model: d.model,
     }));
 
+export const unmarshalCreateRunRequestSchema: z.ZodType<CreateRunRequest> = z
+  .object({
+    experiment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    start_time: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalRunTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    experimentId: d.experiment_id,
+    userId: d.user_id,
+    runName: d.run_name,
+    startTime: d.start_time,
+    tags: d.tags,
+  }));
+
 export const unmarshalCreateRunResponseSchema: z.ZodType<CreateRunResponse> = z
   .object({
     run: z
@@ -1347,12 +1467,30 @@ export const unmarshalCreateRunResponseSchema: z.ZodType<CreateRunResponse> = z
 
 export const unmarshalDatasetSchema: z.ZodType<Dataset> = z
   .object({
-    name: z.string().optional(),
-    digest: z.string().optional(),
-    source_type: z.string().optional(),
-    source: z.string().optional(),
-    schema: z.string().optional(),
-    profile: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    digest: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    profile: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1365,7 +1503,10 @@ export const unmarshalDatasetSchema: z.ZodType<Dataset> = z
 
 export const unmarshalDatasetInputSchema: z.ZodType<DatasetInput> = z
   .object({
-    tags: z.array(z.lazy(() => unmarshalInputTagSchema)).optional(),
+    tags: z
+      .array(z.lazy(() => unmarshalInputTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     dataset: z
       .lazy(() => unmarshalDatasetSchema)
       .nullish()
@@ -1376,45 +1517,157 @@ export const unmarshalDatasetInputSchema: z.ZodType<DatasetInput> = z
     dataset: d.dataset,
   }));
 
+export const unmarshalDeleteExperimentRequestSchema: z.ZodType<DeleteExperimentRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
+    }));
+
 export const unmarshalDeleteExperimentResponseSchema: z.ZodType<DeleteExperimentResponse> =
   z.object({});
+
+export const unmarshalDeleteLoggedModelRequestSchema: z.ZodType<DeleteLoggedModelRequest> =
+  z
+    .object({
+      model_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelId: d.model_id,
+    }));
 
 export const unmarshalDeleteLoggedModelResponseSchema: z.ZodType<DeleteLoggedModelResponse> =
   z.object({});
 
+export const unmarshalDeleteLoggedModelTagRequestSchema: z.ZodType<DeleteLoggedModelTagRequest> =
+  z
+    .object({
+      model_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelId: d.model_id,
+      tagKey: d.tag_key,
+    }));
+
 export const unmarshalDeleteLoggedModelTagResponseSchema: z.ZodType<DeleteLoggedModelTagResponse> =
   z.object({});
+
+export const unmarshalDeleteRunRequestSchema: z.ZodType<DeleteRunRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+  }));
 
 export const unmarshalDeleteRunResponseSchema: z.ZodType<DeleteRunResponse> =
   z.object({});
 
+export const unmarshalDeleteRunsRequestSchema: z.ZodType<DeleteRunsRequest> = z
+  .object({
+    experiment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_timestamp_millis: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_runs: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    experimentId: d.experiment_id,
+    maxTimestampMillis: d.max_timestamp_millis,
+    maxRuns: d.max_runs,
+  }));
+
 export const unmarshalDeleteRunsResponseSchema: z.ZodType<DeleteRunsResponse> =
   z
     .object({
-      runs_deleted: z.number().optional(),
+      runs_deleted: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       runsDeleted: d.runs_deleted,
     }));
+
+export const unmarshalDeleteTagRequestSchema: z.ZodType<DeleteTagRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    key: d.key,
+  }));
 
 export const unmarshalDeleteTagResponseSchema: z.ZodType<DeleteTagResponse> =
   z.object({});
 
 export const unmarshalExperimentSchema: z.ZodType<Experiment> = z
   .object({
-    experiment_id: z.string().optional(),
-    name: z.string().optional(),
-    artifact_location: z.string().optional(),
-    lifecycle_stage: z.string().optional(),
+    experiment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    artifact_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lifecycle_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_update_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    tags: z.array(z.lazy(() => unmarshalExperimentTagSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalExperimentTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     trace_location: z
       .lazy(() => unmarshalExperimentTraceLocationSchema)
       .nullish()
@@ -1433,8 +1686,14 @@ export const unmarshalExperimentSchema: z.ZodType<Experiment> = z
 
 export const unmarshalExperimentTagSchema: z.ZodType<ExperimentTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1446,7 +1705,8 @@ export const unmarshalExperimentTraceLocationSchema: z.ZodType<ExperimentTraceLo
     .object({
       uc_trace_location: z
         .lazy(() => unmarshalUcTraceLocationSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       location:
@@ -1460,18 +1720,42 @@ export const unmarshalExperimentTraceLocationSchema: z.ZodType<ExperimentTraceLo
 
 export const unmarshalFileInfoSchema: z.ZodType<FileInfo> = z
   .object({
-    path: z.string().optional(),
-    is_dir: z.boolean().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_dir: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     file_size: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
     isDir: d.is_dir,
     fileSize: d.file_size,
   }));
+
+export const unmarshalFinalizeLoggedModelRequestSchema: z.ZodType<FinalizeLoggedModelRequest> =
+  z
+    .object({
+      model_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelId: d.model_id,
+      status: d.status,
+    }));
 
 export const unmarshalFinalizeLoggedModelResponseSchema: z.ZodType<FinalizeLoggedModelResponse> =
   z
@@ -1483,6 +1767,18 @@ export const unmarshalFinalizeLoggedModelResponseSchema: z.ZodType<FinalizeLogge
     })
     .transform(d => ({
       model: d.model,
+    }));
+
+export const unmarshalGetExperimentByNameRequestSchema: z.ZodType<GetExperimentByNameRequest> =
+  z
+    .object({
+      experiment_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentName: d.experiment_name,
     }));
 
 export const unmarshalGetExperimentByNameResponseSchema: z.ZodType<GetExperimentByNameResponse> =
@@ -1497,6 +1793,18 @@ export const unmarshalGetExperimentByNameResponseSchema: z.ZodType<GetExperiment
       experiment: d.experiment,
     }));
 
+export const unmarshalGetExperimentRequestSchema: z.ZodType<GetExperimentRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
+    }));
+
 export const unmarshalGetExperimentResponseSchema: z.ZodType<GetExperimentResponse> =
   z
     .object({
@@ -1504,11 +1812,37 @@ export const unmarshalGetExperimentResponseSchema: z.ZodType<GetExperimentRespon
         .lazy(() => unmarshalExperimentSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      runs: z.array(z.lazy(() => unmarshalRunInfoSchema)).optional(),
+      runs: z
+        .array(z.lazy(() => unmarshalRunInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       experiment: d.experiment,
       runs: d.runs,
+    }));
+
+export const unmarshalGetIssueRequestSchema: z.ZodType<GetIssueRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalGetLoggedModelRequestSchema: z.ZodType<GetLoggedModelRequest> =
+  z
+    .object({
+      model_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelId: d.model_id,
     }));
 
 export const unmarshalGetLoggedModelResponseSchema: z.ZodType<GetLoggedModelResponse> =
@@ -1526,13 +1860,35 @@ export const unmarshalGetLoggedModelResponseSchema: z.ZodType<GetLoggedModelResp
 export const unmarshalGetMetricHistoryResponseSchema: z.ZodType<GetMetricHistoryResponse> =
   z
     .object({
-      metrics: z.array(z.lazy(() => unmarshalMetricSchema)).optional(),
-      next_page_token: z.string().optional(),
+      metrics: z
+        .array(z.lazy(() => unmarshalMetricSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       metrics: d.metrics,
       nextPageToken: d.next_page_token,
     }));
+
+export const unmarshalGetRunRequestSchema: z.ZodType<GetRunRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_uuid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    runUuid: d.run_uuid,
+  }));
 
 export const unmarshalGetRunResponseSchema: z.ZodType<GetRunResponse> = z
   .object({
@@ -1547,8 +1903,14 @@ export const unmarshalGetRunResponseSchema: z.ZodType<GetRunResponse> = z
 
 export const unmarshalInputTagSchema: z.ZodType<InputTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1557,31 +1919,73 @@ export const unmarshalInputTagSchema: z.ZodType<InputTag> = z
 
 export const unmarshalIssueSchema: z.ZodType<Issue> = z
   .object({
-    name: z.string().optional(),
-    issue_id: z.string().optional(),
-    title: z.string().optional(),
-    description: z.string().optional(),
-    status: z.string().optional(),
-    severity: z.string().optional(),
-    categories: z.array(z.string()).optional(),
-    tags: z.record(z.string(), z.string()).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    issue_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    title: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    severity: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    categories: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     last_seen_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    source_type: z.string().optional(),
-    source_id: z.string().optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    last_updated_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    metadata: z.record(z.string(), z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    metadata: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1602,12 +2006,64 @@ export const unmarshalIssueSchema: z.ZodType<Issue> = z
     metadata: d.metadata,
   }));
 
+export const unmarshalIssueTagFilterSchema: z.ZodType<IssueTagFilter> = z
+  .object({
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    values: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    key: d.key,
+    values: d.values,
+  }));
+
+export const unmarshalListArtifactsRequestSchema: z.ZodType<ListArtifactsRequest> =
+  z
+    .object({
+      run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_uuid: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      runId: d.run_id,
+      runUuid: d.run_uuid,
+      path: d.path,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListArtifactsResponseSchema: z.ZodType<ListArtifactsResponse> =
   z
     .object({
-      root_uri: z.string().optional(),
-      files: z.array(z.lazy(() => unmarshalFileInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      root_uri: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      files: z
+        .array(z.lazy(() => unmarshalFileInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       rootUri: d.root_uri,
@@ -1615,34 +2071,272 @@ export const unmarshalListArtifactsResponseSchema: z.ZodType<ListArtifactsRespon
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListExperimentsRequestSchema: z.ZodType<ListExperimentsRequest> =
+  z
+    .object({
+      view_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      viewType: d.view_type,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListExperimentsResponseSchema: z.ZodType<ListExperimentsResponse> =
   z
     .object({
-      experiments: z.array(z.lazy(() => unmarshalExperimentSchema)).optional(),
-      next_page_token: z.string().optional(),
+      experiments: z
+        .array(z.lazy(() => unmarshalExperimentSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       experiments: d.experiments,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListMetricHistoryRequestSchema: z.ZodType<ListMetricHistoryRequest> =
+  z
+    .object({
+      run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_uuid: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metric_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      runId: d.run_id,
+      runUuid: d.run_uuid,
+      metricKey: d.metric_key,
+      pageToken: d.page_token,
+      maxResults: d.max_results,
+    }));
+
+export const unmarshalLogBatchRequestSchema: z.ZodType<LogBatchRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metrics: z
+      .array(z.lazy(() => unmarshalMetricSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    params: z
+      .array(z.lazy(() => unmarshalParamSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalRunTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    metrics: d.metrics,
+    params: d.params,
+    tags: d.tags,
+  }));
+
 export const unmarshalLogBatchResponseSchema: z.ZodType<LogBatchResponse> =
   z.object({});
+
+export const unmarshalLogInputsRequestSchema: z.ZodType<LogInputsRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    datasets: z
+      .array(z.lazy(() => unmarshalDatasetInputSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    models: z
+      .array(z.lazy(() => unmarshalModelInputSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    datasets: d.datasets,
+    models: d.models,
+  }));
 
 export const unmarshalLogInputsResponseSchema: z.ZodType<LogInputsResponse> =
   z.object({});
 
+export const unmarshalLogLoggedModelParamsRequestSchema: z.ZodType<LogLoggedModelParamsRequest> =
+  z
+    .object({
+      model_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      params: z
+        .array(z.lazy(() => unmarshalLoggedModelParameterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelId: d.model_id,
+      params: d.params,
+    }));
+
 export const unmarshalLogLoggedModelParamsResponseSchema: z.ZodType<LogLoggedModelParamsResponse> =
   z.object({});
+
+export const unmarshalLogMetricRequestSchema: z.ZodType<LogMetricRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_uuid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    timestamp: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    step: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    model_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dataset_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dataset_digest: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    runUuid: d.run_uuid,
+    key: d.key,
+    value: d.value,
+    timestamp: d.timestamp,
+    step: d.step,
+    modelId: d.model_id,
+    datasetName: d.dataset_name,
+    datasetDigest: d.dataset_digest,
+  }));
 
 export const unmarshalLogMetricResponseSchema: z.ZodType<LogMetricResponse> =
   z.object({});
 
+export const unmarshalLogModelRequestSchema: z.ZodType<LogModelRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    model_json: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    modelJson: d.model_json,
+  }));
+
 export const unmarshalLogModelResponseSchema: z.ZodType<LogModelResponse> =
   z.object({});
 
+export const unmarshalLogOutputsRequestSchema: z.ZodType<LogOutputsRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    models: z
+      .array(z.lazy(() => unmarshalModelOutputSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    models: d.models,
+  }));
+
 export const unmarshalLogOutputsResponseSchema: z.ZodType<LogOutputsResponse> =
   z.object({});
+
+export const unmarshalLogParamRequestSchema: z.ZodType<LogParamRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_uuid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    runUuid: d.run_uuid,
+    key: d.key,
+    value: d.value,
+  }));
 
 export const unmarshalLogParamResponseSchema: z.ZodType<LogParamResponse> =
   z.object({});
@@ -1667,8 +2361,12 @@ export const unmarshalLoggedModelDataSchema: z.ZodType<LoggedModelData> = z
   .object({
     params: z
       .array(z.lazy(() => unmarshalLoggedModelParameterSchema))
-      .optional(),
-    metrics: z.array(z.lazy(() => unmarshalMetricSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    metrics: z
+      .array(z.lazy(() => unmarshalMetricSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     params: d.params,
@@ -1677,27 +2375,57 @@ export const unmarshalLoggedModelDataSchema: z.ZodType<LoggedModelData> = z
 
 export const unmarshalLoggedModelInfoSchema: z.ZodType<LoggedModelInfo> = z
   .object({
-    model_id: z.string().optional(),
-    experiment_id: z.string().optional(),
-    name: z.string().optional(),
+    model_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    experiment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_timestamp_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    artifact_uri: z.string().optional(),
-    status: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    artifact_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creator_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    model_type: z.string().optional(),
-    source_run_id: z.string().optional(),
-    status_message: z.string().optional(),
-    tags: z.array(z.lazy(() => unmarshalLoggedModelTagSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    model_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalLoggedModelTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     modelId: d.model_id,
@@ -1717,8 +2445,14 @@ export const unmarshalLoggedModelInfoSchema: z.ZodType<LoggedModelInfo> = z
 export const unmarshalLoggedModelParameterSchema: z.ZodType<LoggedModelParameter> =
   z
     .object({
-      key: z.string().optional(),
-      value: z.string().optional(),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       key: d.key,
@@ -1727,8 +2461,14 @@ export const unmarshalLoggedModelParameterSchema: z.ZodType<LoggedModelParameter
 
 export const unmarshalLoggedModelTagSchema: z.ZodType<LoggedModelTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1737,20 +2477,41 @@ export const unmarshalLoggedModelTagSchema: z.ZodType<LoggedModelTag> = z
 
 export const unmarshalMetricSchema: z.ZodType<Metric> = z
   .object({
-    key: z.string().optional(),
-    value: z.number().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
     timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     step: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    dataset_name: z.string().optional(),
-    dataset_digest: z.string().optional(),
-    model_id: z.string().optional(),
-    run_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    dataset_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dataset_digest: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    model_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1765,32 +2526,109 @@ export const unmarshalMetricSchema: z.ZodType<Metric> = z
 
 export const unmarshalModelInputSchema: z.ZodType<ModelInput> = z
   .object({
-    model_id: z.string().optional(),
+    model_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     modelId: d.model_id,
   }));
 
+export const unmarshalModelOutputSchema: z.ZodType<ModelOutput> = z
+  .object({
+    model_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    step: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    modelId: d.model_id,
+    step: d.step,
+  }));
+
 export const unmarshalParamSchema: z.ZodType<Param> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
     value: d.value,
   }));
 
+export const unmarshalRestoreExperimentRequestSchema: z.ZodType<RestoreExperimentRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
+    }));
+
 export const unmarshalRestoreExperimentResponseSchema: z.ZodType<RestoreExperimentResponse> =
   z.object({});
+
+export const unmarshalRestoreRunRequestSchema: z.ZodType<RestoreRunRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+  }));
 
 export const unmarshalRestoreRunResponseSchema: z.ZodType<RestoreRunResponse> =
   z.object({});
 
+export const unmarshalRestoreRunsRequestSchema: z.ZodType<RestoreRunsRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_timestamp_millis: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_runs: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
+      minTimestampMillis: d.min_timestamp_millis,
+      maxRuns: d.max_runs,
+    }));
+
 export const unmarshalRestoreRunsResponseSchema: z.ZodType<RestoreRunsResponse> =
   z
     .object({
-      runs_restored: z.number().optional(),
+      runs_restored: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       runsRestored: d.runs_restored,
@@ -1819,9 +2657,18 @@ export const unmarshalRunSchema: z.ZodType<Run> = z
 
 export const unmarshalRunDataSchema: z.ZodType<RunData> = z
   .object({
-    metrics: z.array(z.lazy(() => unmarshalMetricSchema)).optional(),
-    params: z.array(z.lazy(() => unmarshalParamSchema)).optional(),
-    tags: z.array(z.lazy(() => unmarshalRunTagSchema)).optional(),
+    metrics: z
+      .array(z.lazy(() => unmarshalMetricSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    params: z
+      .array(z.lazy(() => unmarshalParamSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalRunTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     metrics: d.metrics,
@@ -1831,22 +2678,48 @@ export const unmarshalRunDataSchema: z.ZodType<RunData> = z
 
 export const unmarshalRunInfoSchema: z.ZodType<RunInfo> = z
   .object({
-    run_id: z.string().optional(),
-    run_uuid: z.string().optional(),
-    experiment_id: z.string().optional(),
-    run_name: z.string().optional(),
-    user_id: z.string().optional(),
-    status: z.string().optional(),
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_uuid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    experiment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    artifact_uri: z.string().optional(),
-    lifecycle_stage: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    artifact_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lifecycle_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     runId: d.run_id,
@@ -1865,8 +2738,12 @@ export const unmarshalRunInputsSchema: z.ZodType<RunInputs> = z
   .object({
     dataset_inputs: z
       .array(z.lazy(() => unmarshalDatasetInputSchema))
-      .optional(),
-    model_inputs: z.array(z.lazy(() => unmarshalModelInputSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    model_inputs: z
+      .array(z.lazy(() => unmarshalModelInputSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     datasetInputs: d.dataset_inputs,
@@ -1875,31 +2752,149 @@ export const unmarshalRunInputsSchema: z.ZodType<RunInputs> = z
 
 export const unmarshalRunTagSchema: z.ZodType<RunTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
     value: d.value,
   }));
 
+export const unmarshalSearchExperimentsRequestSchema: z.ZodType<SearchExperimentsRequest> =
+  z
+    .object({
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      view_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+      filter: d.filter,
+      orderBy: d.order_by,
+      viewType: d.view_type,
+    }));
+
 export const unmarshalSearchExperimentsResponseSchema: z.ZodType<SearchExperimentsResponse> =
   z
     .object({
-      experiments: z.array(z.lazy(() => unmarshalExperimentSchema)).optional(),
-      next_page_token: z.string().optional(),
+      experiments: z
+        .array(z.lazy(() => unmarshalExperimentSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       experiments: d.experiments,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalSearchIssuesRequestSchema: z.ZodType<SearchIssuesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      statuses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      severities: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      categories: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_filters: z
+        .array(z.lazy(() => unmarshalIssueTagFilterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      sort_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sort_order: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      query: d.query,
+      statuses: d.statuses,
+      severities: d.severities,
+      categories: d.categories,
+      tagFilters: d.tag_filters,
+      sortKey: d.sort_key,
+      sortOrder: d.sort_order,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      view: d.view,
+    }));
+
 export const unmarshalSearchIssuesResponseSchema: z.ZodType<SearchIssuesResponse> =
   z
     .object({
-      issues: z.array(z.lazy(() => unmarshalIssueSchema)).optional(),
-      next_page_token: z.string().optional(),
-      total_size: z.number().optional(),
+      issues: z
+        .array(z.lazy(() => unmarshalIssueSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       issues: d.issues,
@@ -1907,43 +2902,253 @@ export const unmarshalSearchIssuesResponseSchema: z.ZodType<SearchIssuesResponse
       totalSize: d.total_size,
     }));
 
+export const unmarshalSearchLoggedModelsRequestSchema: z.ZodType<SearchLoggedModelsRequest> =
+  z
+    .object({
+      experiment_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      datasets: z
+        .array(z.lazy(() => unmarshalSearchLoggedModelsRequest_DatasetSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .array(z.lazy(() => unmarshalSearchLoggedModelsRequest_OrderBySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentIds: d.experiment_ids,
+      filter: d.filter,
+      datasets: d.datasets,
+      maxResults: d.max_results,
+      orderBy: d.order_by,
+      pageToken: d.page_token,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSearchLoggedModelsRequest_DatasetSchema: z.ZodType<SearchLoggedModelsRequest_Dataset> =
+  z
+    .object({
+      dataset_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataset_digest: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      datasetName: d.dataset_name,
+      datasetDigest: d.dataset_digest,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSearchLoggedModelsRequest_OrderBySchema: z.ZodType<SearchLoggedModelsRequest_OrderBy> =
+  z
+    .object({
+      field_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ascending: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataset_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataset_digest: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fieldName: d.field_name,
+      ascending: d.ascending,
+      datasetName: d.dataset_name,
+      datasetDigest: d.dataset_digest,
+    }));
+
 export const unmarshalSearchLoggedModelsResponseSchema: z.ZodType<SearchLoggedModelsResponse> =
   z
     .object({
-      models: z.array(z.lazy(() => unmarshalLoggedModelSchema)).optional(),
-      next_page_token: z.string().optional(),
+      models: z
+        .array(z.lazy(() => unmarshalLoggedModelSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       models: d.models,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalSearchRunsRequestSchema: z.ZodType<SearchRunsRequest> = z
+  .object({
+    experiment_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    filter: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_view_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_results: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    order_by: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    experimentIds: d.experiment_ids,
+    filter: d.filter,
+    runViewType: d.run_view_type,
+    maxResults: d.max_results,
+    orderBy: d.order_by,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalSearchRunsResponseSchema: z.ZodType<SearchRunsResponse> =
   z
     .object({
-      runs: z.array(z.lazy(() => unmarshalRunSchema)).optional(),
-      next_page_token: z.string().optional(),
+      runs: z
+        .array(z.lazy(() => unmarshalRunSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       runs: d.runs,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalSetExperimentTagRequestSchema: z.ZodType<SetExperimentTagRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
+      key: d.key,
+      value: d.value,
+    }));
+
 export const unmarshalSetExperimentTagResponseSchema: z.ZodType<SetExperimentTagResponse> =
   z.object({});
 
+export const unmarshalSetLoggedModelTagsRequestSchema: z.ZodType<SetLoggedModelTagsRequest> =
+  z
+    .object({
+      model_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalLoggedModelTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelId: d.model_id,
+      tags: d.tags,
+    }));
+
 export const unmarshalSetLoggedModelTagsResponseSchema: z.ZodType<SetLoggedModelTagsResponse> =
   z.object({});
+
+export const unmarshalSetTagRequestSchema: z.ZodType<SetTagRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_uuid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    runUuid: d.run_uuid,
+    key: d.key,
+    value: d.value,
+  }));
 
 export const unmarshalSetTagResponseSchema: z.ZodType<SetTagResponse> =
   z.object({});
 
 export const unmarshalUcTraceLocationSchema: z.ZodType<UcTraceLocation> = z
   .object({
-    catalog: z.string().optional(),
-    schema: z.string().optional(),
-    table_prefix: z.string().optional(),
-    effective_table_prefix: z.string().optional(),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_prefix: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_table_prefix: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     catalog: d.catalog,
@@ -1952,8 +3157,75 @@ export const unmarshalUcTraceLocationSchema: z.ZodType<UcTraceLocation> = z
     effectiveTablePrefix: d.effective_table_prefix,
   }));
 
+export const unmarshalUpdateExperimentRequestSchema: z.ZodType<UpdateExperimentRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
+      newName: d.new_name,
+    }));
+
 export const unmarshalUpdateExperimentResponseSchema: z.ZodType<UpdateExperimentResponse> =
   z.object({});
+
+export const unmarshalUpdateIssueRequestSchema: z.ZodType<UpdateIssueRequest> =
+  z
+    .object({
+      issue: z
+        .lazy(() => unmarshalIssueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Issue>(s, issueFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      issue: d.issue,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateRunRequestSchema: z.ZodType<UpdateRunRequest> = z
+  .object({
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_uuid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    end_time: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    runId: d.run_id,
+    runUuid: d.run_uuid,
+    status: d.status,
+    endTime: d.end_time,
+    runName: d.run_name,
+  }));
 
 export const unmarshalUpdateRunResponseSchema: z.ZodType<UpdateRunResponse> = z
   .object({
@@ -1982,6 +3254,26 @@ export const marshalCreateExperimentRequestSchema: z.ZodType = z
     trace_location: d.traceLocation,
   }));
 
+export const marshalCreateExperimentResponseSchema: z.ZodType = z
+  .object({
+    experimentId: z.string().optional(),
+  })
+  .transform(d => ({
+    experiment_id: d.experimentId,
+  }));
+
+export const marshalCreateIssueRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    issue: z.lazy(() => marshalIssueSchema).optional(),
+    issueId: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    issue: d.issue,
+    issue_id: d.issueId,
+  }));
+
 export const marshalCreateLoggedModelRequestSchema: z.ZodType = z
   .object({
     experimentId: z.string().optional(),
@@ -2000,6 +3292,14 @@ export const marshalCreateLoggedModelRequestSchema: z.ZodType = z
     tags: d.tags,
   }));
 
+export const marshalCreateLoggedModelResponseSchema: z.ZodType = z
+  .object({
+    model: z.lazy(() => marshalLoggedModelSchema).optional(),
+  })
+  .transform(d => ({
+    model: d.model,
+  }));
+
 export const marshalCreateRunRequestSchema: z.ZodType = z
   .object({
     experimentId: z.string().optional(),
@@ -2014,6 +3314,14 @@ export const marshalCreateRunRequestSchema: z.ZodType = z
     run_name: d.runName,
     start_time: d.startTime,
     tags: d.tags,
+  }));
+
+export const marshalCreateRunResponseSchema: z.ZodType = z
+  .object({
+    run: z.lazy(() => marshalRunSchema).optional(),
+  })
+  .transform(d => ({
+    run: d.run,
   }));
 
 export const marshalDatasetSchema: z.ZodType = z
@@ -2052,6 +3360,32 @@ export const marshalDeleteExperimentRequestSchema: z.ZodType = z
     experiment_id: d.experimentId,
   }));
 
+export const marshalDeleteExperimentResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteLoggedModelRequestSchema: z.ZodType = z
+  .object({
+    modelId: z.string().optional(),
+  })
+  .transform(d => ({
+    model_id: d.modelId,
+  }));
+
+export const marshalDeleteLoggedModelResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteLoggedModelTagRequestSchema: z.ZodType = z
+  .object({
+    modelId: z.string().optional(),
+    tagKey: z.string().optional(),
+  })
+  .transform(d => ({
+    model_id: d.modelId,
+    tag_key: d.tagKey,
+  }));
+
+export const marshalDeleteLoggedModelTagResponseSchema: z.ZodType = z.object(
+  {}
+);
+
 export const marshalDeleteRunRequestSchema: z.ZodType = z
   .object({
     runId: z.string().optional(),
@@ -2060,16 +3394,26 @@ export const marshalDeleteRunRequestSchema: z.ZodType = z
     run_id: d.runId,
   }));
 
+export const marshalDeleteRunResponseSchema: z.ZodType = z.object({});
+
 export const marshalDeleteRunsRequestSchema: z.ZodType = z
   .object({
     experimentId: z.string().optional(),
     maxTimestampMillis: z.bigint().optional(),
-    maxRuns: z.number().optional(),
+    maxRuns: z.number().int().optional(),
   })
   .transform(d => ({
     experiment_id: d.experimentId,
     max_timestamp_millis: d.maxTimestampMillis,
     max_runs: d.maxRuns,
+  }));
+
+export const marshalDeleteRunsResponseSchema: z.ZodType = z
+  .object({
+    runsDeleted: z.number().int().optional(),
+  })
+  .transform(d => ({
+    runs_deleted: d.runsDeleted,
   }));
 
 export const marshalDeleteTagRequestSchema: z.ZodType = z
@@ -2080,6 +3424,32 @@ export const marshalDeleteTagRequestSchema: z.ZodType = z
   .transform(d => ({
     run_id: d.runId,
     key: d.key,
+  }));
+
+export const marshalDeleteTagResponseSchema: z.ZodType = z.object({});
+
+export const marshalExperimentSchema: z.ZodType = z
+  .object({
+    experimentId: z.string().optional(),
+    name: z.string().optional(),
+    artifactLocation: z.string().optional(),
+    lifecycleStage: z.string().optional(),
+    lastUpdateTime: z.bigint().optional(),
+    creationTime: z.bigint().optional(),
+    tags: z.array(z.lazy(() => marshalExperimentTagSchema)).optional(),
+    traceLocation: z
+      .lazy(() => marshalExperimentTraceLocationSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    experiment_id: d.experimentId,
+    name: d.name,
+    artifact_location: d.artifactLocation,
+    lifecycle_stage: d.lifecycleStage,
+    last_update_time: d.lastUpdateTime,
+    creation_time: d.creationTime,
+    tags: d.tags,
+    trace_location: d.traceLocation,
   }));
 
 export const marshalExperimentTagSchema: z.ZodType = z
@@ -2109,6 +3479,18 @@ export const marshalExperimentTraceLocationSchema: z.ZodType = z
     }),
   }));
 
+export const marshalFileInfoSchema: z.ZodType = z
+  .object({
+    path: z.string().optional(),
+    isDir: z.boolean().optional(),
+    fileSize: z.bigint().optional(),
+  })
+  .transform(d => ({
+    path: d.path,
+    is_dir: d.isDir,
+    file_size: d.fileSize,
+  }));
+
 export const marshalFinalizeLoggedModelRequestSchema: z.ZodType = z
   .object({
     modelId: z.string().optional(),
@@ -2117,6 +3499,100 @@ export const marshalFinalizeLoggedModelRequestSchema: z.ZodType = z
   .transform(d => ({
     model_id: d.modelId,
     status: d.status,
+  }));
+
+export const marshalFinalizeLoggedModelResponseSchema: z.ZodType = z
+  .object({
+    model: z.lazy(() => marshalLoggedModelSchema).optional(),
+  })
+  .transform(d => ({
+    model: d.model,
+  }));
+
+export const marshalGetExperimentByNameRequestSchema: z.ZodType = z
+  .object({
+    experimentName: z.string().optional(),
+  })
+  .transform(d => ({
+    experiment_name: d.experimentName,
+  }));
+
+export const marshalGetExperimentByNameResponseSchema: z.ZodType = z
+  .object({
+    experiment: z.lazy(() => marshalExperimentSchema).optional(),
+  })
+  .transform(d => ({
+    experiment: d.experiment,
+  }));
+
+export const marshalGetExperimentRequestSchema: z.ZodType = z
+  .object({
+    experimentId: z.string().optional(),
+  })
+  .transform(d => ({
+    experiment_id: d.experimentId,
+  }));
+
+export const marshalGetExperimentResponseSchema: z.ZodType = z
+  .object({
+    experiment: z.lazy(() => marshalExperimentSchema).optional(),
+    runs: z.array(z.lazy(() => marshalRunInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    experiment: d.experiment,
+    runs: d.runs,
+  }));
+
+export const marshalGetIssueRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetLoggedModelRequestSchema: z.ZodType = z
+  .object({
+    modelId: z.string().optional(),
+  })
+  .transform(d => ({
+    model_id: d.modelId,
+  }));
+
+export const marshalGetLoggedModelResponseSchema: z.ZodType = z
+  .object({
+    model: z.lazy(() => marshalLoggedModelSchema).optional(),
+  })
+  .transform(d => ({
+    model: d.model,
+  }));
+
+export const marshalGetMetricHistoryResponseSchema: z.ZodType = z
+  .object({
+    metrics: z.array(z.lazy(() => marshalMetricSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    metrics: d.metrics,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGetRunRequestSchema: z.ZodType = z
+  .object({
+    runId: z.string().optional(),
+    runUuid: z.string().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    run_uuid: d.runUuid,
+  }));
+
+export const marshalGetRunResponseSchema: z.ZodType = z
+  .object({
+    run: z.lazy(() => marshalRunSchema).optional(),
+  })
+  .transform(d => ({
+    run: d.run,
   }));
 
 export const marshalInputTagSchema: z.ZodType = z
@@ -2186,6 +3662,70 @@ export const marshalIssueTagFilterSchema: z.ZodType = z
     values: d.values,
   }));
 
+export const marshalListArtifactsRequestSchema: z.ZodType = z
+  .object({
+    runId: z.string().optional(),
+    runUuid: z.string().optional(),
+    path: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    run_uuid: d.runUuid,
+    path: d.path,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListArtifactsResponseSchema: z.ZodType = z
+  .object({
+    rootUri: z.string().optional(),
+    files: z.array(z.lazy(() => marshalFileInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    root_uri: d.rootUri,
+    files: d.files,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListExperimentsRequestSchema: z.ZodType = z
+  .object({
+    viewType: z.string().optional(),
+    maxResults: z.bigint().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    view_type: d.viewType,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListExperimentsResponseSchema: z.ZodType = z
+  .object({
+    experiments: z.array(z.lazy(() => marshalExperimentSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    experiments: d.experiments,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListMetricHistoryRequestSchema: z.ZodType = z
+  .object({
+    runId: z.string().optional(),
+    runUuid: z.string().optional(),
+    metricKey: z.string().optional(),
+    pageToken: z.string().optional(),
+    maxResults: z.number().int().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    run_uuid: d.runUuid,
+    metric_key: d.metricKey,
+    page_token: d.pageToken,
+    max_results: d.maxResults,
+  }));
+
 export const marshalLogBatchRequestSchema: z.ZodType = z
   .object({
     runId: z.string().optional(),
@@ -2200,6 +3740,8 @@ export const marshalLogBatchRequestSchema: z.ZodType = z
     tags: d.tags,
   }));
 
+export const marshalLogBatchResponseSchema: z.ZodType = z.object({});
+
 export const marshalLogInputsRequestSchema: z.ZodType = z
   .object({
     runId: z.string().optional(),
@@ -2212,6 +3754,8 @@ export const marshalLogInputsRequestSchema: z.ZodType = z
     models: d.models,
   }));
 
+export const marshalLogInputsResponseSchema: z.ZodType = z.object({});
+
 export const marshalLogLoggedModelParamsRequestSchema: z.ZodType = z
   .object({
     modelId: z.string().optional(),
@@ -2221,6 +3765,10 @@ export const marshalLogLoggedModelParamsRequestSchema: z.ZodType = z
     model_id: d.modelId,
     params: d.params,
   }));
+
+export const marshalLogLoggedModelParamsResponseSchema: z.ZodType = z.object(
+  {}
+);
 
 export const marshalLogMetricRequestSchema: z.ZodType = z
   .object({
@@ -2246,6 +3794,8 @@ export const marshalLogMetricRequestSchema: z.ZodType = z
     dataset_digest: d.datasetDigest,
   }));
 
+export const marshalLogMetricResponseSchema: z.ZodType = z.object({});
+
 export const marshalLogModelRequestSchema: z.ZodType = z
   .object({
     runId: z.string().optional(),
@@ -2256,6 +3806,8 @@ export const marshalLogModelRequestSchema: z.ZodType = z
     model_json: d.modelJson,
   }));
 
+export const marshalLogModelResponseSchema: z.ZodType = z.object({});
+
 export const marshalLogOutputsRequestSchema: z.ZodType = z
   .object({
     runId: z.string().optional(),
@@ -2265,6 +3817,8 @@ export const marshalLogOutputsRequestSchema: z.ZodType = z
     run_id: d.runId,
     models: d.models,
   }));
+
+export const marshalLogOutputsResponseSchema: z.ZodType = z.object({});
 
 export const marshalLogParamRequestSchema: z.ZodType = z
   .object({
@@ -2278,6 +3832,58 @@ export const marshalLogParamRequestSchema: z.ZodType = z
     run_uuid: d.runUuid,
     key: d.key,
     value: d.value,
+  }));
+
+export const marshalLogParamResponseSchema: z.ZodType = z.object({});
+
+export const marshalLoggedModelSchema: z.ZodType = z
+  .object({
+    info: z.lazy(() => marshalLoggedModelInfoSchema).optional(),
+    data: z.lazy(() => marshalLoggedModelDataSchema).optional(),
+  })
+  .transform(d => ({
+    info: d.info,
+    data: d.data,
+  }));
+
+export const marshalLoggedModelDataSchema: z.ZodType = z
+  .object({
+    params: z.array(z.lazy(() => marshalLoggedModelParameterSchema)).optional(),
+    metrics: z.array(z.lazy(() => marshalMetricSchema)).optional(),
+  })
+  .transform(d => ({
+    params: d.params,
+    metrics: d.metrics,
+  }));
+
+export const marshalLoggedModelInfoSchema: z.ZodType = z
+  .object({
+    modelId: z.string().optional(),
+    experimentId: z.string().optional(),
+    name: z.string().optional(),
+    creationTimestampMs: z.bigint().optional(),
+    lastUpdatedTimestampMs: z.bigint().optional(),
+    artifactUri: z.string().optional(),
+    status: z.string().optional(),
+    creatorId: z.bigint().optional(),
+    modelType: z.string().optional(),
+    sourceRunId: z.string().optional(),
+    statusMessage: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalLoggedModelTagSchema)).optional(),
+  })
+  .transform(d => ({
+    model_id: d.modelId,
+    experiment_id: d.experimentId,
+    name: d.name,
+    creation_timestamp_ms: d.creationTimestampMs,
+    last_updated_timestamp_ms: d.lastUpdatedTimestampMs,
+    artifact_uri: d.artifactUri,
+    status: d.status,
+    creator_id: d.creatorId,
+    model_type: d.modelType,
+    source_run_id: d.sourceRunId,
+    status_message: d.statusMessage,
+    tags: d.tags,
   }));
 
 export const marshalLoggedModelParameterSchema: z.ZodType = z
@@ -2358,6 +3964,8 @@ export const marshalRestoreExperimentRequestSchema: z.ZodType = z
     experiment_id: d.experimentId,
   }));
 
+export const marshalRestoreExperimentResponseSchema: z.ZodType = z.object({});
+
 export const marshalRestoreRunRequestSchema: z.ZodType = z
   .object({
     runId: z.string().optional(),
@@ -2366,16 +3974,86 @@ export const marshalRestoreRunRequestSchema: z.ZodType = z
     run_id: d.runId,
   }));
 
+export const marshalRestoreRunResponseSchema: z.ZodType = z.object({});
+
 export const marshalRestoreRunsRequestSchema: z.ZodType = z
   .object({
     experimentId: z.string().optional(),
     minTimestampMillis: z.bigint().optional(),
-    maxRuns: z.number().optional(),
+    maxRuns: z.number().int().optional(),
   })
   .transform(d => ({
     experiment_id: d.experimentId,
     min_timestamp_millis: d.minTimestampMillis,
     max_runs: d.maxRuns,
+  }));
+
+export const marshalRestoreRunsResponseSchema: z.ZodType = z
+  .object({
+    runsRestored: z.number().int().optional(),
+  })
+  .transform(d => ({
+    runs_restored: d.runsRestored,
+  }));
+
+export const marshalRunSchema: z.ZodType = z
+  .object({
+    info: z.lazy(() => marshalRunInfoSchema).optional(),
+    data: z.lazy(() => marshalRunDataSchema).optional(),
+    inputs: z.lazy(() => marshalRunInputsSchema).optional(),
+  })
+  .transform(d => ({
+    info: d.info,
+    data: d.data,
+    inputs: d.inputs,
+  }));
+
+export const marshalRunDataSchema: z.ZodType = z
+  .object({
+    metrics: z.array(z.lazy(() => marshalMetricSchema)).optional(),
+    params: z.array(z.lazy(() => marshalParamSchema)).optional(),
+    tags: z.array(z.lazy(() => marshalRunTagSchema)).optional(),
+  })
+  .transform(d => ({
+    metrics: d.metrics,
+    params: d.params,
+    tags: d.tags,
+  }));
+
+export const marshalRunInfoSchema: z.ZodType = z
+  .object({
+    runId: z.string().optional(),
+    runUuid: z.string().optional(),
+    experimentId: z.string().optional(),
+    runName: z.string().optional(),
+    userId: z.string().optional(),
+    status: z.string().optional(),
+    startTime: z.bigint().optional(),
+    endTime: z.bigint().optional(),
+    artifactUri: z.string().optional(),
+    lifecycleStage: z.string().optional(),
+  })
+  .transform(d => ({
+    run_id: d.runId,
+    run_uuid: d.runUuid,
+    experiment_id: d.experimentId,
+    run_name: d.runName,
+    user_id: d.userId,
+    status: d.status,
+    start_time: d.startTime,
+    end_time: d.endTime,
+    artifact_uri: d.artifactUri,
+    lifecycle_stage: d.lifecycleStage,
+  }));
+
+export const marshalRunInputsSchema: z.ZodType = z
+  .object({
+    datasetInputs: z.array(z.lazy(() => marshalDatasetInputSchema)).optional(),
+    modelInputs: z.array(z.lazy(() => marshalModelInputSchema)).optional(),
+  })
+  .transform(d => ({
+    dataset_inputs: d.datasetInputs,
+    model_inputs: d.modelInputs,
   }));
 
 export const marshalRunTagSchema: z.ZodType = z
@@ -2404,6 +4082,16 @@ export const marshalSearchExperimentsRequestSchema: z.ZodType = z
     view_type: d.viewType,
   }));
 
+export const marshalSearchExperimentsResponseSchema: z.ZodType = z
+  .object({
+    experiments: z.array(z.lazy(() => marshalExperimentSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    experiments: d.experiments,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalSearchIssuesRequestSchema: z.ZodType = z
   .object({
     parent: z.string().optional(),
@@ -2414,7 +4102,7 @@ export const marshalSearchIssuesRequestSchema: z.ZodType = z
     tagFilters: z.array(z.lazy(() => marshalIssueTagFilterSchema)).optional(),
     sortKey: z.string().optional(),
     sortOrder: z.string().optional(),
-    pageSize: z.number().optional(),
+    pageSize: z.number().int().optional(),
     pageToken: z.string().optional(),
     view: z.string().optional(),
   })
@@ -2432,6 +4120,18 @@ export const marshalSearchIssuesRequestSchema: z.ZodType = z
     view: d.view,
   }));
 
+export const marshalSearchIssuesResponseSchema: z.ZodType = z
+  .object({
+    issues: z.array(z.lazy(() => marshalIssueSchema)).optional(),
+    nextPageToken: z.string().optional(),
+    totalSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    issues: d.issues,
+    next_page_token: d.nextPageToken,
+    total_size: d.totalSize,
+  }));
+
 export const marshalSearchLoggedModelsRequestSchema: z.ZodType = z
   .object({
     experimentIds: z.array(z.string()).optional(),
@@ -2439,7 +4139,7 @@ export const marshalSearchLoggedModelsRequestSchema: z.ZodType = z
     datasets: z
       .array(z.lazy(() => marshalSearchLoggedModelsRequest_DatasetSchema))
       .optional(),
-    maxResults: z.number().optional(),
+    maxResults: z.number().int().optional(),
     orderBy: z
       .array(z.lazy(() => marshalSearchLoggedModelsRequest_OrderBySchema))
       .optional(),
@@ -2480,12 +4180,22 @@ export const marshalSearchLoggedModelsRequest_OrderBySchema: z.ZodType = z
     dataset_digest: d.datasetDigest,
   }));
 
+export const marshalSearchLoggedModelsResponseSchema: z.ZodType = z
+  .object({
+    models: z.array(z.lazy(() => marshalLoggedModelSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    models: d.models,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalSearchRunsRequestSchema: z.ZodType = z
   .object({
     experimentIds: z.array(z.string()).optional(),
     filter: z.string().optional(),
     runViewType: z.string().optional(),
-    maxResults: z.number().optional(),
+    maxResults: z.number().int().optional(),
     orderBy: z.array(z.string()).optional(),
     pageToken: z.string().optional(),
   })
@@ -2496,6 +4206,16 @@ export const marshalSearchRunsRequestSchema: z.ZodType = z
     max_results: d.maxResults,
     order_by: d.orderBy,
     page_token: d.pageToken,
+  }));
+
+export const marshalSearchRunsResponseSchema: z.ZodType = z
+  .object({
+    runs: z.array(z.lazy(() => marshalRunSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    runs: d.runs,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalSetExperimentTagRequestSchema: z.ZodType = z
@@ -2510,6 +4230,8 @@ export const marshalSetExperimentTagRequestSchema: z.ZodType = z
     value: d.value,
   }));
 
+export const marshalSetExperimentTagResponseSchema: z.ZodType = z.object({});
+
 export const marshalSetLoggedModelTagsRequestSchema: z.ZodType = z
   .object({
     modelId: z.string().optional(),
@@ -2519,6 +4241,8 @@ export const marshalSetLoggedModelTagsRequestSchema: z.ZodType = z
     model_id: d.modelId,
     tags: d.tags,
   }));
+
+export const marshalSetLoggedModelTagsResponseSchema: z.ZodType = z.object({});
 
 export const marshalSetTagRequestSchema: z.ZodType = z
   .object({
@@ -2533,6 +4257,8 @@ export const marshalSetTagRequestSchema: z.ZodType = z
     key: d.key,
     value: d.value,
   }));
+
+export const marshalSetTagResponseSchema: z.ZodType = z.object({});
 
 export const marshalUcTraceLocationSchema: z.ZodType = z
   .object({
@@ -2558,6 +4284,21 @@ export const marshalUpdateExperimentRequestSchema: z.ZodType = z
     new_name: d.newName,
   }));
 
+export const marshalUpdateExperimentResponseSchema: z.ZodType = z.object({});
+
+export const marshalUpdateIssueRequestSchema: z.ZodType = z
+  .object({
+    issue: z.lazy(() => marshalIssueSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    issue: d.issue,
+    update_mask: d.updateMask,
+  }));
+
 export const marshalUpdateRunRequestSchema: z.ZodType = z
   .object({
     runId: z.string().optional(),
@@ -2572,6 +4313,14 @@ export const marshalUpdateRunRequestSchema: z.ZodType = z
     status: d.status,
     end_time: d.endTime,
     run_name: d.runName,
+  }));
+
+export const marshalUpdateRunResponseSchema: z.ZodType = z
+  .object({
+    runInfo: z.lazy(() => marshalRunInfoSchema).optional(),
+  })
+  .transform(d => ({
+    run_info: d.runInfo,
   }));
 
 const issueFieldMaskSchema: FieldMaskSchema = {
@@ -2596,3 +4345,860 @@ const issueFieldMaskSchema: FieldMaskSchema = {
 export function issueFieldMask(...paths: string[]): FieldMask<Issue> {
   return FieldMask.build<Issue>(paths, issueFieldMaskSchema);
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateExperimentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExperimentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExperimentRequest): string =>
+    jsonBigint.stringify(marshalCreateExperimentRequestSchema.parse(message)),
+};
+
+/** Converts CreateExperimentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExperimentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExperimentResponse): string =>
+    jsonBigint.stringify(marshalCreateExperimentResponseSchema.parse(message)),
+};
+
+/** Converts CreateIssueRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateIssueRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateIssueRequest): string =>
+    jsonBigint.stringify(marshalCreateIssueRequestSchema.parse(message)),
+};
+
+/** Converts CreateLoggedModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateLoggedModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateLoggedModelRequest): string =>
+    jsonBigint.stringify(marshalCreateLoggedModelRequestSchema.parse(message)),
+};
+
+/** Converts CreateLoggedModelResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateLoggedModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateLoggedModelResponse): string =>
+    jsonBigint.stringify(marshalCreateLoggedModelResponseSchema.parse(message)),
+};
+
+/** Converts CreateRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRunRequest): string =>
+    jsonBigint.stringify(marshalCreateRunRequestSchema.parse(message)),
+};
+
+/** Converts CreateRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRunResponse): string =>
+    jsonBigint.stringify(marshalCreateRunResponseSchema.parse(message)),
+};
+
+/** Converts Dataset messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dataset = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dataset): string =>
+    jsonBigint.stringify(marshalDatasetSchema.parse(message)),
+};
+
+/** Converts DatasetInput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasetInput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasetInput): string =>
+    jsonBigint.stringify(marshalDatasetInputSchema.parse(message)),
+};
+
+/** Converts DeleteExperimentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExperimentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExperimentRequest): string =>
+    jsonBigint.stringify(marshalDeleteExperimentRequestSchema.parse(message)),
+};
+
+/** Converts DeleteExperimentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExperimentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExperimentResponse): string =>
+    jsonBigint.stringify(marshalDeleteExperimentResponseSchema.parse(message)),
+};
+
+/** Converts DeleteLoggedModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteLoggedModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteLoggedModelRequest): string =>
+    jsonBigint.stringify(marshalDeleteLoggedModelRequestSchema.parse(message)),
+};
+
+/** Converts DeleteLoggedModelResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteLoggedModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteLoggedModelResponse): string =>
+    jsonBigint.stringify(marshalDeleteLoggedModelResponseSchema.parse(message)),
+};
+
+/** Converts DeleteLoggedModelTagRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteLoggedModelTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteLoggedModelTagRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteLoggedModelTagRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteLoggedModelTagResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteLoggedModelTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteLoggedModelTagResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteLoggedModelTagResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRunRequest): string =>
+    jsonBigint.stringify(marshalDeleteRunRequestSchema.parse(message)),
+};
+
+/** Converts DeleteRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRunResponse): string =>
+    jsonBigint.stringify(marshalDeleteRunResponseSchema.parse(message)),
+};
+
+/** Converts DeleteRunsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRunsRequest): string =>
+    jsonBigint.stringify(marshalDeleteRunsRequestSchema.parse(message)),
+};
+
+/** Converts DeleteRunsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRunsResponse): string =>
+    jsonBigint.stringify(marshalDeleteRunsResponseSchema.parse(message)),
+};
+
+/** Converts DeleteTagRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTagRequest): string =>
+    jsonBigint.stringify(marshalDeleteTagRequestSchema.parse(message)),
+};
+
+/** Converts DeleteTagResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTagResponse): string =>
+    jsonBigint.stringify(marshalDeleteTagResponseSchema.parse(message)),
+};
+
+/** Converts Experiment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Experiment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Experiment): string =>
+    jsonBigint.stringify(marshalExperimentSchema.parse(message)),
+};
+
+/** Converts ExperimentTag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExperimentTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExperimentTag): string =>
+    jsonBigint.stringify(marshalExperimentTagSchema.parse(message)),
+};
+
+/** Converts ExperimentTraceLocation messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExperimentTraceLocation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExperimentTraceLocation): string =>
+    jsonBigint.stringify(marshalExperimentTraceLocationSchema.parse(message)),
+};
+
+/** Converts FileInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileInfo): string =>
+    jsonBigint.stringify(marshalFileInfoSchema.parse(message)),
+};
+
+/** Converts FinalizeLoggedModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FinalizeLoggedModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FinalizeLoggedModelRequest): string =>
+    jsonBigint.stringify(
+      marshalFinalizeLoggedModelRequestSchema.parse(message)
+    ),
+};
+
+/** Converts FinalizeLoggedModelResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FinalizeLoggedModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FinalizeLoggedModelResponse): string =>
+    jsonBigint.stringify(
+      marshalFinalizeLoggedModelResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetExperimentByNameRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExperimentByNameRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExperimentByNameRequest): string =>
+    jsonBigint.stringify(
+      marshalGetExperimentByNameRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetExperimentByNameResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExperimentByNameResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExperimentByNameResponse): string =>
+    jsonBigint.stringify(
+      marshalGetExperimentByNameResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetExperimentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExperimentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExperimentRequest): string =>
+    jsonBigint.stringify(marshalGetExperimentRequestSchema.parse(message)),
+};
+
+/** Converts GetExperimentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExperimentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExperimentResponse): string =>
+    jsonBigint.stringify(marshalGetExperimentResponseSchema.parse(message)),
+};
+
+/** Converts GetIssueRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetIssueRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetIssueRequest): string =>
+    jsonBigint.stringify(marshalGetIssueRequestSchema.parse(message)),
+};
+
+/** Converts GetLoggedModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetLoggedModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetLoggedModelRequest): string =>
+    jsonBigint.stringify(marshalGetLoggedModelRequestSchema.parse(message)),
+};
+
+/** Converts GetLoggedModelResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetLoggedModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetLoggedModelResponse): string =>
+    jsonBigint.stringify(marshalGetLoggedModelResponseSchema.parse(message)),
+};
+
+/** Converts GetMetricHistoryResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMetricHistoryResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMetricHistoryResponse): string =>
+    jsonBigint.stringify(marshalGetMetricHistoryResponseSchema.parse(message)),
+};
+
+/** Converts GetRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRunRequest): string =>
+    jsonBigint.stringify(marshalGetRunRequestSchema.parse(message)),
+};
+
+/** Converts GetRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRunResponse): string =>
+    jsonBigint.stringify(marshalGetRunResponseSchema.parse(message)),
+};
+
+/** Converts InputTag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InputTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InputTag): string =>
+    jsonBigint.stringify(marshalInputTagSchema.parse(message)),
+};
+
+/** Converts Issue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Issue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Issue): string =>
+    jsonBigint.stringify(marshalIssueSchema.parse(message)),
+};
+
+/** Converts IssueTagFilter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IssueTagFilter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IssueTagFilter): string =>
+    jsonBigint.stringify(marshalIssueTagFilterSchema.parse(message)),
+};
+
+/** Converts ListArtifactsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListArtifactsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListArtifactsRequest): string =>
+    jsonBigint.stringify(marshalListArtifactsRequestSchema.parse(message)),
+};
+
+/** Converts ListArtifactsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListArtifactsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListArtifactsResponse): string =>
+    jsonBigint.stringify(marshalListArtifactsResponseSchema.parse(message)),
+};
+
+/** Converts ListExperimentsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExperimentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExperimentsRequest): string =>
+    jsonBigint.stringify(marshalListExperimentsRequestSchema.parse(message)),
+};
+
+/** Converts ListExperimentsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExperimentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExperimentsResponse): string =>
+    jsonBigint.stringify(marshalListExperimentsResponseSchema.parse(message)),
+};
+
+/** Converts ListMetricHistoryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMetricHistoryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMetricHistoryRequest): string =>
+    jsonBigint.stringify(marshalListMetricHistoryRequestSchema.parse(message)),
+};
+
+/** Converts LogBatchRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogBatchRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogBatchRequest): string =>
+    jsonBigint.stringify(marshalLogBatchRequestSchema.parse(message)),
+};
+
+/** Converts LogBatchResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogBatchResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogBatchResponse): string =>
+    jsonBigint.stringify(marshalLogBatchResponseSchema.parse(message)),
+};
+
+/** Converts LogInputsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogInputsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogInputsRequest): string =>
+    jsonBigint.stringify(marshalLogInputsRequestSchema.parse(message)),
+};
+
+/** Converts LogInputsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogInputsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogInputsResponse): string =>
+    jsonBigint.stringify(marshalLogInputsResponseSchema.parse(message)),
+};
+
+/** Converts LogLoggedModelParamsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogLoggedModelParamsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogLoggedModelParamsRequest): string =>
+    jsonBigint.stringify(
+      marshalLogLoggedModelParamsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts LogLoggedModelParamsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogLoggedModelParamsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogLoggedModelParamsResponse): string =>
+    jsonBigint.stringify(
+      marshalLogLoggedModelParamsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts LogMetricRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogMetricRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogMetricRequest): string =>
+    jsonBigint.stringify(marshalLogMetricRequestSchema.parse(message)),
+};
+
+/** Converts LogMetricResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogMetricResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogMetricResponse): string =>
+    jsonBigint.stringify(marshalLogMetricResponseSchema.parse(message)),
+};
+
+/** Converts LogModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogModelRequest): string =>
+    jsonBigint.stringify(marshalLogModelRequestSchema.parse(message)),
+};
+
+/** Converts LogModelResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogModelResponse): string =>
+    jsonBigint.stringify(marshalLogModelResponseSchema.parse(message)),
+};
+
+/** Converts LogOutputsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogOutputsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogOutputsRequest): string =>
+    jsonBigint.stringify(marshalLogOutputsRequestSchema.parse(message)),
+};
+
+/** Converts LogOutputsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogOutputsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogOutputsResponse): string =>
+    jsonBigint.stringify(marshalLogOutputsResponseSchema.parse(message)),
+};
+
+/** Converts LogParamRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogParamRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogParamRequest): string =>
+    jsonBigint.stringify(marshalLogParamRequestSchema.parse(message)),
+};
+
+/** Converts LogParamResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogParamResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogParamResponse): string =>
+    jsonBigint.stringify(marshalLogParamResponseSchema.parse(message)),
+};
+
+/** Converts LoggedModel messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LoggedModel = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LoggedModel): string =>
+    jsonBigint.stringify(marshalLoggedModelSchema.parse(message)),
+};
+
+/** Converts LoggedModelData messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LoggedModelData = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LoggedModelData): string =>
+    jsonBigint.stringify(marshalLoggedModelDataSchema.parse(message)),
+};
+
+/** Converts LoggedModelInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LoggedModelInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LoggedModelInfo): string =>
+    jsonBigint.stringify(marshalLoggedModelInfoSchema.parse(message)),
+};
+
+/** Converts LoggedModelParameter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LoggedModelParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LoggedModelParameter): string =>
+    jsonBigint.stringify(marshalLoggedModelParameterSchema.parse(message)),
+};
+
+/** Converts LoggedModelTag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LoggedModelTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LoggedModelTag): string =>
+    jsonBigint.stringify(marshalLoggedModelTagSchema.parse(message)),
+};
+
+/** Converts Metric messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Metric = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Metric): string =>
+    jsonBigint.stringify(marshalMetricSchema.parse(message)),
+};
+
+/** Converts ModelInput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelInput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelInput): string =>
+    jsonBigint.stringify(marshalModelInputSchema.parse(message)),
+};
+
+/** Converts ModelOutput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelOutput): string =>
+    jsonBigint.stringify(marshalModelOutputSchema.parse(message)),
+};
+
+/** Converts Param messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Param = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Param): string =>
+    jsonBigint.stringify(marshalParamSchema.parse(message)),
+};
+
+/** Converts RestoreExperimentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestoreExperimentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestoreExperimentRequest): string =>
+    jsonBigint.stringify(marshalRestoreExperimentRequestSchema.parse(message)),
+};
+
+/** Converts RestoreExperimentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestoreExperimentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestoreExperimentResponse): string =>
+    jsonBigint.stringify(marshalRestoreExperimentResponseSchema.parse(message)),
+};
+
+/** Converts RestoreRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestoreRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestoreRunRequest): string =>
+    jsonBigint.stringify(marshalRestoreRunRequestSchema.parse(message)),
+};
+
+/** Converts RestoreRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestoreRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestoreRunResponse): string =>
+    jsonBigint.stringify(marshalRestoreRunResponseSchema.parse(message)),
+};
+
+/** Converts RestoreRunsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestoreRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestoreRunsRequest): string =>
+    jsonBigint.stringify(marshalRestoreRunsRequestSchema.parse(message)),
+};
+
+/** Converts RestoreRunsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestoreRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestoreRunsResponse): string =>
+    jsonBigint.stringify(marshalRestoreRunsResponseSchema.parse(message)),
+};
+
+/** Converts Run messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Run = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Run): string =>
+    jsonBigint.stringify(marshalRunSchema.parse(message)),
+};
+
+/** Converts RunData messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunData = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunData): string =>
+    jsonBigint.stringify(marshalRunDataSchema.parse(message)),
+};
+
+/** Converts RunInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunInfo): string =>
+    jsonBigint.stringify(marshalRunInfoSchema.parse(message)),
+};
+
+/** Converts RunInputs messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunInputs = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunInputs): string =>
+    jsonBigint.stringify(marshalRunInputsSchema.parse(message)),
+};
+
+/** Converts RunTag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RunTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RunTag): string =>
+    jsonBigint.stringify(marshalRunTagSchema.parse(message)),
+};
+
+/** Converts SearchExperimentsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchExperimentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchExperimentsRequest): string =>
+    jsonBigint.stringify(marshalSearchExperimentsRequestSchema.parse(message)),
+};
+
+/** Converts SearchExperimentsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchExperimentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchExperimentsResponse): string =>
+    jsonBigint.stringify(marshalSearchExperimentsResponseSchema.parse(message)),
+};
+
+/** Converts SearchIssuesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchIssuesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchIssuesRequest): string =>
+    jsonBigint.stringify(marshalSearchIssuesRequestSchema.parse(message)),
+};
+
+/** Converts SearchIssuesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchIssuesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchIssuesResponse): string =>
+    jsonBigint.stringify(marshalSearchIssuesResponseSchema.parse(message)),
+};
+
+/** Converts SearchLoggedModelsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchLoggedModelsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchLoggedModelsRequest): string =>
+    jsonBigint.stringify(marshalSearchLoggedModelsRequestSchema.parse(message)),
+};
+
+/** Converts SearchLoggedModelsRequest_Dataset messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchLoggedModelsRequest_Dataset = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchLoggedModelsRequest_Dataset): string =>
+    jsonBigint.stringify(
+      marshalSearchLoggedModelsRequest_DatasetSchema.parse(message)
+    ),
+};
+
+/** Converts SearchLoggedModelsRequest_OrderBy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchLoggedModelsRequest_OrderBy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchLoggedModelsRequest_OrderBy): string =>
+    jsonBigint.stringify(
+      marshalSearchLoggedModelsRequest_OrderBySchema.parse(message)
+    ),
+};
+
+/** Converts SearchLoggedModelsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchLoggedModelsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchLoggedModelsResponse): string =>
+    jsonBigint.stringify(
+      marshalSearchLoggedModelsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts SearchRunsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchRunsRequest): string =>
+    jsonBigint.stringify(marshalSearchRunsRequestSchema.parse(message)),
+};
+
+/** Converts SearchRunsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchRunsResponse): string =>
+    jsonBigint.stringify(marshalSearchRunsResponseSchema.parse(message)),
+};
+
+/** Converts SetExperimentTagRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetExperimentTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetExperimentTagRequest): string =>
+    jsonBigint.stringify(marshalSetExperimentTagRequestSchema.parse(message)),
+};
+
+/** Converts SetExperimentTagResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetExperimentTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetExperimentTagResponse): string =>
+    jsonBigint.stringify(marshalSetExperimentTagResponseSchema.parse(message)),
+};
+
+/** Converts SetLoggedModelTagsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetLoggedModelTagsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetLoggedModelTagsRequest): string =>
+    jsonBigint.stringify(marshalSetLoggedModelTagsRequestSchema.parse(message)),
+};
+
+/** Converts SetLoggedModelTagsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetLoggedModelTagsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetLoggedModelTagsResponse): string =>
+    jsonBigint.stringify(
+      marshalSetLoggedModelTagsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts SetTagRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetTagRequest): string =>
+    jsonBigint.stringify(marshalSetTagRequestSchema.parse(message)),
+};
+
+/** Converts SetTagResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetTagResponse): string =>
+    jsonBigint.stringify(marshalSetTagResponseSchema.parse(message)),
+};
+
+/** Converts UcTraceLocation messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UcTraceLocation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UcTraceLocation): string =>
+    jsonBigint.stringify(marshalUcTraceLocationSchema.parse(message)),
+};
+
+/** Converts UpdateExperimentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExperimentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExperimentRequest): string =>
+    jsonBigint.stringify(marshalUpdateExperimentRequestSchema.parse(message)),
+};
+
+/** Converts UpdateExperimentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExperimentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExperimentResponse): string =>
+    jsonBigint.stringify(marshalUpdateExperimentResponseSchema.parse(message)),
+};
+
+/** Converts UpdateIssueRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateIssueRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateIssueRequest): string =>
+    jsonBigint.stringify(marshalUpdateIssueRequestSchema.parse(message)),
+};
+
+/** Converts UpdateRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRunRequest): string =>
+    jsonBigint.stringify(marshalUpdateRunRequestSchema.parse(message)),
+};
+
+/** Converts UpdateRunResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRunResponse): string =>
+    jsonBigint.stringify(marshalUpdateRunResponseSchema.parse(message)),
+};

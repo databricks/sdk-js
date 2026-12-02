@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ModelVersionStatus = {
@@ -442,36 +446,180 @@ export interface UpdateRegisteredModelRequest {
 export const unmarshalConnectionDependencySchema: z.ZodType<ConnectionDependency> =
   z
     .object({
-      connection_name: z.string().optional(),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       connectionName: d.connection_name,
     }));
 
+export const unmarshalCreateRegisteredModelRequestSchema: z.ZodType<CreateRegisteredModelRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aliases: z
+        .array(z.lazy(() => unmarshalRegisteredModelAliasInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      owner: d.owner,
+      comment: d.comment,
+      storageLocation: d.storage_location,
+      metastoreId: d.metastore_id,
+      fullName: d.full_name,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      aliases: d.aliases,
+      browseOnly: d.browse_only,
+    }));
+
 export const unmarshalCredentialDependencySchema: z.ZodType<CredentialDependency> =
   z
     .object({
-      credential_name: z.string().optional(),
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       credentialName: d.credential_name,
     }));
 
+export const unmarshalDeleteModelVersionRequestSchema: z.ZodType<DeleteModelVersionRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version_arg: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      versionArg: d.version_arg,
+    }));
+
 export const unmarshalDeleteModelVersionResponseSchema: z.ZodType<DeleteModelVersionResponse> =
   z.object({});
 
+export const unmarshalDeleteRegisteredModelAliasRequestSchema: z.ZodType<DeleteRegisteredModelAliasRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alias_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      aliasArg: d.alias_arg,
+    }));
+
 export const unmarshalDeleteRegisteredModelAliasResponseSchema: z.ZodType<DeleteRegisteredModelAliasResponse> =
   z.object({});
+
+export const unmarshalDeleteRegisteredModelRequestSchema: z.ZodType<DeleteRegisteredModelRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+    }));
 
 export const unmarshalDeleteRegisteredModelResponseSchema: z.ZodType<DeleteRegisteredModelResponse> =
   z.object({});
 
 export const unmarshalDependencySchema: z.ZodType<Dependency> = z
   .object({
-    table: z.lazy(() => unmarshalTableDependencySchema).optional(),
-    function: z.lazy(() => unmarshalFunctionDependencySchema).optional(),
-    connection: z.lazy(() => unmarshalConnectionDependencySchema).optional(),
-    credential: z.lazy(() => unmarshalCredentialDependencySchema).optional(),
+    table: z
+      .lazy(() => unmarshalTableDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    function: z
+      .lazy(() => unmarshalFunctionDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    connection: z
+      .lazy(() => unmarshalConnectionDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    credential: z
+      .lazy(() => unmarshalCredentialDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -495,7 +643,10 @@ export const unmarshalDependencySchema: z.ZodType<Dependency> = z
 
 export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
   .object({
-    dependencies: z.array(z.lazy(() => unmarshalDependencySchema)).optional(),
+    dependencies: z
+      .array(z.lazy(() => unmarshalDependencySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dependencies: d.dependencies,
@@ -504,10 +655,113 @@ export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
 export const unmarshalFunctionDependencySchema: z.ZodType<FunctionDependency> =
   z
     .object({
-      function_full_name: z.string().optional(),
+      function_full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       functionFullName: d.function_full_name,
+    }));
+
+export const unmarshalGetModelVersionByAliasRequestSchema: z.ZodType<GetModelVersionByAliasRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alias_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_aliases: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      aliasArg: d.alias_arg,
+      includeAliases: d.include_aliases,
+    }));
+
+export const unmarshalGetModelVersionRequestSchema: z.ZodType<GetModelVersionRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version_arg: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_aliases: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      versionArg: d.version_arg,
+      includeAliases: d.include_aliases,
+      includeBrowse: d.include_browse,
+    }));
+
+export const unmarshalGetRegisteredModelRequestSchema: z.ZodType<GetRegisteredModelRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_aliases: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      includeAliases: d.include_aliases,
+      includeBrowse: d.include_browse,
+    }));
+
+export const unmarshalListModelVersionsRequestSchema: z.ZodType<ListModelVersionsRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+      includeBrowse: d.include_browse,
     }));
 
 export const unmarshalListModelVersionsResponseSchema: z.ZodType<ListModelVersionsResponse> =
@@ -515,12 +769,49 @@ export const unmarshalListModelVersionsResponseSchema: z.ZodType<ListModelVersio
     .object({
       model_versions: z
         .array(z.lazy(() => unmarshalModelVersionInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       modelVersions: d.model_versions,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListRegisteredModelsRequestSchema: z.ZodType<ListRegisteredModelsRequest> =
+  z
+    .object({
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      includeBrowse: d.include_browse,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListRegisteredModelsResponseSchema: z.ZodType<ListRegisteredModelsResponse> =
@@ -528,8 +819,12 @@ export const unmarshalListRegisteredModelsResponseSchema: z.ZodType<ListRegister
     .object({
       registered_models: z
         .array(z.lazy(() => unmarshalRegisteredModelInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       registeredModels: d.registered_models,
@@ -538,41 +833,82 @@ export const unmarshalListRegisteredModelsResponseSchema: z.ZodType<ListRegister
 
 export const unmarshalModelVersionInfoSchema: z.ZodType<ModelVersionInfo> = z
   .object({
-    model_name: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    source: z.string().optional(),
-    comment: z.string().optional(),
-    run_id: z.string().optional(),
+    model_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     run_workspace_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     model_version_dependencies: z
       .lazy(() => unmarshalDependencyListSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    status: z.string().optional(),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    storage_location: z.string().optional(),
-    metastore_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     aliases: z
       .array(z.lazy(() => unmarshalRegisteredModelAliasInfoSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     modelName: d.model_name,
@@ -598,15 +934,31 @@ export const unmarshalModelVersionInfoSchema: z.ZodType<ModelVersionInfo> = z
 export const unmarshalRegisteredModelAliasInfoSchema: z.ZodType<RegisteredModelAliasInfo> =
   z
     .object({
-      alias_name: z.string().optional(),
+      alias_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       version_num: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      id: z.string().optional(),
-      model_name: z.string().optional(),
-      catalog_name: z.string().optional(),
-      schema_name: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       aliasName: d.alias_name,
@@ -620,28 +972,64 @@ export const unmarshalRegisteredModelAliasInfoSchema: z.ZodType<RegisteredModelA
 export const unmarshalRegisteredModelInfoSchema: z.ZodType<RegisteredModelInfo> =
   z
     .object({
-      name: z.string().optional(),
-      catalog_name: z.string().optional(),
-      schema_name: z.string().optional(),
-      owner: z.string().optional(),
-      comment: z.string().optional(),
-      storage_location: z.string().optional(),
-      metastore_id: z.string().optional(),
-      full_name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      created_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      updated_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       aliases: z
         .array(z.lazy(() => unmarshalRegisteredModelAliasInfoSchema))
-        .optional(),
-      browse_only: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -660,13 +1048,240 @@ export const unmarshalRegisteredModelInfoSchema: z.ZodType<RegisteredModelInfo> 
       browseOnly: d.browse_only,
     }));
 
+export const unmarshalSetRegisteredModelAliasRequestSchema: z.ZodType<SetRegisteredModelAliasRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alias_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version_num: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      aliasArg: d.alias_arg,
+      versionNum: d.version_num,
+    }));
+
 export const unmarshalTableDependencySchema: z.ZodType<TableDependency> = z
   .object({
-    table_full_name: z.string().optional(),
+    table_full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tableFullName: d.table_full_name,
   }));
+
+export const unmarshalUpdateModelVersionRequestSchema: z.ZodType<UpdateModelVersionRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version_arg: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_version_dependencies: z
+        .lazy(() => unmarshalDependencyListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aliases: z
+        .array(z.lazy(() => unmarshalRegisteredModelAliasInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      versionArg: d.version_arg,
+      modelName: d.model_name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      source: d.source,
+      comment: d.comment,
+      runId: d.run_id,
+      runWorkspaceId: d.run_workspace_id,
+      modelVersionDependencies: d.model_version_dependencies,
+      status: d.status,
+      version: d.version,
+      storageLocation: d.storage_location,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      id: d.id,
+      aliases: d.aliases,
+    }));
+
+export const unmarshalUpdateRegisteredModelRequestSchema: z.ZodType<UpdateRegisteredModelRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aliases: z
+        .array(z.lazy(() => unmarshalRegisteredModelAliasInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      newName: d.new_name,
+      name: d.name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      owner: d.owner,
+      comment: d.comment,
+      storageLocation: d.storage_location,
+      metastoreId: d.metastore_id,
+      fullName: d.full_name,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      aliases: d.aliases,
+      browseOnly: d.browse_only,
+    }));
 
 export const marshalConnectionDependencySchema: z.ZodType = z
   .object({
@@ -720,6 +1335,43 @@ export const marshalCredentialDependencySchema: z.ZodType = z
     credential_name: d.credentialName,
   }));
 
+export const marshalDeleteModelVersionRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    versionArg: z.bigint().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    version_arg: d.versionArg,
+  }));
+
+export const marshalDeleteModelVersionResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteRegisteredModelAliasRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    aliasArg: z.string().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    alias_arg: d.aliasArg,
+  }));
+
+export const marshalDeleteRegisteredModelAliasResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalDeleteRegisteredModelRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+  }));
+
+export const marshalDeleteRegisteredModelResponseSchema: z.ZodType = z.object(
+  {}
+);
+
 export const marshalDependencySchema: z.ZodType = z
   .object({
     value: z
@@ -766,6 +1418,144 @@ export const marshalFunctionDependencySchema: z.ZodType = z
     function_full_name: d.functionFullName,
   }));
 
+export const marshalGetModelVersionByAliasRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    aliasArg: z.string().optional(),
+    includeAliases: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    alias_arg: d.aliasArg,
+    include_aliases: d.includeAliases,
+  }));
+
+export const marshalGetModelVersionRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    versionArg: z.bigint().optional(),
+    includeAliases: z.boolean().optional(),
+    includeBrowse: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    version_arg: d.versionArg,
+    include_aliases: d.includeAliases,
+    include_browse: d.includeBrowse,
+  }));
+
+export const marshalGetRegisteredModelRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    includeAliases: z.boolean().optional(),
+    includeBrowse: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    include_aliases: d.includeAliases,
+    include_browse: d.includeBrowse,
+  }));
+
+export const marshalListModelVersionsRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    maxResults: z.bigint().optional(),
+    pageToken: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+    include_browse: d.includeBrowse,
+  }));
+
+export const marshalListModelVersionsResponseSchema: z.ZodType = z
+  .object({
+    modelVersions: z
+      .array(z.lazy(() => marshalModelVersionInfoSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    model_versions: d.modelVersions,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListRegisteredModelsRequestSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+    maxResults: z.bigint().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    include_browse: d.includeBrowse,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListRegisteredModelsResponseSchema: z.ZodType = z
+  .object({
+    registeredModels: z
+      .array(z.lazy(() => marshalRegisteredModelInfoSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    registered_models: d.registeredModels,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalModelVersionInfoSchema: z.ZodType = z
+  .object({
+    modelName: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    source: z.string().optional(),
+    comment: z.string().optional(),
+    runId: z.string().optional(),
+    runWorkspaceId: z.bigint().optional(),
+    modelVersionDependencies: z
+      .lazy(() => marshalDependencyListSchema)
+      .optional(),
+    status: z.string().optional(),
+    version: z.bigint().optional(),
+    storageLocation: z.string().optional(),
+    metastoreId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    id: z.string().optional(),
+    aliases: z
+      .array(z.lazy(() => marshalRegisteredModelAliasInfoSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    model_name: d.modelName,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    source: d.source,
+    comment: d.comment,
+    run_id: d.runId,
+    run_workspace_id: d.runWorkspaceId,
+    model_version_dependencies: d.modelVersionDependencies,
+    status: d.status,
+    version: d.version,
+    storage_location: d.storageLocation,
+    metastore_id: d.metastoreId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    id: d.id,
+    aliases: d.aliases,
+  }));
+
 export const marshalRegisteredModelAliasInfoSchema: z.ZodType = z
   .object({
     aliasName: z.string().optional(),
@@ -782,6 +1572,42 @@ export const marshalRegisteredModelAliasInfoSchema: z.ZodType = z
     model_name: d.modelName,
     catalog_name: d.catalogName,
     schema_name: d.schemaName,
+  }));
+
+export const marshalRegisteredModelInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    owner: z.string().optional(),
+    comment: z.string().optional(),
+    storageLocation: z.string().optional(),
+    metastoreId: z.string().optional(),
+    fullName: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    aliases: z
+      .array(z.lazy(() => marshalRegisteredModelAliasInfoSchema))
+      .optional(),
+    browseOnly: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    owner: d.owner,
+    comment: d.comment,
+    storage_location: d.storageLocation,
+    metastore_id: d.metastoreId,
+    full_name: d.fullName,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    aliases: d.aliases,
+    browse_only: d.browseOnly,
   }));
 
 export const marshalSetRegisteredModelAliasRequestSchema: z.ZodType = z
@@ -893,3 +1719,233 @@ export const marshalUpdateRegisteredModelRequestSchema: z.ZodType = z
     aliases: d.aliases,
     browse_only: d.browseOnly,
   }));
+
+/** Converts ConnectionDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConnectionDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConnectionDependency): string =>
+    jsonBigint.stringify(marshalConnectionDependencySchema.parse(message)),
+};
+
+/** Converts CreateRegisteredModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRegisteredModelRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateRegisteredModelRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CredentialDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CredentialDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CredentialDependency): string =>
+    jsonBigint.stringify(marshalCredentialDependencySchema.parse(message)),
+};
+
+/** Converts DeleteModelVersionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelVersionRequest): string =>
+    jsonBigint.stringify(marshalDeleteModelVersionRequestSchema.parse(message)),
+};
+
+/** Converts DeleteModelVersionResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelVersionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelVersionResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteModelVersionResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteRegisteredModelAliasRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelAliasRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelAliasRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelAliasRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteRegisteredModelAliasResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelAliasResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelAliasResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelAliasResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteRegisteredModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteRegisteredModelResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelResponseSchema.parse(message)
+    ),
+};
+
+/** Converts Dependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dependency): string =>
+    jsonBigint.stringify(marshalDependencySchema.parse(message)),
+};
+
+/** Converts DependencyList messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DependencyList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DependencyList): string =>
+    jsonBigint.stringify(marshalDependencyListSchema.parse(message)),
+};
+
+/** Converts FunctionDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionDependency): string =>
+    jsonBigint.stringify(marshalFunctionDependencySchema.parse(message)),
+};
+
+/** Converts GetModelVersionByAliasRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelVersionByAliasRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelVersionByAliasRequest): string =>
+    jsonBigint.stringify(
+      marshalGetModelVersionByAliasRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetModelVersionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelVersionRequest): string =>
+    jsonBigint.stringify(marshalGetModelVersionRequestSchema.parse(message)),
+};
+
+/** Converts GetRegisteredModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRegisteredModelRequest): string =>
+    jsonBigint.stringify(marshalGetRegisteredModelRequestSchema.parse(message)),
+};
+
+/** Converts ListModelVersionsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListModelVersionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListModelVersionsRequest): string =>
+    jsonBigint.stringify(marshalListModelVersionsRequestSchema.parse(message)),
+};
+
+/** Converts ListModelVersionsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListModelVersionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListModelVersionsResponse): string =>
+    jsonBigint.stringify(marshalListModelVersionsResponseSchema.parse(message)),
+};
+
+/** Converts ListRegisteredModelsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRegisteredModelsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRegisteredModelsRequest): string =>
+    jsonBigint.stringify(
+      marshalListRegisteredModelsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListRegisteredModelsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRegisteredModelsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRegisteredModelsResponse): string =>
+    jsonBigint.stringify(
+      marshalListRegisteredModelsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ModelVersionInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelVersionInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelVersionInfo): string =>
+    jsonBigint.stringify(marshalModelVersionInfoSchema.parse(message)),
+};
+
+/** Converts RegisteredModelAliasInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegisteredModelAliasInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegisteredModelAliasInfo): string =>
+    jsonBigint.stringify(marshalRegisteredModelAliasInfoSchema.parse(message)),
+};
+
+/** Converts RegisteredModelInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegisteredModelInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegisteredModelInfo): string =>
+    jsonBigint.stringify(marshalRegisteredModelInfoSchema.parse(message)),
+};
+
+/** Converts SetRegisteredModelAliasRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetRegisteredModelAliasRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetRegisteredModelAliasRequest): string =>
+    jsonBigint.stringify(
+      marshalSetRegisteredModelAliasRequestSchema.parse(message)
+    ),
+};
+
+/** Converts TableDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableDependency): string =>
+    jsonBigint.stringify(marshalTableDependencySchema.parse(message)),
+};
+
+/** Converts UpdateModelVersionRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateModelVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateModelVersionRequest): string =>
+    jsonBigint.stringify(marshalUpdateModelVersionRequestSchema.parse(message)),
+};
+
+/** Converts UpdateRegisteredModelRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRegisteredModelRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateRegisteredModelRequestSchema.parse(message)
+    ),
+};

@@ -1,5 +1,14 @@
 # Version changelog
 
+## Release v0.53.0 (2026-12-02)
+
+### New Features and Improvements
+* Add `ClientOptionsError`, which a client throws with code `EMPTY_HOST`, `EMPTY_ACCOUNT_ID`, or `EMPTY_WORKSPACE_ID` when it is created with `host`, `accountId`, or `workspaceId` set to `''`.
+
+### Internal Changes
+* Bump `auth` to v0.56.1.
+* Bump `core` to v0.52.1.
+
 ## Release v0.52.1 (2026-11-23)
 
 ## Release v0.52.0 (2026-11-02)

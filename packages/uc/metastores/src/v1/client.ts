@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -107,6 +108,7 @@ export class MetastoresClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -124,8 +126,11 @@ export class MetastoresClient {
     req: AccountsCreateMetastoreRequest,
     options?: CallOptions
   ): Promise<AccountsCreateMetastoreResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores`;
     const body = marshalRequest(
       req,
       marshalAccountsCreateMetastoreRequestSchema
@@ -144,7 +149,7 @@ export class MetastoresClient {
         unmarshalAccountsCreateMetastoreResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -156,8 +161,14 @@ export class MetastoresClient {
     req: AccountsCreateMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<AccountsCreateMetastoreAssignmentResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/metastores/${req.metastoreId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     const body = marshalRequest(
       req,
       marshalAccountsCreateMetastoreAssignmentRequestSchema
@@ -176,7 +187,7 @@ export class MetastoresClient {
         unmarshalAccountsCreateMetastoreAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -188,12 +199,19 @@ export class MetastoresClient {
     req: AccountsDeleteMetastoreRequest,
     options?: CallOptions
   ): Promise<AccountsDeleteMetastoreResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: AccountsDeleteMetastoreResponse | undefined;
@@ -210,7 +228,7 @@ export class MetastoresClient {
         unmarshalAccountsDeleteMetastoreResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -222,8 +240,14 @@ export class MetastoresClient {
     req: AccountsDeleteMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<AccountsDeleteMetastoreAssignmentResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/metastores/${req.metastoreId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     let resp: AccountsDeleteMetastoreAssignmentResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -238,7 +262,7 @@ export class MetastoresClient {
         unmarshalAccountsDeleteMetastoreAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -250,8 +274,14 @@ export class MetastoresClient {
     req: AccountsGetMetastoreRequest,
     options?: CallOptions
   ): Promise<AccountsGetMetastoreResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     let resp: AccountsGetMetastoreResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -266,7 +296,7 @@ export class MetastoresClient {
         unmarshalAccountsGetMetastoreResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -283,8 +313,14 @@ export class MetastoresClient {
     req: AccountsGetMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<AccountsGetMetastoreAssignmentResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/metastore`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.workspaceId === undefined) {
+      throw new Error('path parameter "workspace_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId)}/metastore`;
     let resp: AccountsGetMetastoreAssignmentResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -299,7 +335,7 @@ export class MetastoresClient {
         unmarshalAccountsGetMetastoreAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -311,8 +347,11 @@ export class MetastoresClient {
     req: AccountsListMetastoresRequest,
     options?: CallOptions
   ): Promise<AccountsListMetastoresResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores`;
     let resp: AccountsListMetastoresResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -327,7 +366,7 @@ export class MetastoresClient {
         unmarshalAccountsListMetastoresResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -339,8 +378,14 @@ export class MetastoresClient {
     req: AccountsListWorkspaceIdsForMetastoreRequest,
     options?: CallOptions
   ): Promise<AccountsListWorkspaceIdsForMetastoreResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}/workspaces`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/workspaces`;
     let resp: AccountsListWorkspaceIdsForMetastoreResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -355,7 +400,7 @@ export class MetastoresClient {
         unmarshalAccountsListWorkspaceIdsForMetastoreResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -367,8 +412,14 @@ export class MetastoresClient {
     req: AccountsUpdateMetastoreRequest,
     options?: CallOptions
   ): Promise<AccountsUpdateMetastoreResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     const body = marshalRequest(
       req,
       marshalAccountsUpdateMetastoreRequestSchema
@@ -387,7 +438,7 @@ export class MetastoresClient {
         unmarshalAccountsUpdateMetastoreResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -399,8 +450,14 @@ export class MetastoresClient {
     req: AccountsUpdateMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<AccountsUpdateMetastoreAssignmentResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/metastores/${req.metastoreId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     const body = marshalRequest(
       req,
       marshalAccountsUpdateMetastoreAssignmentRequestSchema
@@ -419,7 +476,7 @@ export class MetastoresClient {
         unmarshalAccountsUpdateMetastoreAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -436,7 +493,7 @@ export class MetastoresClient {
     req: CreateMetastoreRequest,
     options?: CallOptions
   ): Promise<MetastoreInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/metastores`;
     const body = marshalRequest(req, marshalCreateMetastoreRequestSchema);
     let resp: MetastoreInfo | undefined;
@@ -453,7 +510,7 @@ export class MetastoresClient {
       });
       resp = parseResponse(respBody, unmarshalMetastoreInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -469,8 +526,11 @@ export class MetastoresClient {
     req: CreateMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<CreateMetastoreAssignmentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId ?? '')}/metastore`;
+    if (req.workspaceId === undefined) {
+      throw new Error('path parameter "workspace_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId)}/metastore`;
     const body = marshalRequest(
       req,
       marshalCreateMetastoreAssignmentRequestSchema
@@ -492,7 +552,7 @@ export class MetastoresClient {
         unmarshalCreateMetastoreAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -504,12 +564,16 @@ export class MetastoresClient {
     req: DeleteMetastoreRequest,
     options?: CallOptions
   ): Promise<DeleteMetastoreResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/metastores/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/metastores/${encodePathVariable(req.id)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteMetastoreResponse | undefined;
@@ -526,7 +590,7 @@ export class MetastoresClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteMetastoreResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -538,12 +602,16 @@ export class MetastoresClient {
     req: DeleteMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<DeleteMetastoreAssignmentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId ?? '')}/metastore`;
+    if (req.workspaceId === undefined) {
+      throw new Error('path parameter "workspace_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId)}/metastore`;
     const params = new URLSearchParams();
     if (req.metastoreId !== undefined) {
       params.append('metastore_id', req.metastoreId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteMetastoreAssignmentResponse | undefined;
@@ -563,7 +631,7 @@ export class MetastoresClient {
         unmarshalDeleteMetastoreAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -575,7 +643,7 @@ export class MetastoresClient {
     _req: GetCurrentMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<MetastoreAssignment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/current-metastore-assignment`;
     let resp: MetastoreAssignment | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -591,7 +659,7 @@ export class MetastoresClient {
       });
       resp = parseResponse(respBody, unmarshalMetastoreAssignmentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -603,8 +671,11 @@ export class MetastoresClient {
     req: GetMetastoreRequest,
     options?: CallOptions
   ): Promise<MetastoreInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/metastores/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/metastores/${encodePathVariable(req.id)}`;
     let resp: MetastoreInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -619,7 +690,7 @@ export class MetastoresClient {
       });
       resp = parseResponse(respBody, unmarshalMetastoreInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -634,7 +705,7 @@ export class MetastoresClient {
     _req: GetMetastoreSummaryRequest,
     options?: CallOptions
   ): Promise<GetMetastoreSummaryResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/metastore_summary`;
     let resp: GetMetastoreSummaryResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -653,7 +724,7 @@ export class MetastoresClient {
         unmarshalGetMetastoreSummaryResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -673,7 +744,7 @@ export class MetastoresClient {
     req: ListMetastoresRequest,
     options?: CallOptions
   ): Promise<ListMetastoresResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/metastores`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
@@ -682,6 +753,7 @@ export class MetastoresClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListMetastoresResponse | undefined;
@@ -698,7 +770,7 @@ export class MetastoresClient {
       });
       resp = parseResponse(respBody, unmarshalListMetastoresResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -731,7 +803,7 @@ export class MetastoresClient {
     req: UndropMetastoreByIdRequest,
     options?: CallOptions
   ): Promise<MetastoreInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/metastores:undropById`;
     const body = marshalRequest(req, marshalUndropMetastoreByIdRequestSchema);
     let resp: MetastoreInfo | undefined;
@@ -748,7 +820,7 @@ export class MetastoresClient {
       });
       resp = parseResponse(respBody, unmarshalMetastoreInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -764,8 +836,11 @@ export class MetastoresClient {
     req: UpdateMetastoreRequest,
     options?: CallOptions
   ): Promise<MetastoreInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/metastores/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/metastores/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalUpdateMetastoreRequestSchema);
     let resp: MetastoreInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -781,7 +856,7 @@ export class MetastoresClient {
       });
       resp = parseResponse(respBody, unmarshalMetastoreInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -797,8 +872,11 @@ export class MetastoresClient {
     req: UpdateMetastoreAssignmentRequest,
     options?: CallOptions
   ): Promise<UpdateMetastoreAssignmentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId ?? '')}/metastore`;
+    if (req.workspaceId === undefined) {
+      throw new Error('path parameter "workspace_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId)}/metastore`;
     const body = marshalRequest(
       req,
       marshalUpdateMetastoreAssignmentRequestSchema
@@ -820,7 +898,7 @@ export class MetastoresClient {
         unmarshalUpdateMetastoreAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

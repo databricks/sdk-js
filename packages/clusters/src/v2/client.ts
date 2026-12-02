@@ -9,7 +9,7 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -124,6 +124,7 @@ export class ClustersClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -145,7 +146,7 @@ export class ClustersClient {
     req: ListEventsRequest,
     options?: CallOptions
   ): Promise<GetEventsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/events`;
     const body = marshalRequest(req, marshalListEventsRequestSchema);
     let resp: GetEventsResponse | undefined;
@@ -162,7 +163,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalGetEventsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -191,7 +192,7 @@ export class ClustersClient {
     req: ChangeClusterOwnerRequest,
     options?: CallOptions
   ): Promise<ChangeClusterOwnerResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/change-owner`;
     const body = marshalRequest(req, marshalChangeClusterOwnerRequestSchema);
     let resp: ChangeClusterOwnerResponse | undefined;
@@ -208,7 +209,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalChangeClusterOwnerResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -233,7 +234,7 @@ export class ClustersClient {
     req: CreateClusterRequest,
     options?: CallOptions
   ): Promise<CreateClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/create`;
     const body = marshalRequest(req, marshalCreateClusterRequestSchema);
     let resp: CreateClusterResponse | undefined;
@@ -250,7 +251,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalCreateClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -293,7 +294,7 @@ export class ClustersClient {
     req: DeleteClusterRequest,
     options?: CallOptions
   ): Promise<DeleteClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/delete`;
     const body = marshalRequest(req, marshalDeleteClusterRequestSchema);
     let resp: DeleteClusterResponse | undefined;
@@ -310,7 +311,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -351,7 +352,7 @@ export class ClustersClient {
     req: EditClusterRequest,
     options?: CallOptions
   ): Promise<EditClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/edit`;
     const body = marshalRequest(req, marshalEditClusterRequestSchema);
     let resp: EditClusterResponse | undefined;
@@ -368,7 +369,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalEditClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -408,12 +409,13 @@ export class ClustersClient {
     req: GetClusterRequest,
     options?: CallOptions
   ): Promise<ClusterInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/get`;
     const params = new URLSearchParams();
     if (req.clusterId !== undefined) {
       params.append('cluster_id', req.clusterId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ClusterInfo | undefined;
@@ -430,7 +432,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalClusterInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -445,7 +447,7 @@ export class ClustersClient {
     _req: ListAvailableZonesRequest,
     options?: CallOptions
   ): Promise<ListAvailableZonesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/list-zones`;
     let resp: ListAvailableZonesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -461,7 +463,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalListAvailableZonesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -473,7 +475,7 @@ export class ClustersClient {
     req: ListClustersRequest,
     options?: CallOptions
   ): Promise<ListClustersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/list`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -482,6 +484,7 @@ export class ClustersClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListClustersResponse | undefined;
@@ -498,7 +501,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalListClustersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -527,7 +530,7 @@ export class ClustersClient {
     _req: ListNodeTypesRequest,
     options?: CallOptions
   ): Promise<ListNodeTypesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/list-node-types`;
     let resp: ListNodeTypesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -543,7 +546,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalListNodeTypesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -555,7 +558,7 @@ export class ClustersClient {
     _req: GetSparkVersionsRequest,
     options?: CallOptions
   ): Promise<GetSparkVersionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/spark-versions`;
     let resp: GetSparkVersionsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -571,7 +574,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalGetSparkVersionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -588,7 +591,7 @@ export class ClustersClient {
     req: PermanentDeleteClusterRequest,
     options?: CallOptions
   ): Promise<PermanentDeleteClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/permanent-delete`;
     const body = marshalRequest(
       req,
@@ -611,7 +614,7 @@ export class ClustersClient {
         unmarshalPermanentDeleteClusterResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -627,7 +630,7 @@ export class ClustersClient {
     req: PinClusterRequest,
     options?: CallOptions
   ): Promise<PinClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/pin`;
     const body = marshalRequest(req, marshalPinClusterRequestSchema);
     let resp: PinClusterResponse | undefined;
@@ -644,7 +647,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalPinClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -656,7 +659,7 @@ export class ClustersClient {
     req: ResizeClusterRequest,
     options?: CallOptions
   ): Promise<ResizeClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/resize`;
     const body = marshalRequest(req, marshalResizeClusterRequestSchema);
     let resp: ResizeClusterResponse | undefined;
@@ -673,7 +676,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalResizeClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -699,7 +702,7 @@ export class ClustersClient {
     req: RestartClusterRequest,
     options?: CallOptions
   ): Promise<RestartClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/restart`;
     const body = marshalRequest(req, marshalRestartClusterRequestSchema);
     let resp: RestartClusterResponse | undefined;
@@ -716,7 +719,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalRestartClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -750,7 +753,7 @@ export class ClustersClient {
     req: StartClusterRequest,
     options?: CallOptions
   ): Promise<StartClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/start`;
     const body = marshalRequest(req, marshalStartClusterRequestSchema);
     let resp: StartClusterResponse | undefined;
@@ -767,7 +770,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalStartClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -805,7 +808,7 @@ export class ClustersClient {
     req: UnpinClusterRequest,
     options?: CallOptions
   ): Promise<UnpinClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/unpin`;
     const body = marshalRequest(req, marshalUnpinClusterRequestSchema);
     let resp: UnpinClusterResponse | undefined;
@@ -822,7 +825,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalUnpinClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -843,7 +846,7 @@ export class ClustersClient {
     req: UpdateClusterRequest,
     options?: CallOptions
   ): Promise<UpdateClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/clusters/update`;
     const body = marshalRequest(req, marshalUpdateClusterRequestSchema);
     let resp: UpdateClusterResponse | undefined;
@@ -860,7 +863,7 @@ export class ClustersClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateClusterResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -900,7 +903,7 @@ export class ClustersClient {
     req: CancelPendingClusterEnforcementRequest,
     options?: CallOptions
   ): Promise<CancelPendingClusterEnforcementResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters:cancelPendingClusterEnforcement`;
     const body = marshalRequest(
       req,
@@ -923,7 +926,7 @@ export class ClustersClient {
         unmarshalCancelPendingClusterEnforcementResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -945,7 +948,7 @@ export class ClustersClient {
     req: EnforcePolicyComplianceForClusterRequest,
     options?: CallOptions
   ): Promise<EnforcePolicyComplianceForClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/enforce-compliance`;
     const body = marshalRequest(
       req,
@@ -968,7 +971,7 @@ export class ClustersClient {
         unmarshalEnforcePolicyComplianceForClusterResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -983,12 +986,13 @@ export class ClustersClient {
     req: GetPolicyComplianceForClusterRequest,
     options?: CallOptions
   ): Promise<GetPolicyComplianceForClusterResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/get-compliance`;
     const params = new URLSearchParams();
     if (req.clusterId !== undefined) {
       params.append('cluster_id', req.clusterId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetPolicyComplianceForClusterResponse | undefined;
@@ -1008,7 +1012,7 @@ export class ClustersClient {
         unmarshalGetPolicyComplianceForClusterResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1024,7 +1028,7 @@ export class ClustersClient {
     req: ListClusterComplianceForPolicyRequest,
     options?: CallOptions
   ): Promise<ListClusterComplianceForPolicyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/list-compliance`;
     const params = new URLSearchParams();
     if (req.policyId !== undefined) {
@@ -1036,6 +1040,7 @@ export class ClustersClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListClusterComplianceForPolicyResponse | undefined;
@@ -1055,7 +1060,7 @@ export class ClustersClient {
         unmarshalListClusterComplianceForPolicyResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

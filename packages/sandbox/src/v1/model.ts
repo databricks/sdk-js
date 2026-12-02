@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Terminal status of a unary command execution. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -80,6 +84,19 @@ export interface ComputeSpec {
    * UpdateSandbox.
    */
   inactivityTimeout?: Temporal.Duration | undefined;
+  /**
+   * Requested vCPUs, for example 8. If this is unset and memory_mib is set, the sandbox gets one
+   * vCPU per 4096 MiB. Currently, CPU must be a whole number and CPU and memory must match a
+   * supported regional configuration at this ratio. Supported only for Lakebox MicroVM
+   * sandboxes. Cannot be combined with sandbox_size.
+   * Both fields are create-only. Reads return both resolved values for explicitly sized sandboxes.
+   */
+  cpu?: number | undefined;
+  /**
+   * Requested memory in MiB. If this is unset and cpu is set, the sandbox gets 4096 MiB per vCPU.
+   * The same restrictions apply as for cpu.
+   */
+  memoryMib?: number | undefined;
 }
 
 /** Selects a sandbox directory to create and whether to create its parents. */
@@ -419,6 +436,8 @@ export interface SandboxSpec {
   environment?: EnvironmentSpec | undefined;
   /** Network configuration requested for the sandbox. */
   network?: NetworkSpec | undefined;
+  /** Persistence configuration requested for the sandbox at creation time. */
+  storage?: StorageSpec | undefined;
 }
 
 export interface SandboxStatus {
@@ -447,6 +466,18 @@ export interface StartSandboxRequest {
 export interface StopSandboxRequest {
   /** Resource name of the sandbox to stop, in the form `sandboxes/{sandbox_id}`. */
   name?: string | undefined;
+}
+
+/** Storage configuration for the sandbox. */
+export interface StorageSpec {
+  /**
+   * Whether sandbox files persist across stop and start.
+   * If omitted, the service selects a default for the workspace and sandbox creator.
+   * This setting is fixed when the sandbox is created.
+   * When false, no persistent volume is allocated, and StopSandbox and StartSandbox
+   * are unavailable. Use CreateSandbox and DeleteSandbox for these sandboxes.
+   */
+  persistenceEnabled?: boolean | undefined;
 }
 
 /** A request to update mutable fields on a Sandbox. */
@@ -490,15 +521,32 @@ export interface UploadFileResponse {}
 
 export const unmarshalCommandSchema: z.ZodType<Command> = z
   .object({
-    command_id: z.string().optional(),
-    cmd: z.string().optional(),
-    args: z.array(z.string()).optional(),
+    command_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cmd: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    args: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     pid: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    finished: z.boolean().optional(),
-    exit_code: z.number().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    finished: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exit_code: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     commandId: d.command_id,
@@ -513,36 +561,235 @@ export const unmarshalComputeSpecSchema: z.ZodType<ComputeSpec> = z
   .object({
     inactivity_timeout: z
       .string()
-      .transform(s => Temporal.Duration.from('PT' + s.toUpperCase()))
-      .optional(),
+      .transform(s =>
+        Temporal.Duration.from(
+          s.startsWith('-')
+            ? '-PT' + s.slice(1).toUpperCase()
+            : 'PT' + s.toUpperCase()
+        )
+      )
+      .nullish()
+      .transform(v => v ?? undefined),
+    cpu: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    memory_mib: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     inactivityTimeout: d.inactivity_timeout,
+    cpu: d.cpu,
+    memoryMib: d.memory_mib,
   }));
+
+export const unmarshalCreateDirectoryRequestSchema: z.ZodType<CreateDirectoryRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parents: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      path: d.path,
+      parents: d.parents,
+    }));
 
 export const unmarshalCreateDirectoryResponseSchema: z.ZodType<CreateDirectoryResponse> =
   z.object({});
 
+export const unmarshalCreateSandboxRequestSchema: z.ZodType<CreateSandboxRequest> =
+  z
+    .object({
+      sandbox: z
+        .lazy(() => unmarshalSandboxSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      sandbox_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sandbox: d.sandbox,
+      sandboxId: d.sandbox_id,
+    }));
+
+export const unmarshalDeletePathRequestSchema: z.ZodType<DeletePathRequest> = z
+  .object({
+    parent: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    recursive: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    path: d.path,
+    recursive: d.recursive,
+  }));
+
 export const unmarshalDeletePathResponseSchema: z.ZodType<DeletePathResponse> =
   z.object({});
 
+export const unmarshalDeleteSandboxRequestSchema: z.ZodType<DeleteSandboxRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDownloadFileRequestSchema: z.ZodType<DownloadFileRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      byte_range: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      if_range: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      if_match: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      if_none_match: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      if_modified_since: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      if_unmodified_since: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      path: d.path,
+      range: d.byte_range,
+      ifRange: d.if_range,
+      ifMatch: d.if_match,
+      ifNoneMatch: d.if_none_match,
+      ifModifiedSince: d.if_modified_since,
+      ifUnmodifiedSince: d.if_unmodified_since,
+    }));
+
 export const unmarshalEnvironmentSpecSchema: z.ZodType<EnvironmentSpec> = z
   .object({
-    image_uri: z.string().optional(),
+    image_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     imageUri: d.image_uri,
   }));
 
+export const unmarshalExecuteCommandSyncRequestSchema: z.ZodType<ExecuteCommandSyncRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cmd: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      args: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      envs: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      execution_timeout: z
+        .string()
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      cmd: d.cmd,
+      args: d.args,
+      envs: d.envs,
+      executionTimeout: d.execution_timeout,
+    }));
+
 export const unmarshalExecuteCommandSyncResponseSchema: z.ZodType<ExecuteCommandSyncResponse> =
   z
     .object({
-      exit_code: z.number().optional(),
-      status: z.string().optional(),
-      stdout: z.string().optional(),
-      stderr: z.string().optional(),
-      command_id: z.string().optional(),
-      truncated: z.boolean().optional(),
+      exit_code: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stdout: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stderr: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      command_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       exitCode: d.exit_code,
@@ -551,6 +798,23 @@ export const unmarshalExecuteCommandSyncResponseSchema: z.ZodType<ExecuteCommand
       stderr: d.stderr,
       commandId: d.command_id,
       truncated: d.truncated,
+    }));
+
+export const unmarshalGetMetadataRequestSchema: z.ZodType<GetMetadataRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      path: d.path,
     }));
 
 export const unmarshalGetMetadataResponseSchema: z.ZodType<GetMetadataResponse> =
@@ -565,15 +829,83 @@ export const unmarshalGetMetadataResponseSchema: z.ZodType<GetMetadataResponse> 
       file: d.file,
     }));
 
+export const unmarshalGetSandboxRequestSchema: z.ZodType<GetSandboxRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalListCommandsRequestSchema: z.ZodType<ListCommandsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      parent: d.parent,
+    }));
+
 export const unmarshalListCommandsResponseSchema: z.ZodType<ListCommandsResponse> =
   z
     .object({
-      commands: z.array(z.lazy(() => unmarshalCommandSchema)).optional(),
-      next_page_token: z.string().optional(),
+      commands: z
+        .array(z.lazy(() => unmarshalCommandSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       commands: d.commands,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListDirectoryContentsRequestSchema: z.ZodType<ListDirectoryContentsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      path: d.path,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListDirectoryContentsResponseSchema: z.ZodType<ListDirectoryContentsResponse> =
@@ -581,19 +913,47 @@ export const unmarshalListDirectoryContentsResponseSchema: z.ZodType<ListDirecto
     .object({
       contents: z
         .array(z.lazy(() => unmarshalSandboxFileInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       contents: d.contents,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListSandboxesRequestSchema: z.ZodType<ListSandboxesRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListSandboxesResponseSchema: z.ZodType<ListSandboxesResponse> =
   z
     .object({
-      sandboxes: z.array(z.lazy(() => unmarshalSandboxSchema)).optional(),
-      next_page_token: z.string().optional(),
+      sandboxes: z
+        .array(z.lazy(() => unmarshalSandboxSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sandboxes: d.sandboxes,
@@ -602,10 +962,34 @@ export const unmarshalListSandboxesResponseSchema: z.ZodType<ListSandboxesRespon
 
 export const unmarshalNetworkSpecSchema: z.ZodType<NetworkSpec> = z
   .object({
-    internet_access: z.boolean().optional(),
+    internet_access: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     internetAccess: d.internet_access,
+  }));
+
+export const unmarshalRenamePathRequestSchema: z.ZodType<RenamePathRequest> = z
+  .object({
+    parent: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    source: d.source,
+    destination: d.destination,
   }));
 
 export const unmarshalRenamePathResponseSchema: z.ZodType<RenamePathResponse> =
@@ -625,16 +1009,24 @@ export const unmarshalSandboxSchema: z.ZodType<Sandbox> = z
       .lazy(() => unmarshalSandboxStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    display_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     metadata: d.metadata,
@@ -648,22 +1040,49 @@ export const unmarshalSandboxSchema: z.ZodType<Sandbox> = z
 
 export const unmarshalSandboxFileInfoSchema: z.ZodType<SandboxFileInfo> = z
   .object({
-    name: z.string().optional(),
-    path: z.string().optional(),
-    file_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     size: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    mode: z.number().optional(),
-    permissions: z.string().optional(),
-    owner: z.string().optional(),
-    group: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    mode: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    permissions: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    group: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     modify_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    symlink_target: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    symlink_target: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -680,7 +1099,10 @@ export const unmarshalSandboxFileInfoSchema: z.ZodType<SandboxFileInfo> = z
 
 export const unmarshalSandboxMetadataSchema: z.ZodType<SandboxMetadata> = z
   .object({
-    custom_tags: z.record(z.string(), z.string()).optional(),
+    custom_tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     customTags: d.custom_tags,
@@ -700,33 +1122,121 @@ export const unmarshalSandboxSpecSchema: z.ZodType<SandboxSpec> = z
       .lazy(() => unmarshalNetworkSpecSchema)
       .nullish()
       .transform(v => v ?? undefined),
+    storage: z
+      .lazy(() => unmarshalStorageSpecSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     compute: d.compute,
     environment: d.environment,
     network: d.network,
+    storage: d.storage,
   }));
 
 export const unmarshalSandboxStatusSchema: z.ZodType<SandboxStatus> = z
   .object({
-    state: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
   }));
 
+export const unmarshalStartSandboxRequestSchema: z.ZodType<StartSandboxRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalStopSandboxRequestSchema: z.ZodType<StopSandboxRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalStorageSpecSchema: z.ZodType<StorageSpec> = z
+  .object({
+    persistence_enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    persistenceEnabled: d.persistence_enabled,
+  }));
+
+export const unmarshalUpdateSandboxRequestSchema: z.ZodType<UpdateSandboxRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sandbox: z
+        .lazy(() => unmarshalSandboxSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Sandbox>(s, sandboxFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      sandbox: d.sandbox,
+      updateMask: d.update_mask,
+    }));
+
 export const unmarshalUploadFileResponseSchema: z.ZodType<UploadFileResponse> =
   z.object({});
+
+export const marshalCommandSchema: z.ZodType = z
+  .object({
+    commandId: z.string().optional(),
+    cmd: z.string().optional(),
+    args: z.array(z.string()).optional(),
+    pid: z.bigint().optional(),
+    finished: z.boolean().optional(),
+    exitCode: z.number().int().optional(),
+  })
+  .transform(d => ({
+    command_id: d.commandId,
+    cmd: d.cmd,
+    args: d.args,
+    pid: d.pid,
+    finished: d.finished,
+    exit_code: d.exitCode,
+  }));
 
 export const marshalComputeSpecSchema: z.ZodType = z
   .object({
     inactivityTimeout: z
       .any()
-      .transform((d: Temporal.Duration) => d.toString().slice(2).toLowerCase())
+      .transform((d: Temporal.Duration) => durationToWire(d))
       .optional(),
+    cpu: z.number().optional(),
+    memoryMib: z.number().int().optional(),
   })
   .transform(d => ({
     inactivity_timeout: d.inactivityTimeout,
+    cpu: d.cpu,
+    memory_mib: d.memoryMib,
   }));
 
 export const marshalCreateDirectoryRequestSchema: z.ZodType = z
@@ -741,6 +1251,18 @@ export const marshalCreateDirectoryRequestSchema: z.ZodType = z
     parents: d.parents,
   }));
 
+export const marshalCreateDirectoryResponseSchema: z.ZodType = z.object({});
+
+export const marshalCreateSandboxRequestSchema: z.ZodType = z
+  .object({
+    sandbox: z.lazy(() => marshalSandboxSchema).optional(),
+    sandboxId: z.string().optional(),
+  })
+  .transform(d => ({
+    sandbox: d.sandbox,
+    sandbox_id: d.sandboxId,
+  }));
+
 export const marshalDeletePathRequestSchema: z.ZodType = z
   .object({
     parent: z.string().optional(),
@@ -751,6 +1273,38 @@ export const marshalDeletePathRequestSchema: z.ZodType = z
     parent: d.parent,
     path: d.path,
     recursive: d.recursive,
+  }));
+
+export const marshalDeletePathResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteSandboxRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDownloadFileRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    path: z.string().optional(),
+    range: z.string().optional(),
+    ifRange: z.string().optional(),
+    ifMatch: z.string().optional(),
+    ifNoneMatch: z.string().optional(),
+    ifModifiedSince: z.string().optional(),
+    ifUnmodifiedSince: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    path: d.path,
+    byte_range: d.range,
+    if_range: d.ifRange,
+    if_match: d.ifMatch,
+    if_none_match: d.ifNoneMatch,
+    if_modified_since: d.ifModifiedSince,
+    if_unmodified_since: d.ifUnmodifiedSince,
   }));
 
 export const marshalEnvironmentSpecSchema: z.ZodType = z
@@ -769,7 +1323,7 @@ export const marshalExecuteCommandSyncRequestSchema: z.ZodType = z
     envs: z.record(z.string(), z.string()).optional(),
     executionTimeout: z
       .any()
-      .transform((d: Temporal.Duration) => d.toString().slice(2).toLowerCase())
+      .transform((d: Temporal.Duration) => durationToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -778,6 +1332,116 @@ export const marshalExecuteCommandSyncRequestSchema: z.ZodType = z
     args: d.args,
     envs: d.envs,
     execution_timeout: d.executionTimeout,
+  }));
+
+export const marshalExecuteCommandSyncResponseSchema: z.ZodType = z
+  .object({
+    exitCode: z.number().int().optional(),
+    status: z.string().optional(),
+    stdout: z.string().optional(),
+    stderr: z.string().optional(),
+    commandId: z.string().optional(),
+    truncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    exit_code: d.exitCode,
+    status: d.status,
+    stdout: d.stdout,
+    stderr: d.stderr,
+    command_id: d.commandId,
+    truncated: d.truncated,
+  }));
+
+export const marshalGetMetadataRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    path: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    path: d.path,
+  }));
+
+export const marshalGetMetadataResponseSchema: z.ZodType = z
+  .object({
+    file: z.lazy(() => marshalSandboxFileInfoSchema).optional(),
+  })
+  .transform(d => ({
+    file: d.file,
+  }));
+
+export const marshalGetSandboxRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListCommandsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    parent: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    parent: d.parent,
+  }));
+
+export const marshalListCommandsResponseSchema: z.ZodType = z
+  .object({
+    commands: z.array(z.lazy(() => marshalCommandSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    commands: d.commands,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListDirectoryContentsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    path: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    path: d.path,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListDirectoryContentsResponseSchema: z.ZodType = z
+  .object({
+    contents: z.array(z.lazy(() => marshalSandboxFileInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    contents: d.contents,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSandboxesRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListSandboxesResponseSchema: z.ZodType = z
+  .object({
+    sandboxes: z.array(z.lazy(() => marshalSandboxSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    sandboxes: d.sandboxes,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalNetworkSpecSchema: z.ZodType = z
@@ -799,6 +1463,8 @@ export const marshalRenamePathRequestSchema: z.ZodType = z
     source: d.source,
     destination: d.destination,
   }));
+
+export const marshalRenamePathResponseSchema: z.ZodType = z.object({});
 
 export const marshalSandboxSchema: z.ZodType = z
   .object({
@@ -826,6 +1492,35 @@ export const marshalSandboxSchema: z.ZodType = z
     display_name: d.displayName,
   }));
 
+export const marshalSandboxFileInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    path: z.string().optional(),
+    fileType: z.string().optional(),
+    size: z.bigint().optional(),
+    mode: z.number().int().optional(),
+    permissions: z.string().optional(),
+    owner: z.string().optional(),
+    group: z.string().optional(),
+    modifyTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    symlinkTarget: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    path: d.path,
+    file_type: d.fileType,
+    size: d.size,
+    mode: d.mode,
+    permissions: d.permissions,
+    owner: d.owner,
+    group: d.group,
+    modify_time: d.modifyTime,
+    symlink_target: d.symlinkTarget,
+  }));
+
 export const marshalSandboxMetadataSchema: z.ZodType = z
   .object({
     customTags: z.record(z.string(), z.string()).optional(),
@@ -839,11 +1534,13 @@ export const marshalSandboxSpecSchema: z.ZodType = z
     compute: z.lazy(() => marshalComputeSpecSchema).optional(),
     environment: z.lazy(() => marshalEnvironmentSpecSchema).optional(),
     network: z.lazy(() => marshalNetworkSpecSchema).optional(),
+    storage: z.lazy(() => marshalStorageSpecSchema).optional(),
   })
   .transform(d => ({
     compute: d.compute,
     environment: d.environment,
     network: d.network,
+    storage: d.storage,
   }));
 
 export const marshalSandboxStatusSchema: z.ZodType = z
@@ -870,8 +1567,35 @@ export const marshalStopSandboxRequestSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalStorageSpecSchema: z.ZodType = z
+  .object({
+    persistenceEnabled: z.boolean().optional(),
+  })
+  .transform(d => ({
+    persistence_enabled: d.persistenceEnabled,
+  }));
+
+export const marshalUpdateSandboxRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    sandbox: z.lazy(() => marshalSandboxSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    sandbox: d.sandbox,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUploadFileResponseSchema: z.ZodType = z.object({});
+
 const computeSpecFieldMaskSchema: FieldMaskSchema = {
+  cpu: {wire: 'cpu'},
   inactivityTimeout: {wire: 'inactivity_timeout'},
+  memoryMib: {wire: 'memory_mib'},
 };
 
 const environmentSpecFieldMaskSchema: FieldMaskSchema = {
@@ -907,8 +1631,360 @@ const sandboxSpecFieldMaskSchema: FieldMaskSchema = {
     children: () => environmentSpecFieldMaskSchema,
   },
   network: {wire: 'network', children: () => networkSpecFieldMaskSchema},
+  storage: {wire: 'storage', children: () => storageSpecFieldMaskSchema},
 };
 
 const sandboxStatusFieldMaskSchema: FieldMaskSchema = {
   state: {wire: 'state'},
+};
+
+const storageSpecFieldMaskSchema: FieldMaskSchema = {
+  persistenceEnabled: {wire: 'persistence_enabled'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+// Returns a duration's total nanoseconds. A day counts as 24 hours, as in Temporal without
+// a reference date. Throws a RangeError on years, months, or weeks, and on more seconds
+// than a ProtoJSON duration holds.
+export function checkDuration(d: Temporal.Duration): bigint {
+  if (d.years !== 0 || d.months !== 0 || d.weeks !== 0) {
+    throw new RangeError(
+      `Duration ${d.toString()} has years, months, or weeks, which a JSON duration cannot hold`
+    );
+  }
+  const nanos =
+    (((BigInt(d.days) * 24n + BigInt(d.hours)) * 60n + BigInt(d.minutes)) *
+      60n +
+      BigInt(d.seconds)) *
+      1_000_000_000n +
+    BigInt(d.milliseconds) * 1_000_000n +
+    BigInt(d.microseconds) * 1_000n +
+    BigInt(d.nanoseconds);
+  if ((nanos < 0n ? -nanos : nanos) / 1_000_000_000n > 315_576_000_000n) {
+    throw new RangeError(
+      `Duration ${d.toString()} is longer than the 315576000000 seconds of a JSON duration`
+    );
+  }
+  return nanos;
+}
+
+// Writes a duration as ProtoJSON and the Go SDK do: its total seconds, with 0, 3, 6, or 9
+// fractional digits.
+function durationToWire(d: Temporal.Duration): string {
+  const nanos = checkDuration(d);
+  const abs = nanos < 0n ? -nanos : nanos;
+  const seconds = abs / 1_000_000_000n;
+  const fraction = (abs % 1_000_000_000n).toString().padStart(9, '0');
+  let text = seconds.toString();
+  if (fraction !== '000000000') {
+    text +=
+      '.' +
+      fraction.slice(
+        0,
+        fraction.endsWith('000000') ? 3 : fraction.endsWith('000') ? 6 : 9
+      );
+  }
+  return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+/** Converts Command messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Command = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Command): string =>
+    jsonBigint.stringify(marshalCommandSchema.parse(message)),
+};
+
+/** Converts ComputeSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ComputeSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ComputeSpec): string =>
+    jsonBigint.stringify(marshalComputeSpecSchema.parse(message)),
+};
+
+/** Converts CreateDirectoryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDirectoryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDirectoryRequest): string =>
+    jsonBigint.stringify(marshalCreateDirectoryRequestSchema.parse(message)),
+};
+
+/** Converts CreateDirectoryResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDirectoryResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDirectoryResponse): string =>
+    jsonBigint.stringify(marshalCreateDirectoryResponseSchema.parse(message)),
+};
+
+/** Converts CreateSandboxRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSandboxRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSandboxRequest): string =>
+    jsonBigint.stringify(marshalCreateSandboxRequestSchema.parse(message)),
+};
+
+/** Converts DeletePathRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePathRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePathRequest): string =>
+    jsonBigint.stringify(marshalDeletePathRequestSchema.parse(message)),
+};
+
+/** Converts DeletePathResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePathResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePathResponse): string =>
+    jsonBigint.stringify(marshalDeletePathResponseSchema.parse(message)),
+};
+
+/** Converts DeleteSandboxRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSandboxRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSandboxRequest): string =>
+    jsonBigint.stringify(marshalDeleteSandboxRequestSchema.parse(message)),
+};
+
+/** Converts DownloadFileRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DownloadFileRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DownloadFileRequest): string =>
+    jsonBigint.stringify(marshalDownloadFileRequestSchema.parse(message)),
+};
+
+/** Converts EnvironmentSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnvironmentSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnvironmentSpec): string =>
+    jsonBigint.stringify(marshalEnvironmentSpecSchema.parse(message)),
+};
+
+/** Converts ExecuteCommandSyncRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExecuteCommandSyncRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExecuteCommandSyncRequest): string =>
+    jsonBigint.stringify(marshalExecuteCommandSyncRequestSchema.parse(message)),
+};
+
+/** Converts ExecuteCommandSyncResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExecuteCommandSyncResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExecuteCommandSyncResponse): string =>
+    jsonBigint.stringify(
+      marshalExecuteCommandSyncResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetMetadataRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMetadataRequest): string =>
+    jsonBigint.stringify(marshalGetMetadataRequestSchema.parse(message)),
+};
+
+/** Converts GetMetadataResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMetadataResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMetadataResponse): string =>
+    jsonBigint.stringify(marshalGetMetadataResponseSchema.parse(message)),
+};
+
+/** Converts GetSandboxRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSandboxRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSandboxRequest): string =>
+    jsonBigint.stringify(marshalGetSandboxRequestSchema.parse(message)),
+};
+
+/** Converts ListCommandsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCommandsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCommandsRequest): string =>
+    jsonBigint.stringify(marshalListCommandsRequestSchema.parse(message)),
+};
+
+/** Converts ListCommandsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCommandsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCommandsResponse): string =>
+    jsonBigint.stringify(marshalListCommandsResponseSchema.parse(message)),
+};
+
+/** Converts ListDirectoryContentsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDirectoryContentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDirectoryContentsRequest): string =>
+    jsonBigint.stringify(
+      marshalListDirectoryContentsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListDirectoryContentsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDirectoryContentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDirectoryContentsResponse): string =>
+    jsonBigint.stringify(
+      marshalListDirectoryContentsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListSandboxesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSandboxesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSandboxesRequest): string =>
+    jsonBigint.stringify(marshalListSandboxesRequestSchema.parse(message)),
+};
+
+/** Converts ListSandboxesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSandboxesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSandboxesResponse): string =>
+    jsonBigint.stringify(marshalListSandboxesResponseSchema.parse(message)),
+};
+
+/** Converts NetworkSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NetworkSpec): string =>
+    jsonBigint.stringify(marshalNetworkSpecSchema.parse(message)),
+};
+
+/** Converts RenamePathRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RenamePathRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RenamePathRequest): string =>
+    jsonBigint.stringify(marshalRenamePathRequestSchema.parse(message)),
+};
+
+/** Converts RenamePathResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RenamePathResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RenamePathResponse): string =>
+    jsonBigint.stringify(marshalRenamePathResponseSchema.parse(message)),
+};
+
+/** Converts Sandbox messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Sandbox = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Sandbox): string =>
+    jsonBigint.stringify(marshalSandboxSchema.parse(message)),
+};
+
+/** Converts SandboxFileInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SandboxFileInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SandboxFileInfo): string =>
+    jsonBigint.stringify(marshalSandboxFileInfoSchema.parse(message)),
+};
+
+/** Converts SandboxMetadata messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SandboxMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SandboxMetadata): string =>
+    jsonBigint.stringify(marshalSandboxMetadataSchema.parse(message)),
+};
+
+/** Converts SandboxSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SandboxSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SandboxSpec): string =>
+    jsonBigint.stringify(marshalSandboxSpecSchema.parse(message)),
+};
+
+/** Converts SandboxStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SandboxStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SandboxStatus): string =>
+    jsonBigint.stringify(marshalSandboxStatusSchema.parse(message)),
+};
+
+/** Converts StartSandboxRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartSandboxRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartSandboxRequest): string =>
+    jsonBigint.stringify(marshalStartSandboxRequestSchema.parse(message)),
+};
+
+/** Converts StopSandboxRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StopSandboxRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StopSandboxRequest): string =>
+    jsonBigint.stringify(marshalStopSandboxRequestSchema.parse(message)),
+};
+
+/** Converts StorageSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StorageSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StorageSpec): string =>
+    jsonBigint.stringify(marshalStorageSpecSchema.parse(message)),
+};
+
+/** Converts UpdateSandboxRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSandboxRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSandboxRequest): string =>
+    jsonBigint.stringify(marshalUpdateSandboxRequestSchema.parse(message)),
+};
+
+/** Converts UploadFileResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UploadFileResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UploadFileResponse): string =>
+    jsonBigint.stringify(marshalUploadFileResponseSchema.parse(message)),
 };

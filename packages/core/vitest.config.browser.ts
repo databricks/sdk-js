@@ -10,6 +10,7 @@ export default defineConfig({
     },
     include: ['tests/**/*.test.ts'],
     exclude: [
+      'tests/http/http.node.test.ts',
       'tests/profiles/resolve.test.ts',
       'tests/clientinfo/default.test.ts',
       'tests/clientinfo/agent.test.ts',

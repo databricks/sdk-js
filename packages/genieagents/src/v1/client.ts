@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -51,6 +52,7 @@ export class GenieAgentsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -68,15 +70,19 @@ export class GenieAgentsClient {
     req: CreateGenieAgentRequest,
     options?: CallOptions
   ): Promise<GenieAgent> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/agents`;
     const params = new URLSearchParams();
     if (req.genieAgentId !== undefined) {
       params.append('genie_agent_id', req.genieAgentId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.genieAgent, marshalGenieAgentSchema);
+    const body =
+      req.genieAgent === undefined
+        ? 'null'
+        : marshalRequest(req.genieAgent, marshalGenieAgentSchema);
     let resp: GenieAgent | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -97,7 +103,7 @@ export class GenieAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalGenieAgentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -109,12 +115,16 @@ export class GenieAgentsClient {
     req: DeleteGenieAgentRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -129,7 +139,7 @@ export class GenieAgentsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets a Genie Agent. */
@@ -137,8 +147,11 @@ export class GenieAgentsClient {
     req: GetGenieAgentRequest,
     options?: CallOptions
   ): Promise<GenieAgent> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/${encodePathVariable(req.name)}`;
     let resp: GenieAgent | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -153,7 +166,7 @@ export class GenieAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalGenieAgentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -168,7 +181,7 @@ export class GenieAgentsClient {
     req: ListGenieAgentsRequest,
     options?: CallOptions
   ): Promise<ListGenieAgentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/agents`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -180,6 +193,7 @@ export class GenieAgentsClient {
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListGenieAgentsResponse | undefined;
@@ -196,7 +210,7 @@ export class GenieAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalListGenieAgentsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -225,8 +239,8 @@ export class GenieAgentsClient {
     req: UpdateGenieAgentRequest,
     options?: CallOptions
   ): Promise<GenieAgent> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/${req.genieAgent?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/${encodePathVariable(req.genieAgent?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -234,9 +248,13 @@ export class GenieAgentsClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.genieAgent, marshalGenieAgentSchema);
+    const body =
+      req.genieAgent === undefined
+        ? 'null'
+        : marshalRequest(req.genieAgent, marshalGenieAgentSchema);
     let resp: GenieAgent | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -257,7 +275,7 @@ export class GenieAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalGenieAgentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

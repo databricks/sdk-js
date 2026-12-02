@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The artifact type */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -67,13 +71,21 @@ export const unmarshalArtifactAllowlistInfoSchema: z.ZodType<ArtifactAllowlistIn
     .object({
       artifact_matchers: z
         .array(z.lazy(() => unmarshalArtifactMatcherSchema))
-        .optional(),
-      metastore_id: z.string().optional(),
-      created_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       artifactMatchers: d.artifact_matchers,
@@ -84,12 +96,79 @@ export const unmarshalArtifactAllowlistInfoSchema: z.ZodType<ArtifactAllowlistIn
 
 export const unmarshalArtifactMatcherSchema: z.ZodType<ArtifactMatcher> = z
   .object({
-    artifact: z.string().optional(),
-    match_type: z.string().optional(),
+    artifact: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    match_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     artifact: d.artifact,
     matchType: d.match_type,
+  }));
+
+export const unmarshalGetArtifactAllowlistRequestSchema: z.ZodType<GetArtifactAllowlistRequest> =
+  z
+    .object({
+      artifact_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      artifactType: d.artifact_type,
+    }));
+
+export const unmarshalSetArtifactAllowlistRequestSchema: z.ZodType<SetArtifactAllowlistRequest> =
+  z
+    .object({
+      artifact_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      artifact_matchers: z
+        .array(z.lazy(() => unmarshalArtifactMatcherSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      artifactType: d.artifact_type,
+      artifactMatchers: d.artifact_matchers,
+      metastoreId: d.metastore_id,
+      createdBy: d.created_by,
+      createdAt: d.created_at,
+    }));
+
+export const marshalArtifactAllowlistInfoSchema: z.ZodType = z
+  .object({
+    artifactMatchers: z
+      .array(z.lazy(() => marshalArtifactMatcherSchema))
+      .optional(),
+    metastoreId: z.string().optional(),
+    createdBy: z.string().optional(),
+    createdAt: z.bigint().optional(),
+  })
+  .transform(d => ({
+    artifact_matchers: d.artifactMatchers,
+    metastore_id: d.metastoreId,
+    created_by: d.createdBy,
+    created_at: d.createdAt,
   }));
 
 export const marshalArtifactMatcherSchema: z.ZodType = z
@@ -100,6 +179,14 @@ export const marshalArtifactMatcherSchema: z.ZodType = z
   .transform(d => ({
     artifact: d.artifact,
     match_type: d.matchType,
+  }));
+
+export const marshalGetArtifactAllowlistRequestSchema: z.ZodType = z
+  .object({
+    artifactType: z.string().optional(),
+  })
+  .transform(d => ({
+    artifact_type: d.artifactType,
   }));
 
 export const marshalSetArtifactAllowlistRequestSchema: z.ZodType = z
@@ -119,3 +206,39 @@ export const marshalSetArtifactAllowlistRequestSchema: z.ZodType = z
     created_by: d.createdBy,
     created_at: d.createdAt,
   }));
+
+/** Converts ArtifactAllowlistInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ArtifactAllowlistInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ArtifactAllowlistInfo): string =>
+    jsonBigint.stringify(marshalArtifactAllowlistInfoSchema.parse(message)),
+};
+
+/** Converts ArtifactMatcher messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ArtifactMatcher = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ArtifactMatcher): string =>
+    jsonBigint.stringify(marshalArtifactMatcherSchema.parse(message)),
+};
+
+/** Converts GetArtifactAllowlistRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetArtifactAllowlistRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetArtifactAllowlistRequest): string =>
+    jsonBigint.stringify(
+      marshalGetArtifactAllowlistRequestSchema.parse(message)
+    ),
+};
+
+/** Converts SetArtifactAllowlistRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetArtifactAllowlistRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetArtifactAllowlistRequest): string =>
+    jsonBigint.stringify(
+      marshalSetArtifactAllowlistRequestSchema.parse(message)
+    ),
+};

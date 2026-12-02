@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const DeltaSharingScope_Enum = {
@@ -515,8 +519,53 @@ export interface UpdateMetastoreRequest {
   externalAccessEnabled?: boolean | undefined;
 }
 
+export const unmarshalAccountsCreateMetastoreAssignmentRequestSchema: z.ZodType<AccountsCreateMetastoreAssignmentRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_assignment: z
+        .lazy(() => unmarshalMetastoreAssignmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+      metastoreId: d.metastore_id,
+      metastoreAssignment: d.metastore_assignment,
+    }));
+
 export const unmarshalAccountsCreateMetastoreAssignmentResponseSchema: z.ZodType<AccountsCreateMetastoreAssignmentResponse> =
   z.object({});
+
+export const unmarshalAccountsCreateMetastoreRequestSchema: z.ZodType<AccountsCreateMetastoreRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_info: z
+        .lazy(() => unmarshalCreateAccountsMetastoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreInfo: d.metastore_info,
+    }));
 
 export const unmarshalAccountsCreateMetastoreResponseSchema: z.ZodType<AccountsCreateMetastoreResponse> =
   z
@@ -530,11 +579,74 @@ export const unmarshalAccountsCreateMetastoreResponseSchema: z.ZodType<AccountsC
       metastoreInfo: d.metastore_info,
     }));
 
+export const unmarshalAccountsDeleteMetastoreAssignmentRequestSchema: z.ZodType<AccountsDeleteMetastoreAssignmentRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+      metastoreId: d.metastore_id,
+    }));
+
 export const unmarshalAccountsDeleteMetastoreAssignmentResponseSchema: z.ZodType<AccountsDeleteMetastoreAssignmentResponse> =
   z.object({});
 
+export const unmarshalAccountsDeleteMetastoreRequestSchema: z.ZodType<AccountsDeleteMetastoreRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
+      force: d.force,
+    }));
+
 export const unmarshalAccountsDeleteMetastoreResponseSchema: z.ZodType<AccountsDeleteMetastoreResponse> =
   z.object({});
+
+export const unmarshalAccountsGetMetastoreAssignmentRequestSchema: z.ZodType<AccountsGetMetastoreAssignmentRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+    }));
 
 export const unmarshalAccountsGetMetastoreAssignmentResponseSchema: z.ZodType<AccountsGetMetastoreAssignmentResponse> =
   z
@@ -546,6 +658,23 @@ export const unmarshalAccountsGetMetastoreAssignmentResponseSchema: z.ZodType<Ac
     })
     .transform(d => ({
       metastoreAssignment: d.metastore_assignment,
+    }));
+
+export const unmarshalAccountsGetMetastoreRequestSchema: z.ZodType<AccountsGetMetastoreRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
     }));
 
 export const unmarshalAccountsGetMetastoreResponseSchema: z.ZodType<AccountsGetMetastoreResponse> =
@@ -560,15 +689,45 @@ export const unmarshalAccountsGetMetastoreResponseSchema: z.ZodType<AccountsGetM
       metastoreInfo: d.metastore_info,
     }));
 
+export const unmarshalAccountsListMetastoresRequestSchema: z.ZodType<AccountsListMetastoresRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+    }));
+
 export const unmarshalAccountsListMetastoresResponseSchema: z.ZodType<AccountsListMetastoresResponse> =
   z
     .object({
       metastores: z
         .array(z.lazy(() => unmarshalMetastoreInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       metastores: d.metastores,
+    }));
+
+export const unmarshalAccountsListWorkspaceIdsForMetastoreRequestSchema: z.ZodType<AccountsListWorkspaceIdsForMetastoreRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
     }));
 
 export const unmarshalAccountsListWorkspaceIdsForMetastoreResponseSchema: z.ZodType<AccountsListWorkspaceIdsForMetastoreResponse> =
@@ -577,17 +736,68 @@ export const unmarshalAccountsListWorkspaceIdsForMetastoreResponseSchema: z.ZodT
       workspace_ids: z
         .array(
           z
-            .union([z.number(), z.bigint(), z.string()])
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
             .transform(v => BigInt(v))
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceIds: d.workspace_ids,
     }));
 
+export const unmarshalAccountsUpdateMetastoreAssignmentRequestSchema: z.ZodType<AccountsUpdateMetastoreAssignmentRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_assignment: z
+        .lazy(() => unmarshalMetastoreAssignmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+      metastoreId: d.metastore_id,
+      metastoreAssignment: d.metastore_assignment,
+    }));
+
 export const unmarshalAccountsUpdateMetastoreAssignmentResponseSchema: z.ZodType<AccountsUpdateMetastoreAssignmentResponse> =
   z.object({});
+
+export const unmarshalAccountsUpdateMetastoreRequestSchema: z.ZodType<AccountsUpdateMetastoreRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_info: z
+        .lazy(() => unmarshalUpdateAccountsMetastoreSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
+      metastoreInfo: d.metastore_info,
+    }));
 
 export const unmarshalAccountsUpdateMetastoreResponseSchema: z.ZodType<AccountsUpdateMetastoreResponse> =
   z
@@ -601,46 +811,388 @@ export const unmarshalAccountsUpdateMetastoreResponseSchema: z.ZodType<AccountsU
       metastoreInfo: d.metastore_info,
     }));
 
+export const unmarshalCreateAccountsMetastoreSchema: z.ZodType<CreateAccountsMetastore> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_data_access_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_scope: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_recipient_token_lifetime_in_seconds: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_organization_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      privilege_model_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_access_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      storageRoot: d.storage_root,
+      defaultDataAccessConfigId: d.default_data_access_config_id,
+      storageRootCredentialId: d.storage_root_credential_id,
+      deltaSharingScope: d.delta_sharing_scope,
+      deltaSharingRecipientTokenLifetimeInSeconds:
+        d.delta_sharing_recipient_token_lifetime_in_seconds,
+      deltaSharingOrganizationName: d.delta_sharing_organization_name,
+      owner: d.owner,
+      privilegeModelVersion: d.privilege_model_version,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageRootCredentialName: d.storage_root_credential_name,
+      cloud: d.cloud,
+      globalMetastoreId: d.global_metastore_id,
+      externalAccessEnabled: d.external_access_enabled,
+    }));
+
+export const unmarshalCreateMetastoreAssignmentRequestSchema: z.ZodType<CreateMetastoreAssignmentRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      metastoreId: d.metastore_id,
+      defaultCatalogName: d.default_catalog_name,
+    }));
+
 export const unmarshalCreateMetastoreAssignmentResponseSchema: z.ZodType<CreateMetastoreAssignmentResponse> =
   z.object({});
+
+export const unmarshalCreateMetastoreRequestSchema: z.ZodType<CreateMetastoreRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_data_access_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_scope: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_recipient_token_lifetime_in_seconds: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_organization_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      privilege_model_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_access_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      storageRoot: d.storage_root,
+      defaultDataAccessConfigId: d.default_data_access_config_id,
+      storageRootCredentialId: d.storage_root_credential_id,
+      deltaSharingScope: d.delta_sharing_scope,
+      deltaSharingRecipientTokenLifetimeInSeconds:
+        d.delta_sharing_recipient_token_lifetime_in_seconds,
+      deltaSharingOrganizationName: d.delta_sharing_organization_name,
+      owner: d.owner,
+      privilegeModelVersion: d.privilege_model_version,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageRootCredentialName: d.storage_root_credential_name,
+      cloud: d.cloud,
+      globalMetastoreId: d.global_metastore_id,
+      externalAccessEnabled: d.external_access_enabled,
+    }));
+
+export const unmarshalDeleteMetastoreAssignmentRequestSchema: z.ZodType<DeleteMetastoreAssignmentRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      metastoreId: d.metastore_id,
+    }));
 
 export const unmarshalDeleteMetastoreAssignmentResponseSchema: z.ZodType<DeleteMetastoreAssignmentResponse> =
   z.object({});
 
+export const unmarshalDeleteMetastoreRequestSchema: z.ZodType<DeleteMetastoreRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      force: d.force,
+    }));
+
 export const unmarshalDeleteMetastoreResponseSchema: z.ZodType<DeleteMetastoreResponse> =
+  z.object({});
+
+export const unmarshalDeltaSharingScopeSchema: z.ZodType<DeltaSharingScope> =
+  z.object({});
+
+export const unmarshalGetCurrentMetastoreAssignmentRequestSchema: z.ZodType<GetCurrentMetastoreAssignmentRequest> =
+  z.object({});
+
+export const unmarshalGetMetastoreRequestSchema: z.ZodType<GetMetastoreRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
+export const unmarshalGetMetastoreSummaryRequestSchema: z.ZodType<GetMetastoreSummaryRequest> =
   z.object({});
 
 export const unmarshalGetMetastoreSummaryResponseSchema: z.ZodType<GetMetastoreSummaryResponse> =
   z
     .object({
-      metastore_id: z.string().optional(),
-      name: z.string().optional(),
-      default_data_access_config_id: z.string().optional(),
-      storage_root_credential_id: z.string().optional(),
-      cloud: z.string().optional(),
-      region: z.string().optional(),
-      global_metastore_id: z.string().optional(),
-      storage_root_credential_name: z.string().optional(),
-      privilege_model_version: z.string().optional(),
-      delta_sharing_scope: z.string().optional(),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_data_access_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      privilege_model_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_scope: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       delta_sharing_recipient_token_lifetime_in_seconds: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      delta_sharing_organization_name: z.string().optional(),
-      storage_root: z.string().optional(),
-      owner: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_organization_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      created_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      updated_by: z.string().optional(),
-      external_access_enabled: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_access_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       metastoreId: d.metastore_id,
@@ -665,13 +1217,35 @@ export const unmarshalGetMetastoreSummaryResponseSchema: z.ZodType<GetMetastoreS
       externalAccessEnabled: d.external_access_enabled,
     }));
 
+export const unmarshalListMetastoresRequestSchema: z.ZodType<ListMetastoresRequest> =
+  z
+    .object({
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListMetastoresResponseSchema: z.ZodType<ListMetastoresResponse> =
   z
     .object({
       metastores: z
         .array(z.lazy(() => unmarshalMetastoreInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       metastores: d.metastores,
@@ -682,11 +1256,18 @@ export const unmarshalMetastoreAssignmentSchema: z.ZodType<MetastoreAssignment> 
   z
     .object({
       workspace_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      metastore_id: z.string().optional(),
-      default_catalog_name: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceId: d.workspace_id,
@@ -696,34 +1277,85 @@ export const unmarshalMetastoreAssignmentSchema: z.ZodType<MetastoreAssignment> 
 
 export const unmarshalMetastoreInfoSchema: z.ZodType<MetastoreInfo> = z
   .object({
-    name: z.string().optional(),
-    storage_root: z.string().optional(),
-    default_data_access_config_id: z.string().optional(),
-    storage_root_credential_id: z.string().optional(),
-    delta_sharing_scope: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_root: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_data_access_config_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_root_credential_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    delta_sharing_scope: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     delta_sharing_recipient_token_lifetime_in_seconds: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    delta_sharing_organization_name: z.string().optional(),
-    owner: z.string().optional(),
-    privilege_model_version: z.string().optional(),
-    region: z.string().optional(),
-    metastore_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    delta_sharing_organization_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    privilege_model_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    storage_root_credential_name: z.string().optional(),
-    cloud: z.string().optional(),
-    global_metastore_id: z.string().optional(),
-    external_access_enabled: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_root_credential_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cloud: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    global_metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    external_access_enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -748,8 +1380,265 @@ export const unmarshalMetastoreInfoSchema: z.ZodType<MetastoreInfo> = z
     externalAccessEnabled: d.external_access_enabled,
   }));
 
+export const unmarshalUndropMetastoreByIdRequestSchema: z.ZodType<UndropMetastoreByIdRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
+export const unmarshalUpdateAccountsMetastoreSchema: z.ZodType<UpdateAccountsMetastore> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_data_access_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_scope: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_recipient_token_lifetime_in_seconds: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_organization_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      privilege_model_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_access_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      storageRoot: d.storage_root,
+      defaultDataAccessConfigId: d.default_data_access_config_id,
+      storageRootCredentialId: d.storage_root_credential_id,
+      deltaSharingScope: d.delta_sharing_scope,
+      deltaSharingRecipientTokenLifetimeInSeconds:
+        d.delta_sharing_recipient_token_lifetime_in_seconds,
+      deltaSharingOrganizationName: d.delta_sharing_organization_name,
+      owner: d.owner,
+      privilegeModelVersion: d.privilege_model_version,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageRootCredentialName: d.storage_root_credential_name,
+      cloud: d.cloud,
+      globalMetastoreId: d.global_metastore_id,
+      externalAccessEnabled: d.external_access_enabled,
+    }));
+
+export const unmarshalUpdateMetastoreAssignmentRequestSchema: z.ZodType<UpdateMetastoreAssignmentRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      metastoreId: d.metastore_id,
+      defaultCatalogName: d.default_catalog_name,
+    }));
+
 export const unmarshalUpdateMetastoreAssignmentResponseSchema: z.ZodType<UpdateMetastoreAssignmentResponse> =
   z.object({});
+
+export const unmarshalUpdateMetastoreRequestSchema: z.ZodType<UpdateMetastoreRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_data_access_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_scope: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_recipient_token_lifetime_in_seconds: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sharing_organization_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      privilege_model_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_access_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      newName: d.new_name,
+      name: d.name,
+      storageRoot: d.storage_root,
+      defaultDataAccessConfigId: d.default_data_access_config_id,
+      storageRootCredentialId: d.storage_root_credential_id,
+      deltaSharingScope: d.delta_sharing_scope,
+      deltaSharingRecipientTokenLifetimeInSeconds:
+        d.delta_sharing_recipient_token_lifetime_in_seconds,
+      deltaSharingOrganizationName: d.delta_sharing_organization_name,
+      owner: d.owner,
+      privilegeModelVersion: d.privilege_model_version,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageRootCredentialName: d.storage_root_credential_name,
+      cloud: d.cloud,
+      globalMetastoreId: d.global_metastore_id,
+      externalAccessEnabled: d.external_access_enabled,
+    }));
 
 export const marshalAccountsCreateMetastoreAssignmentRequestSchema: z.ZodType =
   z
@@ -768,6 +1657,9 @@ export const marshalAccountsCreateMetastoreAssignmentRequestSchema: z.ZodType =
       metastore_assignment: d.metastoreAssignment,
     }));
 
+export const marshalAccountsCreateMetastoreAssignmentResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalAccountsCreateMetastoreRequestSchema: z.ZodType = z
   .object({
     accountId: z.string().optional(),
@@ -779,6 +1671,120 @@ export const marshalAccountsCreateMetastoreRequestSchema: z.ZodType = z
     account_id: d.accountId,
     metastore_info: d.metastoreInfo,
   }));
+
+export const marshalAccountsCreateMetastoreResponseSchema: z.ZodType = z
+  .object({
+    metastoreInfo: z.lazy(() => marshalMetastoreInfoSchema).optional(),
+  })
+  .transform(d => ({
+    metastore_info: d.metastoreInfo,
+  }));
+
+export const marshalAccountsDeleteMetastoreAssignmentRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      workspaceId: z.bigint().optional(),
+      metastoreId: z.string().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      workspace_id: d.workspaceId,
+      metastore_id: d.metastoreId,
+    }));
+
+export const marshalAccountsDeleteMetastoreAssignmentResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalAccountsDeleteMetastoreRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    metastoreId: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    metastore_id: d.metastoreId,
+    force: d.force,
+  }));
+
+export const marshalAccountsDeleteMetastoreResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalAccountsGetMetastoreAssignmentRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    workspaceId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    workspace_id: d.workspaceId,
+  }));
+
+export const marshalAccountsGetMetastoreAssignmentResponseSchema: z.ZodType = z
+  .object({
+    metastoreAssignment: z
+      .lazy(() => marshalMetastoreAssignmentSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    metastore_assignment: d.metastoreAssignment,
+  }));
+
+export const marshalAccountsGetMetastoreRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    metastoreId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    metastore_id: d.metastoreId,
+  }));
+
+export const marshalAccountsGetMetastoreResponseSchema: z.ZodType = z
+  .object({
+    metastoreInfo: z.lazy(() => marshalMetastoreInfoSchema).optional(),
+  })
+  .transform(d => ({
+    metastore_info: d.metastoreInfo,
+  }));
+
+export const marshalAccountsListMetastoresRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+  }));
+
+export const marshalAccountsListMetastoresResponseSchema: z.ZodType = z
+  .object({
+    metastores: z.array(z.lazy(() => marshalMetastoreInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    metastores: d.metastores,
+  }));
+
+export const marshalAccountsListWorkspaceIdsForMetastoreRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      metastoreId: z.string().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      metastore_id: d.metastoreId,
+    }));
+
+export const marshalAccountsListWorkspaceIdsForMetastoreResponseSchema: z.ZodType =
+  z
+    .object({
+      workspaceIds: z.array(z.bigint()).optional(),
+    })
+    .transform(d => ({
+      workspace_ids: d.workspaceIds,
+    }));
 
 export const marshalAccountsUpdateMetastoreAssignmentRequestSchema: z.ZodType =
   z
@@ -797,6 +1803,9 @@ export const marshalAccountsUpdateMetastoreAssignmentRequestSchema: z.ZodType =
       metastore_assignment: d.metastoreAssignment,
     }));
 
+export const marshalAccountsUpdateMetastoreAssignmentResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalAccountsUpdateMetastoreRequestSchema: z.ZodType = z
   .object({
     accountId: z.string().optional(),
@@ -808,6 +1817,14 @@ export const marshalAccountsUpdateMetastoreRequestSchema: z.ZodType = z
   .transform(d => ({
     account_id: d.accountId,
     metastore_id: d.metastoreId,
+    metastore_info: d.metastoreInfo,
+  }));
+
+export const marshalAccountsUpdateMetastoreResponseSchema: z.ZodType = z
+  .object({
+    metastoreInfo: z.lazy(() => marshalMetastoreInfoSchema).optional(),
+  })
+  .transform(d => ({
     metastore_info: d.metastoreInfo,
   }));
 
@@ -868,6 +1885,9 @@ export const marshalCreateMetastoreAssignmentRequestSchema: z.ZodType = z
     default_catalog_name: d.defaultCatalogName,
   }));
 
+export const marshalCreateMetastoreAssignmentResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalCreateMetastoreRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -913,6 +1933,111 @@ export const marshalCreateMetastoreRequestSchema: z.ZodType = z
     external_access_enabled: d.externalAccessEnabled,
   }));
 
+export const marshalDeleteMetastoreAssignmentRequestSchema: z.ZodType = z
+  .object({
+    workspaceId: z.bigint().optional(),
+    metastoreId: z.string().optional(),
+  })
+  .transform(d => ({
+    workspace_id: d.workspaceId,
+    metastore_id: d.metastoreId,
+  }));
+
+export const marshalDeleteMetastoreAssignmentResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalDeleteMetastoreRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    force: d.force,
+  }));
+
+export const marshalDeleteMetastoreResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeltaSharingScopeSchema: z.ZodType = z.object({});
+
+export const marshalGetCurrentMetastoreAssignmentRequestSchema: z.ZodType =
+  z.object({});
+
+export const marshalGetMetastoreRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetMetastoreSummaryRequestSchema: z.ZodType = z.object({});
+
+export const marshalGetMetastoreSummaryResponseSchema: z.ZodType = z
+  .object({
+    metastoreId: z.string().optional(),
+    name: z.string().optional(),
+    defaultDataAccessConfigId: z.string().optional(),
+    storageRootCredentialId: z.string().optional(),
+    cloud: z.string().optional(),
+    region: z.string().optional(),
+    globalMetastoreId: z.string().optional(),
+    storageRootCredentialName: z.string().optional(),
+    privilegeModelVersion: z.string().optional(),
+    deltaSharingScope: z.string().optional(),
+    deltaSharingRecipientTokenLifetimeInSeconds: z.bigint().optional(),
+    deltaSharingOrganizationName: z.string().optional(),
+    storageRoot: z.string().optional(),
+    owner: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    externalAccessEnabled: z.boolean().optional(),
+  })
+  .transform(d => ({
+    metastore_id: d.metastoreId,
+    name: d.name,
+    default_data_access_config_id: d.defaultDataAccessConfigId,
+    storage_root_credential_id: d.storageRootCredentialId,
+    cloud: d.cloud,
+    region: d.region,
+    global_metastore_id: d.globalMetastoreId,
+    storage_root_credential_name: d.storageRootCredentialName,
+    privilege_model_version: d.privilegeModelVersion,
+    delta_sharing_scope: d.deltaSharingScope,
+    delta_sharing_recipient_token_lifetime_in_seconds:
+      d.deltaSharingRecipientTokenLifetimeInSeconds,
+    delta_sharing_organization_name: d.deltaSharingOrganizationName,
+    storage_root: d.storageRoot,
+    owner: d.owner,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    external_access_enabled: d.externalAccessEnabled,
+  }));
+
+export const marshalListMetastoresRequestSchema: z.ZodType = z
+  .object({
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListMetastoresResponseSchema: z.ZodType = z
+  .object({
+    metastores: z.array(z.lazy(() => marshalMetastoreInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    metastores: d.metastores,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalMetastoreAssignmentSchema: z.ZodType = z
   .object({
     workspaceId: z.bigint().optional(),
@@ -923,6 +2048,51 @@ export const marshalMetastoreAssignmentSchema: z.ZodType = z
     workspace_id: d.workspaceId,
     metastore_id: d.metastoreId,
     default_catalog_name: d.defaultCatalogName,
+  }));
+
+export const marshalMetastoreInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    storageRoot: z.string().optional(),
+    defaultDataAccessConfigId: z.string().optional(),
+    storageRootCredentialId: z.string().optional(),
+    deltaSharingScope: z.string().optional(),
+    deltaSharingRecipientTokenLifetimeInSeconds: z.bigint().optional(),
+    deltaSharingOrganizationName: z.string().optional(),
+    owner: z.string().optional(),
+    privilegeModelVersion: z.string().optional(),
+    region: z.string().optional(),
+    metastoreId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    storageRootCredentialName: z.string().optional(),
+    cloud: z.string().optional(),
+    globalMetastoreId: z.string().optional(),
+    externalAccessEnabled: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    storage_root: d.storageRoot,
+    default_data_access_config_id: d.defaultDataAccessConfigId,
+    storage_root_credential_id: d.storageRootCredentialId,
+    delta_sharing_scope: d.deltaSharingScope,
+    delta_sharing_recipient_token_lifetime_in_seconds:
+      d.deltaSharingRecipientTokenLifetimeInSeconds,
+    delta_sharing_organization_name: d.deltaSharingOrganizationName,
+    owner: d.owner,
+    privilege_model_version: d.privilegeModelVersion,
+    region: d.region,
+    metastore_id: d.metastoreId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    storage_root_credential_name: d.storageRootCredentialName,
+    cloud: d.cloud,
+    global_metastore_id: d.globalMetastoreId,
+    external_access_enabled: d.externalAccessEnabled,
   }));
 
 export const marshalUndropMetastoreByIdRequestSchema: z.ZodType = z
@@ -990,6 +2160,9 @@ export const marshalUpdateMetastoreAssignmentRequestSchema: z.ZodType = z
     default_catalog_name: d.defaultCatalogName,
   }));
 
+export const marshalUpdateMetastoreAssignmentResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalUpdateMetastoreRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -1038,3 +2211,399 @@ export const marshalUpdateMetastoreRequestSchema: z.ZodType = z
     global_metastore_id: d.globalMetastoreId,
     external_access_enabled: d.externalAccessEnabled,
   }));
+
+/** Converts AccountsCreateMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsCreateMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsCreateMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsCreateMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsCreateMetastoreAssignmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsCreateMetastoreAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsCreateMetastoreAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsCreateMetastoreAssignmentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsCreateMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsCreateMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsCreateMetastoreRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsCreateMetastoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsCreateMetastoreResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsCreateMetastoreResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsCreateMetastoreResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsCreateMetastoreResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsDeleteMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsDeleteMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsDeleteMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsDeleteMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsDeleteMetastoreAssignmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsDeleteMetastoreAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsDeleteMetastoreAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsDeleteMetastoreAssignmentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsDeleteMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsDeleteMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsDeleteMetastoreRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsDeleteMetastoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsDeleteMetastoreResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsDeleteMetastoreResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsDeleteMetastoreResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsDeleteMetastoreResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsGetMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsGetMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsGetMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsGetMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsGetMetastoreAssignmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsGetMetastoreAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsGetMetastoreAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsGetMetastoreAssignmentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsGetMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsGetMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsGetMetastoreRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsGetMetastoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsGetMetastoreResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsGetMetastoreResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsGetMetastoreResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsGetMetastoreResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsListMetastoresRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsListMetastoresRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsListMetastoresRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsListMetastoresRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsListMetastoresResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsListMetastoresResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsListMetastoresResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsListMetastoresResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsListWorkspaceIdsForMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsListWorkspaceIdsForMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsListWorkspaceIdsForMetastoreRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsListWorkspaceIdsForMetastoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsListWorkspaceIdsForMetastoreResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsListWorkspaceIdsForMetastoreResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsListWorkspaceIdsForMetastoreResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsListWorkspaceIdsForMetastoreResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsUpdateMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsUpdateMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsUpdateMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsUpdateMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsUpdateMetastoreAssignmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsUpdateMetastoreAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsUpdateMetastoreAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsUpdateMetastoreAssignmentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsUpdateMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsUpdateMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsUpdateMetastoreRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsUpdateMetastoreRequestSchema.parse(message)
+    ),
+};
+
+/** Converts AccountsUpdateMetastoreResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsUpdateMetastoreResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsUpdateMetastoreResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsUpdateMetastoreResponseSchema.parse(message)
+    ),
+};
+
+/** Converts CreateAccountsMetastore messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAccountsMetastore = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAccountsMetastore): string =>
+    jsonBigint.stringify(marshalCreateAccountsMetastoreSchema.parse(message)),
+};
+
+/** Converts CreateMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateMetastoreAssignmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateMetastoreAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateMetastoreAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateMetastoreAssignmentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts CreateMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateMetastoreRequest): string =>
+    jsonBigint.stringify(marshalCreateMetastoreRequestSchema.parse(message)),
+};
+
+/** Converts DeleteMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteMetastoreAssignmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMetastoreAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMetastoreAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteMetastoreAssignmentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMetastoreRequest): string =>
+    jsonBigint.stringify(marshalDeleteMetastoreRequestSchema.parse(message)),
+};
+
+/** Converts DeleteMetastoreResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMetastoreResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMetastoreResponse): string =>
+    jsonBigint.stringify(marshalDeleteMetastoreResponseSchema.parse(message)),
+};
+
+/** Converts DeltaSharingScope messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeltaSharingScope = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeltaSharingScope): string =>
+    jsonBigint.stringify(marshalDeltaSharingScopeSchema.parse(message)),
+};
+
+/** Converts GetCurrentMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCurrentMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCurrentMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalGetCurrentMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMetastoreRequest): string =>
+    jsonBigint.stringify(marshalGetMetastoreRequestSchema.parse(message)),
+};
+
+/** Converts GetMetastoreSummaryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMetastoreSummaryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMetastoreSummaryRequest): string =>
+    jsonBigint.stringify(
+      marshalGetMetastoreSummaryRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetMetastoreSummaryResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMetastoreSummaryResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMetastoreSummaryResponse): string =>
+    jsonBigint.stringify(
+      marshalGetMetastoreSummaryResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListMetastoresRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMetastoresRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMetastoresRequest): string =>
+    jsonBigint.stringify(marshalListMetastoresRequestSchema.parse(message)),
+};
+
+/** Converts ListMetastoresResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMetastoresResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMetastoresResponse): string =>
+    jsonBigint.stringify(marshalListMetastoresResponseSchema.parse(message)),
+};
+
+/** Converts MetastoreAssignment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetastoreAssignment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetastoreAssignment): string =>
+    jsonBigint.stringify(marshalMetastoreAssignmentSchema.parse(message)),
+};
+
+/** Converts MetastoreInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetastoreInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetastoreInfo): string =>
+    jsonBigint.stringify(marshalMetastoreInfoSchema.parse(message)),
+};
+
+/** Converts UndropMetastoreByIdRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UndropMetastoreByIdRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UndropMetastoreByIdRequest): string =>
+    jsonBigint.stringify(
+      marshalUndropMetastoreByIdRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateAccountsMetastore messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAccountsMetastore = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAccountsMetastore): string =>
+    jsonBigint.stringify(marshalUpdateAccountsMetastoreSchema.parse(message)),
+};
+
+/** Converts UpdateMetastoreAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateMetastoreAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateMetastoreAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateMetastoreAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateMetastoreAssignmentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateMetastoreAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateMetastoreAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateMetastoreAssignmentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateMetastoreRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateMetastoreRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateMetastoreRequest): string =>
+    jsonBigint.stringify(marshalUpdateMetastoreRequestSchema.parse(message)),
+};

@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const UsageDashboardMajorVersion = {
@@ -70,20 +74,80 @@ export interface GetBillingUsageDashboardResponse {
   dashboardUrl?: string | undefined;
 }
 
+export const unmarshalCreateBillingUsageDashboardRequestSchema: z.ZodType<CreateBillingUsageDashboardRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      major_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      accountId: d.account_id,
+      dashboardType: d.dashboard_type,
+      majorVersion: d.major_version,
+    }));
+
 export const unmarshalCreateBillingUsageDashboardResponseSchema: z.ZodType<CreateBillingUsageDashboardResponse> =
   z
     .object({
-      dashboard_id: z.string().optional(),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dashboardId: d.dashboard_id,
     }));
 
+export const unmarshalGetBillingUsageDashboardRequestSchema: z.ZodType<GetBillingUsageDashboardRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      accountId: d.account_id,
+      dashboardType: d.dashboard_type,
+    }));
+
 export const unmarshalGetBillingUsageDashboardResponseSchema: z.ZodType<GetBillingUsageDashboardResponse> =
   z
     .object({
-      dashboard_id: z.string().optional(),
-      dashboard_url: z.string().optional(),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dashboardId: d.dashboard_id,
@@ -103,3 +167,73 @@ export const marshalCreateBillingUsageDashboardRequestSchema: z.ZodType = z
     dashboard_type: d.dashboardType,
     major_version: d.majorVersion,
   }));
+
+export const marshalCreateBillingUsageDashboardResponseSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalGetBillingUsageDashboardRequestSchema: z.ZodType = z
+  .object({
+    workspaceId: z.bigint().optional(),
+    accountId: z.string().optional(),
+    dashboardType: z.string().optional(),
+  })
+  .transform(d => ({
+    workspace_id: d.workspaceId,
+    account_id: d.accountId,
+    dashboard_type: d.dashboardType,
+  }));
+
+export const marshalGetBillingUsageDashboardResponseSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+    dashboardUrl: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+    dashboard_url: d.dashboardUrl,
+  }));
+
+/** Converts CreateBillingUsageDashboardRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBillingUsageDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateBillingUsageDashboardRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateBillingUsageDashboardRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateBillingUsageDashboardResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBillingUsageDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateBillingUsageDashboardResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateBillingUsageDashboardResponseSchema.parse(message)
+    ),
+};
+
+/** Converts GetBillingUsageDashboardRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBillingUsageDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBillingUsageDashboardRequest): string =>
+    jsonBigint.stringify(
+      marshalGetBillingUsageDashboardRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetBillingUsageDashboardResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBillingUsageDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBillingUsageDashboardResponse): string =>
+    jsonBigint.stringify(
+      marshalGetBillingUsageDashboardResponseSchema.parse(message)
+    ),
+};

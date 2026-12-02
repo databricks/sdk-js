@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const Aggregation = {
@@ -359,21 +363,44 @@ export interface UpdateAlertRequest {
 
 export const unmarshalAlertSchema: z.ZodType<Alert> = z
   .object({
-    id: z.string().optional(),
-    display_name: z.string().optional(),
-    owner_user_name: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    parent_path: z.string().optional(),
-    query_text: z.string().optional(),
-    warehouse_id: z.string().optional(),
-    run_as_user_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     evaluation: z
       .lazy(() => unmarshalAlertEvaluationSchema)
       .nullish()
@@ -382,9 +409,18 @@ export const unmarshalAlertSchema: z.ZodType<Alert> = z
       .lazy(() => unmarshalCronScheduleSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    lifecycle_state: z.string().optional(),
-    custom_summary: z.string().optional(),
-    custom_description: z.string().optional(),
+    lifecycle_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_summary: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     run_as: z
       .lazy(() => unmarshalAlertRunAsSchema)
       .nullish()
@@ -395,8 +431,12 @@ export const unmarshalAlertSchema: z.ZodType<Alert> = z
       .transform(v => v ?? undefined),
     parameters: z
       .array(z.lazy(() => unmarshalAlertStatementParameterSchema))
-      .optional(),
-    custom_template_format: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_template_format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -425,7 +465,10 @@ export const unmarshalAlertEvaluationSchema: z.ZodType<AlertEvaluation> = z
       .lazy(() => unmarshalAlertOperandColumnSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    comparison_operator: z.string().optional(),
+    comparison_operator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     threshold: z
       .lazy(() => unmarshalAlertOperandSchema)
       .nullish()
@@ -434,12 +477,19 @@ export const unmarshalAlertEvaluationSchema: z.ZodType<AlertEvaluation> = z
       .lazy(() => unmarshalAlertNotificationSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    state: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_evaluated_at: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    empty_result_state: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    empty_result_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     source: d.source,
@@ -455,9 +505,17 @@ export const unmarshalAlertNotificationSchema: z.ZodType<AlertNotification> = z
   .object({
     subscriptions: z
       .array(z.lazy(() => unmarshalAlertSubscriptionSchema))
-      .optional(),
-    retrigger_seconds: z.number().optional(),
-    notify_on_ok: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    retrigger_seconds: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    notify_on_ok: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     subscriptions: d.subscriptions,
@@ -467,8 +525,14 @@ export const unmarshalAlertNotificationSchema: z.ZodType<AlertNotification> = z
 
 export const unmarshalAlertOperandSchema: z.ZodType<AlertOperand> = z
   .object({
-    column: z.lazy(() => unmarshalAlertOperandColumnSchema).optional(),
-    value: z.lazy(() => unmarshalAlertOperandValueSchema).optional(),
+    column: z
+      .lazy(() => unmarshalAlertOperandColumnSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .lazy(() => unmarshalAlertOperandValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.column, d.value].filter(v => v !== undefined).length <= 1, {
     message: 'AlertOperand.Operand: multiple oneof members set',
@@ -485,9 +549,18 @@ export const unmarshalAlertOperandSchema: z.ZodType<AlertOperand> = z
 export const unmarshalAlertOperandColumnSchema: z.ZodType<AlertOperandColumn> =
   z
     .object({
-      name: z.string().optional(),
-      display: z.string().optional(),
-      aggregation: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aggregation: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -497,9 +570,19 @@ export const unmarshalAlertOperandColumnSchema: z.ZodType<AlertOperandColumn> =
 
 export const unmarshalAlertOperandValueSchema: z.ZodType<AlertOperandValue> = z
   .object({
-    string_value: z.string().optional(),
-    double_value: z.number().optional(),
-    bool_value: z.boolean().optional(),
+    string_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    double_value: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    bool_value: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -521,8 +604,14 @@ export const unmarshalAlertOperandValueSchema: z.ZodType<AlertOperandValue> = z
 
 export const unmarshalAlertRunAsSchema: z.ZodType<AlertRunAs> = z
   .object({
-    user_name: z.string().optional(),
-    service_principal_name: z.string().optional(),
+    user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -545,9 +634,18 @@ export const unmarshalAlertRunAsSchema: z.ZodType<AlertRunAs> = z
 export const unmarshalAlertStatementParameterSchema: z.ZodType<AlertStatementParameter> =
   z
     .object({
-      name: z.string().optional(),
-      value: z.string().optional(),
-      type: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -557,8 +655,14 @@ export const unmarshalAlertStatementParameterSchema: z.ZodType<AlertStatementPar
 
 export const unmarshalAlertSubscriptionSchema: z.ZodType<AlertSubscription> = z
   .object({
-    user_email: z.string().optional(),
-    destination_id: z.string().optional(),
+    user_email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    destination_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -574,11 +678,32 @@ export const unmarshalAlertSubscriptionSchema: z.ZodType<AlertSubscription> = z
           : undefined,
   }));
 
+export const unmarshalCreateAlertRequestSchema: z.ZodType<CreateAlertRequest> =
+  z
+    .object({
+      alert: z
+        .lazy(() => unmarshalAlertSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      alert: d.alert,
+    }));
+
 export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
   .object({
-    quartz_cron_schedule: z.string().optional(),
-    timezone_id: z.string().optional(),
-    pause_status: z.string().optional(),
+    quartz_cron_schedule: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timezone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     quartzCronSchedule: d.quartz_cron_schedule,
@@ -588,15 +713,83 @@ export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
 
 export const unmarshalEmptySchema: z.ZodType<Empty> = z.object({});
 
+export const unmarshalGetAlertRequestSchema: z.ZodType<GetAlertRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const unmarshalListAlertsRequestSchema: z.ZodType<ListAlertsRequest> = z
+  .object({
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pageToken: d.page_token,
+    pageSize: d.page_size,
+  }));
+
 export const unmarshalListAlertsResponseSchema: z.ZodType<ListAlertsResponse> =
   z
     .object({
-      alerts: z.array(z.lazy(() => unmarshalAlertSchema)).optional(),
-      next_page_token: z.string().optional(),
+      alerts: z
+        .array(z.lazy(() => unmarshalAlertSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       alerts: d.alerts,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalTrashAlertRequestSchema: z.ZodType<TrashAlertRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    purge: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+    purge: d.purge,
+  }));
+
+export const unmarshalUpdateAlertRequestSchema: z.ZodType<UpdateAlertRequest> =
+  z
+    .object({
+      alert: z
+        .lazy(() => unmarshalAlertSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Alert>(s, alertFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      alert: d.alert,
+      updateMask: d.update_mask,
     }));
 
 export const marshalAlertSchema: z.ZodType = z
@@ -677,7 +870,7 @@ export const marshalAlertNotificationSchema: z.ZodType = z
     subscriptions: z
       .array(z.lazy(() => marshalAlertSubscriptionSchema))
       .optional(),
-    retriggerSeconds: z.number().optional(),
+    retriggerSeconds: z.number().int().optional(),
     notifyOnOk: z.boolean().optional(),
   })
   .transform(d => ({
@@ -790,6 +983,14 @@ export const marshalAlertSubscriptionSchema: z.ZodType = z
     }),
   }));
 
+export const marshalCreateAlertRequestSchema: z.ZodType = z
+  .object({
+    alert: z.lazy(() => marshalAlertSchema).optional(),
+  })
+  .transform(d => ({
+    alert: d.alert,
+  }));
+
 export const marshalCronScheduleSchema: z.ZodType = z
   .object({
     quartzCronSchedule: z.string().optional(),
@@ -800,6 +1001,59 @@ export const marshalCronScheduleSchema: z.ZodType = z
     quartz_cron_schedule: d.quartzCronSchedule,
     timezone_id: d.timezoneId,
     pause_status: d.pauseStatus,
+  }));
+
+export const marshalEmptySchema: z.ZodType = z.object({});
+
+export const marshalGetAlertRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalListAlertsRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListAlertsResponseSchema: z.ZodType = z
+  .object({
+    alerts: z.array(z.lazy(() => marshalAlertSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    alerts: d.alerts,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalTrashAlertRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    purge: z.boolean().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    purge: d.purge,
+  }));
+
+export const marshalUpdateAlertRequestSchema: z.ZodType = z
+  .object({
+    alert: z.lazy(() => marshalAlertSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    alert: d.alert,
+    update_mask: d.updateMask,
   }));
 
 const alertFieldMaskSchema: FieldMaskSchema = {
@@ -878,4 +1132,165 @@ const cronScheduleFieldMaskSchema: FieldMaskSchema = {
   pauseStatus: {wire: 'pause_status'},
   quartzCronSchedule: {wire: 'quartz_cron_schedule'},
   timezoneId: {wire: 'timezone_id'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts Alert messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Alert = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Alert): string =>
+    jsonBigint.stringify(marshalAlertSchema.parse(message)),
+};
+
+/** Converts AlertEvaluation messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertEvaluation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertEvaluation): string =>
+    jsonBigint.stringify(marshalAlertEvaluationSchema.parse(message)),
+};
+
+/** Converts AlertNotification messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertNotification = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertNotification): string =>
+    jsonBigint.stringify(marshalAlertNotificationSchema.parse(message)),
+};
+
+/** Converts AlertOperand messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertOperand = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertOperand): string =>
+    jsonBigint.stringify(marshalAlertOperandSchema.parse(message)),
+};
+
+/** Converts AlertOperandColumn messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertOperandColumn = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertOperandColumn): string =>
+    jsonBigint.stringify(marshalAlertOperandColumnSchema.parse(message)),
+};
+
+/** Converts AlertOperandValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertOperandValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertOperandValue): string =>
+    jsonBigint.stringify(marshalAlertOperandValueSchema.parse(message)),
+};
+
+/** Converts AlertRunAs messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertRunAs = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertRunAs): string =>
+    jsonBigint.stringify(marshalAlertRunAsSchema.parse(message)),
+};
+
+/** Converts AlertStatementParameter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertStatementParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertStatementParameter): string =>
+    jsonBigint.stringify(marshalAlertStatementParameterSchema.parse(message)),
+};
+
+/** Converts AlertSubscription messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertSubscription = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertSubscription): string =>
+    jsonBigint.stringify(marshalAlertSubscriptionSchema.parse(message)),
+};
+
+/** Converts CreateAlertRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAlertRequest): string =>
+    jsonBigint.stringify(marshalCreateAlertRequestSchema.parse(message)),
+};
+
+/** Converts CronSchedule messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CronSchedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CronSchedule): string =>
+    jsonBigint.stringify(marshalCronScheduleSchema.parse(message)),
+};
+
+/** Converts Empty messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Empty = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Empty): string =>
+    jsonBigint.stringify(marshalEmptySchema.parse(message)),
+};
+
+/** Converts GetAlertRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAlertRequest): string =>
+    jsonBigint.stringify(marshalGetAlertRequestSchema.parse(message)),
+};
+
+/** Converts ListAlertsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAlertsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAlertsRequest): string =>
+    jsonBigint.stringify(marshalListAlertsRequestSchema.parse(message)),
+};
+
+/** Converts ListAlertsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAlertsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAlertsResponse): string =>
+    jsonBigint.stringify(marshalListAlertsResponseSchema.parse(message)),
+};
+
+/** Converts TrashAlertRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TrashAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TrashAlertRequest): string =>
+    jsonBigint.stringify(marshalTrashAlertRequestSchema.parse(message)),
+};
+
+/** Converts UpdateAlertRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAlertRequest): string =>
+    jsonBigint.stringify(marshalUpdateAlertRequestSchema.parse(message)),
 };

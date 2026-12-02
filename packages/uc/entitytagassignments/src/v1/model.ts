@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Enum representing the source type of a tag assignment */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -87,19 +91,72 @@ export interface UpdateEntityTagAssignmentRequest {
   updateMask?: FieldMask<EntityTagAssignment> | undefined;
 }
 
+export const unmarshalCreateEntityTagAssignmentRequestSchema: z.ZodType<CreateEntityTagAssignmentRequest> =
+  z
+    .object({
+      tag_assignment: z
+        .lazy(() => unmarshalEntityTagAssignmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      tagAssignment: d.tag_assignment,
+    }));
+
+export const unmarshalDeleteEntityTagAssignmentRequestSchema: z.ZodType<DeleteEntityTagAssignmentRequest> =
+  z
+    .object({
+      entity_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      entity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      entityName: d.entity_name,
+      tagKey: d.tag_key,
+      entityType: d.entity_type,
+    }));
+
 export const unmarshalEntityTagAssignmentSchema: z.ZodType<EntityTagAssignment> =
   z
     .object({
-      entity_name: z.string().optional(),
-      tag_key: z.string().optional(),
-      tag_value: z.string().optional(),
-      entity_type: z.string().optional(),
+      entity_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      entity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      updated_by: z.string().optional(),
-      source_type: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       entityName: d.entity_name,
@@ -111,18 +168,115 @@ export const unmarshalEntityTagAssignmentSchema: z.ZodType<EntityTagAssignment> 
       sourceType: d.source_type,
     }));
 
+export const unmarshalGetEntityTagAssignmentRequestSchema: z.ZodType<GetEntityTagAssignmentRequest> =
+  z
+    .object({
+      entity_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      entity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      entityName: d.entity_name,
+      tagKey: d.tag_key,
+      entityType: d.entity_type,
+    }));
+
+export const unmarshalListEntityTagAssignmentsRequestSchema: z.ZodType<ListEntityTagAssignmentsRequest> =
+  z
+    .object({
+      entity_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      entity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      entityName: d.entity_name,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+      entityType: d.entity_type,
+    }));
+
 export const unmarshalListEntityTagAssignmentsResponseSchema: z.ZodType<ListEntityTagAssignmentsResponse> =
   z
     .object({
       tag_assignments: z
         .array(z.lazy(() => unmarshalEntityTagAssignmentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tagAssignments: d.tag_assignments,
       nextPageToken: d.next_page_token,
     }));
+
+export const unmarshalUpdateEntityTagAssignmentRequestSchema: z.ZodType<UpdateEntityTagAssignmentRequest> =
+  z
+    .object({
+      tag_assignment: z
+        .lazy(() => unmarshalEntityTagAssignmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<EntityTagAssignment>(
+            s,
+            entityTagAssignmentFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      tagAssignment: d.tag_assignment,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateEntityTagAssignmentRequestSchema: z.ZodType = z
+  .object({
+    tagAssignment: z.lazy(() => marshalEntityTagAssignmentSchema).optional(),
+  })
+  .transform(d => ({
+    tag_assignment: d.tagAssignment,
+  }));
+
+export const marshalDeleteEntityTagAssignmentRequestSchema: z.ZodType = z
+  .object({
+    entityName: z.string().optional(),
+    tagKey: z.string().optional(),
+    entityType: z.string().optional(),
+  })
+  .transform(d => ({
+    entity_name: d.entityName,
+    tag_key: d.tagKey,
+    entity_type: d.entityType,
+  }));
 
 export const marshalEntityTagAssignmentSchema: z.ZodType = z
   .object({
@@ -147,6 +301,57 @@ export const marshalEntityTagAssignmentSchema: z.ZodType = z
     source_type: d.sourceType,
   }));
 
+export const marshalGetEntityTagAssignmentRequestSchema: z.ZodType = z
+  .object({
+    entityName: z.string().optional(),
+    tagKey: z.string().optional(),
+    entityType: z.string().optional(),
+  })
+  .transform(d => ({
+    entity_name: d.entityName,
+    tag_key: d.tagKey,
+    entity_type: d.entityType,
+  }));
+
+export const marshalListEntityTagAssignmentsRequestSchema: z.ZodType = z
+  .object({
+    entityName: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    entityType: z.string().optional(),
+  })
+  .transform(d => ({
+    entity_name: d.entityName,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+    entity_type: d.entityType,
+  }));
+
+export const marshalListEntityTagAssignmentsResponseSchema: z.ZodType = z
+  .object({
+    tagAssignments: z
+      .array(z.lazy(() => marshalEntityTagAssignmentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    tag_assignments: d.tagAssignments,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalUpdateEntityTagAssignmentRequestSchema: z.ZodType = z
+  .object({
+    tagAssignment: z.lazy(() => marshalEntityTagAssignmentSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    tag_assignment: d.tagAssignment,
+    update_mask: d.updateMask,
+  }));
+
 const entityTagAssignmentFieldMaskSchema: FieldMaskSchema = {
   entityName: {wire: 'entity_name'},
   entityType: {wire: 'entity_type'},
@@ -165,3 +370,96 @@ export function entityTagAssignmentFieldMask(
     entityTagAssignmentFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateEntityTagAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateEntityTagAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateEntityTagAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateEntityTagAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteEntityTagAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteEntityTagAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteEntityTagAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteEntityTagAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts EntityTagAssignment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EntityTagAssignment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EntityTagAssignment): string =>
+    jsonBigint.stringify(marshalEntityTagAssignmentSchema.parse(message)),
+};
+
+/** Converts GetEntityTagAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetEntityTagAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetEntityTagAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalGetEntityTagAssignmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListEntityTagAssignmentsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListEntityTagAssignmentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListEntityTagAssignmentsRequest): string =>
+    jsonBigint.stringify(
+      marshalListEntityTagAssignmentsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListEntityTagAssignmentsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListEntityTagAssignmentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListEntityTagAssignmentsResponse): string =>
+    jsonBigint.stringify(
+      marshalListEntityTagAssignmentsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateEntityTagAssignmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateEntityTagAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateEntityTagAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateEntityTagAssignmentRequestSchema.parse(message)
+    ),
+};

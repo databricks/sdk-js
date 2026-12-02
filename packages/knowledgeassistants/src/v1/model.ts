@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const KnowledgeAssistant_State = {
@@ -382,20 +386,116 @@ export interface UpdateKnowledgeSourceRequest {
   updateMask?: FieldMask<KnowledgeSource> | undefined;
 }
 
+export const unmarshalCreateExampleRequestSchema: z.ZodType<CreateExampleRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      example: z
+        .lazy(() => unmarshalExampleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      example: d.example,
+    }));
+
+export const unmarshalCreateKnowledgeAssistantRequestSchema: z.ZodType<CreateKnowledgeAssistantRequest> =
+  z
+    .object({
+      knowledge_assistant: z
+        .lazy(() => unmarshalKnowledgeAssistantSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      knowledgeAssistant: d.knowledge_assistant,
+    }));
+
+export const unmarshalCreateKnowledgeSourceRequestSchema: z.ZodType<CreateKnowledgeSourceRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      knowledge_source: z
+        .lazy(() => unmarshalKnowledgeSourceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      knowledgeSource: d.knowledge_source,
+    }));
+
+export const unmarshalDeleteExampleRequestSchema: z.ZodType<DeleteExampleRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteKnowledgeAssistantRequestSchema: z.ZodType<DeleteKnowledgeAssistantRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteKnowledgeSourceRequestSchema: z.ZodType<DeleteKnowledgeSourceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalExampleSchema: z.ZodType<Example> = z
   .object({
-    name: z.string().optional(),
-    question: z.string().optional(),
-    guidelines: z.array(z.string()).optional(),
-    example_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    question: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    guidelines: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    example_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -408,8 +508,14 @@ export const unmarshalExampleSchema: z.ZodType<Example> = z
 
 export const unmarshalFileTableSpecSchema: z.ZodType<FileTableSpec> = z
   .object({
-    table_name: z.string().optional(),
-    file_col: z.string().optional(),
+    table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_col: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tableName: d.table_name,
@@ -418,17 +524,64 @@ export const unmarshalFileTableSpecSchema: z.ZodType<FileTableSpec> = z
 
 export const unmarshalFilesSpecSchema: z.ZodType<FilesSpec> = z
   .object({
-    path: z.string().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
   }));
 
+export const unmarshalGetExampleRequestSchema: z.ZodType<GetExampleRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalGetKnowledgeAssistantRequestSchema: z.ZodType<GetKnowledgeAssistantRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetKnowledgeSourceRequestSchema: z.ZodType<GetKnowledgeSourceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalIndexSpecSchema: z.ZodType<IndexSpec> = z
   .object({
-    index_name: z.string().optional(),
-    text_col: z.string().optional(),
-    doc_uri_col: z.string().optional(),
+    index_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    text_col: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    doc_uri_col: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     indexName: d.index_name,
@@ -439,20 +592,51 @@ export const unmarshalIndexSpecSchema: z.ZodType<IndexSpec> = z
 export const unmarshalKnowledgeAssistantSchema: z.ZodType<KnowledgeAssistant> =
   z
     .object({
-      name: z.string().optional(),
-      state: z.string().optional(),
-      id: z.string().optional(),
-      display_name: z.string().optional(),
-      description: z.string().optional(),
-      instructions: z.string().optional(),
-      creator: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instructions: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      endpoint_name: z.string().optional(),
-      experiment_id: z.string().optional(),
-      error_info: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_info: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -470,23 +654,52 @@ export const unmarshalKnowledgeAssistantSchema: z.ZodType<KnowledgeAssistant> =
 
 export const unmarshalKnowledgeSourceSchema: z.ZodType<KnowledgeSource> = z
   .object({
-    name: z.string().optional(),
-    display_name: z.string().optional(),
-    description: z.string().optional(),
-    source_type: z.string().optional(),
-    index: z.lazy(() => unmarshalIndexSpecSchema).optional(),
-    files: z.lazy(() => unmarshalFilesSpecSchema).optional(),
-    file_table: z.lazy(() => unmarshalFileTableSpecSchema).optional(),
-    state: z.string().optional(),
-    id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    index: z
+      .lazy(() => unmarshalIndexSpecSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    files: z
+      .lazy(() => unmarshalFilesSpecSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    file_table: z
+      .lazy(() => unmarshalFileTableSpecSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     knowledge_cutoff_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -512,15 +725,62 @@ export const unmarshalKnowledgeSourceSchema: z.ZodType<KnowledgeSource> = z
     createTime: d.create_time,
   }));
 
+export const unmarshalListExamplesRequestSchema: z.ZodType<ListExamplesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListExamplesResponseSchema: z.ZodType<ListExamplesResponse> =
   z
     .object({
-      examples: z.array(z.lazy(() => unmarshalExampleSchema)).optional(),
-      next_page_token: z.string().optional(),
+      examples: z
+        .array(z.lazy(() => unmarshalExampleSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       examples: d.examples,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListKnowledgeAssistantsRequestSchema: z.ZodType<ListKnowledgeAssistantsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListKnowledgeAssistantsResponseSchema: z.ZodType<ListKnowledgeAssistantsResponse> =
@@ -528,12 +788,39 @@ export const unmarshalListKnowledgeAssistantsResponseSchema: z.ZodType<ListKnowl
     .object({
       knowledge_assistants: z
         .array(z.lazy(() => unmarshalKnowledgeAssistantSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       knowledgeAssistants: d.knowledge_assistants,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListKnowledgeSourcesRequestSchema: z.ZodType<ListKnowledgeSourcesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListKnowledgeSourcesResponseSchema: z.ZodType<ListKnowledgeSourcesResponse> =
@@ -541,13 +828,154 @@ export const unmarshalListKnowledgeSourcesResponseSchema: z.ZodType<ListKnowledg
     .object({
       knowledge_sources: z
         .array(z.lazy(() => unmarshalKnowledgeSourceSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       knowledgeSources: d.knowledge_sources,
       nextPageToken: d.next_page_token,
     }));
+
+export const unmarshalSyncKnowledgeSourcesRequestSchema: z.ZodType<SyncKnowledgeSourcesRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalUpdateExampleRequestSchema: z.ZodType<UpdateExampleRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      example: z
+        .lazy(() => unmarshalExampleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Example>(s, exampleFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      example: d.example,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateKnowledgeAssistantRequestSchema: z.ZodType<UpdateKnowledgeAssistantRequest> =
+  z
+    .object({
+      knowledge_assistant: z
+        .lazy(() => unmarshalKnowledgeAssistantSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<KnowledgeAssistant>(
+            s,
+            knowledgeAssistantFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      knowledgeAssistant: d.knowledge_assistant,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateKnowledgeSourceRequestSchema: z.ZodType<UpdateKnowledgeSourceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      knowledge_source: z
+        .lazy(() => unmarshalKnowledgeSourceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<KnowledgeSource>(s, knowledgeSourceFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      knowledgeSource: d.knowledge_source,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateExampleRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    example: z.lazy(() => marshalExampleSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    example: d.example,
+  }));
+
+export const marshalCreateKnowledgeAssistantRequestSchema: z.ZodType = z
+  .object({
+    knowledgeAssistant: z
+      .lazy(() => marshalKnowledgeAssistantSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    knowledge_assistant: d.knowledgeAssistant,
+  }));
+
+export const marshalCreateKnowledgeSourceRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    knowledgeSource: z.lazy(() => marshalKnowledgeSourceSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    knowledge_source: d.knowledgeSource,
+  }));
+
+export const marshalDeleteExampleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteKnowledgeAssistantRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteKnowledgeSourceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
 
 export const marshalExampleSchema: z.ZodType = z
   .object({
@@ -589,6 +1017,30 @@ export const marshalFilesSpecSchema: z.ZodType = z
   })
   .transform(d => ({
     path: d.path,
+  }));
+
+export const marshalGetExampleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetKnowledgeAssistantRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetKnowledgeSourceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
   }));
 
 export const marshalIndexSpecSchema: z.ZodType = z
@@ -681,12 +1133,125 @@ export const marshalKnowledgeSourceSchema: z.ZodType = z
     create_time: d.createTime,
   }));
 
+export const marshalListExamplesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListExamplesResponseSchema: z.ZodType = z
+  .object({
+    examples: z.array(z.lazy(() => marshalExampleSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    examples: d.examples,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListKnowledgeAssistantsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListKnowledgeAssistantsResponseSchema: z.ZodType = z
+  .object({
+    knowledgeAssistants: z
+      .array(z.lazy(() => marshalKnowledgeAssistantSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    knowledge_assistants: d.knowledgeAssistants,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListKnowledgeSourcesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListKnowledgeSourcesResponseSchema: z.ZodType = z
+  .object({
+    knowledgeSources: z
+      .array(z.lazy(() => marshalKnowledgeSourceSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    knowledge_sources: d.knowledgeSources,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalSyncKnowledgeSourcesRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
+  }));
+
+export const marshalUpdateExampleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    example: z.lazy(() => marshalExampleSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    example: d.example,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateKnowledgeAssistantRequestSchema: z.ZodType = z
+  .object({
+    knowledgeAssistant: z
+      .lazy(() => marshalKnowledgeAssistantSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    knowledge_assistant: d.knowledgeAssistant,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateKnowledgeSourceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    knowledgeSource: z.lazy(() => marshalKnowledgeSourceSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    knowledge_source: d.knowledgeSource,
+    update_mask: d.updateMask,
   }));
 
 const exampleFieldMaskSchema: FieldMaskSchema = {
@@ -762,3 +1327,252 @@ export function knowledgeSourceFieldMask(
     knowledgeSourceFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateExampleRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExampleRequest): string =>
+    jsonBigint.stringify(marshalCreateExampleRequestSchema.parse(message)),
+};
+
+/** Converts CreateKnowledgeAssistantRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateKnowledgeAssistantRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateKnowledgeAssistantRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateKnowledgeAssistantRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateKnowledgeSourceRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateKnowledgeSourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateKnowledgeSourceRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateKnowledgeSourceRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteExampleRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExampleRequest): string =>
+    jsonBigint.stringify(marshalDeleteExampleRequestSchema.parse(message)),
+};
+
+/** Converts DeleteKnowledgeAssistantRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteKnowledgeAssistantRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteKnowledgeAssistantRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteKnowledgeAssistantRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteKnowledgeSourceRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteKnowledgeSourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteKnowledgeSourceRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteKnowledgeSourceRequestSchema.parse(message)
+    ),
+};
+
+/** Converts Example messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Example = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Example): string =>
+    jsonBigint.stringify(marshalExampleSchema.parse(message)),
+};
+
+/** Converts FileTableSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileTableSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileTableSpec): string =>
+    jsonBigint.stringify(marshalFileTableSpecSchema.parse(message)),
+};
+
+/** Converts FilesSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FilesSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FilesSpec): string =>
+    jsonBigint.stringify(marshalFilesSpecSchema.parse(message)),
+};
+
+/** Converts GetExampleRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExampleRequest): string =>
+    jsonBigint.stringify(marshalGetExampleRequestSchema.parse(message)),
+};
+
+/** Converts GetKnowledgeAssistantRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetKnowledgeAssistantRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetKnowledgeAssistantRequest): string =>
+    jsonBigint.stringify(
+      marshalGetKnowledgeAssistantRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetKnowledgeSourceRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetKnowledgeSourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetKnowledgeSourceRequest): string =>
+    jsonBigint.stringify(marshalGetKnowledgeSourceRequestSchema.parse(message)),
+};
+
+/** Converts IndexSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IndexSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IndexSpec): string =>
+    jsonBigint.stringify(marshalIndexSpecSchema.parse(message)),
+};
+
+/** Converts KnowledgeAssistant messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const KnowledgeAssistant = {
+  /** Returns the JSON of the message. */
+  toJson: (message: KnowledgeAssistant): string =>
+    jsonBigint.stringify(marshalKnowledgeAssistantSchema.parse(message)),
+};
+
+/** Converts KnowledgeSource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const KnowledgeSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: KnowledgeSource): string =>
+    jsonBigint.stringify(marshalKnowledgeSourceSchema.parse(message)),
+};
+
+/** Converts ListExamplesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExamplesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExamplesRequest): string =>
+    jsonBigint.stringify(marshalListExamplesRequestSchema.parse(message)),
+};
+
+/** Converts ListExamplesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExamplesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExamplesResponse): string =>
+    jsonBigint.stringify(marshalListExamplesResponseSchema.parse(message)),
+};
+
+/** Converts ListKnowledgeAssistantsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListKnowledgeAssistantsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListKnowledgeAssistantsRequest): string =>
+    jsonBigint.stringify(
+      marshalListKnowledgeAssistantsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListKnowledgeAssistantsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListKnowledgeAssistantsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListKnowledgeAssistantsResponse): string =>
+    jsonBigint.stringify(
+      marshalListKnowledgeAssistantsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListKnowledgeSourcesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListKnowledgeSourcesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListKnowledgeSourcesRequest): string =>
+    jsonBigint.stringify(
+      marshalListKnowledgeSourcesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListKnowledgeSourcesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListKnowledgeSourcesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListKnowledgeSourcesResponse): string =>
+    jsonBigint.stringify(
+      marshalListKnowledgeSourcesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts SyncKnowledgeSourcesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncKnowledgeSourcesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncKnowledgeSourcesRequest): string =>
+    jsonBigint.stringify(
+      marshalSyncKnowledgeSourcesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateExampleRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExampleRequest): string =>
+    jsonBigint.stringify(marshalUpdateExampleRequestSchema.parse(message)),
+};
+
+/** Converts UpdateKnowledgeAssistantRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateKnowledgeAssistantRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateKnowledgeAssistantRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateKnowledgeAssistantRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateKnowledgeSourceRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateKnowledgeSourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateKnowledgeSourceRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateKnowledgeSourceRequestSchema.parse(message)
+    ),
+};

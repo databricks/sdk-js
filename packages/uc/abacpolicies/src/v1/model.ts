@@ -2,7 +2,11 @@
 
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const PolicyType = {
@@ -371,9 +375,18 @@ export interface UpdatePolicyRequest {
 
 export const unmarshalColumnMaskOptionsSchema: z.ZodType<ColumnMaskOptions> = z
   .object({
-    function_name: z.string().optional(),
-    on_column: z.string().optional(),
-    using: z.array(z.lazy(() => unmarshalFunctionArgumentSchema)).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    using: z
+      .array(z.lazy(() => unmarshalFunctionArgumentSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
@@ -384,12 +397,52 @@ export const unmarshalColumnMaskOptionsSchema: z.ZodType<ColumnMaskOptions> = z
 export const unmarshalColumnTagValueExtractionSchema: z.ZodType<ColumnTagValueExtraction> =
   z
     .object({
-      column_alias: z.string().optional(),
-      tag_key: z.string().optional(),
+      column_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       columnAlias: d.column_alias,
       tagKey: d.tag_key,
+    }));
+
+export const unmarshalCreatePolicyRequestSchema: z.ZodType<CreatePolicyRequest> =
+  z
+    .object({
+      policy_info: z
+        .lazy(() => unmarshalPolicyInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policyInfo: d.policy_info,
+    }));
+
+export const unmarshalDeletePolicyRequestSchema: z.ZodType<DeletePolicyRequest> =
+  z
+    .object({
+      on_securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_securable_fullname: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onSecurableType: d.on_securable_type,
+      onSecurableFullname: d.on_securable_fullname,
+      name: d.name,
     }));
 
 export const unmarshalDeletePolicyResponseSchema: z.ZodType<DeletePolicyResponse> =
@@ -397,7 +450,10 @@ export const unmarshalDeletePolicyResponseSchema: z.ZodType<DeletePolicyResponse
 
 export const unmarshalDenyOptionsSchema: z.ZodType<DenyOptions> = z
   .object({
-    privileges: z.array(z.string()).optional(),
+    privileges: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     privileges: d.privileges,
@@ -408,7 +464,8 @@ export const unmarshalFunctionArgExpressionSchema: z.ZodType<FunctionArgExpressi
     .object({
       tag_introspection: z
         .lazy(() => unmarshalTagIntrospectionExpressionSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       expr:
@@ -422,11 +479,18 @@ export const unmarshalFunctionArgExpressionSchema: z.ZodType<FunctionArgExpressi
 
 export const unmarshalFunctionArgumentSchema: z.ZodType<FunctionArgument> = z
   .object({
-    alias: z.string().optional(),
-    constant: z.string().optional(),
+    alias: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    constant: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     function_arg_expression: z
       .lazy(() => unmarshalFunctionArgExpressionSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -449,11 +513,38 @@ export const unmarshalFunctionArgumentSchema: z.ZodType<FunctionArgument> = z
             : undefined,
   }));
 
+export const unmarshalGetPolicyRequestSchema: z.ZodType<GetPolicyRequest> = z
+  .object({
+    on_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_securable_fullname: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    onSecurableType: d.on_securable_type,
+    onSecurableFullname: d.on_securable_fullname,
+    name: d.name,
+  }));
+
 export const unmarshalGovernedTagReferenceSchema: z.ZodType<GovernedTagReference> =
   z
     .object({
-      tag_key: z.string().optional(),
-      tag_value: z.string().optional(),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tagKey: d.tag_key,
@@ -462,17 +553,59 @@ export const unmarshalGovernedTagReferenceSchema: z.ZodType<GovernedTagReference
 
 export const unmarshalGrantOptionsSchema: z.ZodType<GrantOptions> = z
   .object({
-    privileges: z.array(z.string()).optional(),
+    privileges: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     privileges: d.privileges,
   }));
 
+export const unmarshalListPoliciesRequestSchema: z.ZodType<ListPoliciesRequest> =
+  z
+    .object({
+      on_securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_securable_fullname: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_inherited: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onSecurableType: d.on_securable_type,
+      onSecurableFullname: d.on_securable_fullname,
+      includeInherited: d.include_inherited,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListPoliciesResponseSchema: z.ZodType<ListPoliciesResponse> =
   z
     .object({
-      policies: z.array(z.lazy(() => unmarshalPolicyInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      policies: z
+        .array(z.lazy(() => unmarshalPolicyInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policies: d.policies,
@@ -481,8 +614,14 @@ export const unmarshalListPoliciesResponseSchema: z.ZodType<ListPoliciesResponse
 
 export const unmarshalMatchColumnSchema: z.ZodType<MatchColumn> = z
   .object({
-    condition: z.string().optional(),
-    alias: z.string().optional(),
+    condition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    alias: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     condition: d.condition,
@@ -491,34 +630,88 @@ export const unmarshalMatchColumnSchema: z.ZodType<MatchColumn> = z
 
 export const unmarshalPolicyInfoSchema: z.ZodType<PolicyInfo> = z
   .object({
-    id: z.string().optional(),
-    on_securable_type: z.string().optional(),
-    on_securable_fullname: z.string().optional(),
-    name: z.string().optional(),
-    comment: z.string().optional(),
-    to_principals: z.array(z.string()).optional(),
-    except_principals: z.array(z.string()).optional(),
-    for_securable_type: z.string().optional(),
-    when_condition: z.string().optional(),
-    policy_type: z.string().optional(),
-    row_filter: z.lazy(() => unmarshalRowFilterOptionsSchema).optional(),
-    column_mask: z.lazy(() => unmarshalColumnMaskOptionsSchema).optional(),
-    deny: z.lazy(() => unmarshalDenyOptionsSchema).optional(),
-    grant: z.lazy(() => unmarshalGrantOptionsSchema).optional(),
-    match_columns: z.array(z.lazy(() => unmarshalMatchColumnSchema)).optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_securable_fullname: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    to_principals: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    except_principals: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    for_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    when_condition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    row_filter: z
+      .lazy(() => unmarshalRowFilterOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    column_mask: z
+      .lazy(() => unmarshalColumnMaskOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    deny: z
+      .lazy(() => unmarshalDenyOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    grant: z
+      .lazy(() => unmarshalGrantOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    match_columns: z
+      .array(z.lazy(() => unmarshalMatchColumnSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     governed_tags: z
       .array(z.lazy(() => unmarshalGovernedTagReferenceSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -558,8 +751,14 @@ export const unmarshalPolicyInfoSchema: z.ZodType<PolicyInfo> = z
 
 export const unmarshalRowFilterOptionsSchema: z.ZodType<RowFilterOptions> = z
   .object({
-    function_name: z.string().optional(),
-    using: z.array(z.lazy(() => unmarshalFunctionArgumentSchema)).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    using: z
+      .array(z.lazy(() => unmarshalFunctionArgumentSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
@@ -569,10 +768,14 @@ export const unmarshalRowFilterOptionsSchema: z.ZodType<RowFilterOptions> = z
 export const unmarshalTagIntrospectionExpressionSchema: z.ZodType<TagIntrospectionExpression> =
   z
     .object({
-      tag_value: z.lazy(() => unmarshalTagValueExtractionSchema).optional(),
+      tag_value: z
+        .lazy(() => unmarshalTagValueExtractionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       column_tag_value: z
         .lazy(() => unmarshalColumnTagValueExtractionSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -595,10 +798,48 @@ export const unmarshalTagIntrospectionExpressionSchema: z.ZodType<TagIntrospecti
 export const unmarshalTagValueExtractionSchema: z.ZodType<TagValueExtraction> =
   z
     .object({
-      tag_key: z.string().optional(),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tagKey: d.tag_key,
+    }));
+
+export const unmarshalUpdatePolicyRequestSchema: z.ZodType<UpdatePolicyRequest> =
+  z
+    .object({
+      on_securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_securable_fullname: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_info: z
+        .lazy(() => unmarshalPolicyInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<PolicyInfo>(s, policyInfoFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onSecurableType: d.on_securable_type,
+      onSecurableFullname: d.on_securable_fullname,
+      name: d.name,
+      policyInfo: d.policy_info,
+      updateMask: d.update_mask,
     }));
 
 export const marshalColumnMaskOptionsSchema: z.ZodType = z
@@ -622,6 +863,28 @@ export const marshalColumnTagValueExtractionSchema: z.ZodType = z
     column_alias: d.columnAlias,
     tag_key: d.tagKey,
   }));
+
+export const marshalCreatePolicyRequestSchema: z.ZodType = z
+  .object({
+    policyInfo: z.lazy(() => marshalPolicyInfoSchema).optional(),
+  })
+  .transform(d => ({
+    policy_info: d.policyInfo,
+  }));
+
+export const marshalDeletePolicyRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    name: d.name,
+  }));
+
+export const marshalDeletePolicyResponseSchema: z.ZodType = z.object({});
 
 export const marshalDenyOptionsSchema: z.ZodType = z
   .object({
@@ -673,6 +936,18 @@ export const marshalFunctionArgumentSchema: z.ZodType = z
     }),
   }));
 
+export const marshalGetPolicyRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    name: d.name,
+  }));
+
 export const marshalGovernedTagReferenceSchema: z.ZodType = z
   .object({
     tagKey: z.string().optional(),
@@ -689,6 +964,32 @@ export const marshalGrantOptionsSchema: z.ZodType = z
   })
   .transform(d => ({
     privileges: d.privileges,
+  }));
+
+export const marshalListPoliciesRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    includeInherited: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    include_inherited: d.includeInherited,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListPoliciesResponseSchema: z.ZodType = z
+  .object({
+    policies: z.array(z.lazy(() => marshalPolicyInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    policies: d.policies,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalMatchColumnSchema: z.ZodType = z
@@ -807,6 +1108,25 @@ export const marshalTagValueExtractionSchema: z.ZodType = z
     tag_key: d.tagKey,
   }));
 
+export const marshalUpdatePolicyRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    name: z.string().optional(),
+    policyInfo: z.lazy(() => marshalPolicyInfoSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    name: d.name,
+    policy_info: d.policyInfo,
+    update_mask: d.updateMask,
+  }));
+
 const columnMaskOptionsFieldMaskSchema: FieldMaskSchema = {
   functionName: {wire: 'function_name'},
   onColumn: {wire: 'on_column'},
@@ -857,4 +1177,183 @@ export function policyInfoFieldMask(...paths: string[]): FieldMask<PolicyInfo> {
 const rowFilterOptionsFieldMaskSchema: FieldMaskSchema = {
   functionName: {wire: 'function_name'},
   using: {wire: 'using'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts ColumnMaskOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnMaskOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnMaskOptions): string =>
+    jsonBigint.stringify(marshalColumnMaskOptionsSchema.parse(message)),
+};
+
+/** Converts ColumnTagValueExtraction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnTagValueExtraction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnTagValueExtraction): string =>
+    jsonBigint.stringify(marshalColumnTagValueExtractionSchema.parse(message)),
+};
+
+/** Converts CreatePolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePolicyRequest): string =>
+    jsonBigint.stringify(marshalCreatePolicyRequestSchema.parse(message)),
+};
+
+/** Converts DeletePolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePolicyRequest): string =>
+    jsonBigint.stringify(marshalDeletePolicyRequestSchema.parse(message)),
+};
+
+/** Converts DeletePolicyResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePolicyResponse): string =>
+    jsonBigint.stringify(marshalDeletePolicyResponseSchema.parse(message)),
+};
+
+/** Converts DenyOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DenyOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DenyOptions): string =>
+    jsonBigint.stringify(marshalDenyOptionsSchema.parse(message)),
+};
+
+/** Converts FunctionArgExpression messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionArgExpression = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionArgExpression): string =>
+    jsonBigint.stringify(marshalFunctionArgExpressionSchema.parse(message)),
+};
+
+/** Converts FunctionArgument messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionArgument = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionArgument): string =>
+    jsonBigint.stringify(marshalFunctionArgumentSchema.parse(message)),
+};
+
+/** Converts GetPolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPolicyRequest): string =>
+    jsonBigint.stringify(marshalGetPolicyRequestSchema.parse(message)),
+};
+
+/** Converts GovernedTagReference messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GovernedTagReference = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GovernedTagReference): string =>
+    jsonBigint.stringify(marshalGovernedTagReferenceSchema.parse(message)),
+};
+
+/** Converts GrantOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GrantOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GrantOptions): string =>
+    jsonBigint.stringify(marshalGrantOptionsSchema.parse(message)),
+};
+
+/** Converts ListPoliciesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPoliciesRequest): string =>
+    jsonBigint.stringify(marshalListPoliciesRequestSchema.parse(message)),
+};
+
+/** Converts ListPoliciesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPoliciesResponse): string =>
+    jsonBigint.stringify(marshalListPoliciesResponseSchema.parse(message)),
+};
+
+/** Converts MatchColumn messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MatchColumn = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MatchColumn): string =>
+    jsonBigint.stringify(marshalMatchColumnSchema.parse(message)),
+};
+
+/** Converts PolicyInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PolicyInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PolicyInfo): string =>
+    jsonBigint.stringify(marshalPolicyInfoSchema.parse(message)),
+};
+
+/** Converts RowFilterOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RowFilterOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RowFilterOptions): string =>
+    jsonBigint.stringify(marshalRowFilterOptionsSchema.parse(message)),
+};
+
+/** Converts TagIntrospectionExpression messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TagIntrospectionExpression = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TagIntrospectionExpression): string =>
+    jsonBigint.stringify(
+      marshalTagIntrospectionExpressionSchema.parse(message)
+    ),
+};
+
+/** Converts TagValueExtraction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TagValueExtraction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TagValueExtraction): string =>
+    jsonBigint.stringify(marshalTagValueExtractionSchema.parse(message)),
+};
+
+/** Converts UpdatePolicyRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePolicyRequest): string =>
+    jsonBigint.stringify(marshalUpdatePolicyRequestSchema.parse(message)),
 };

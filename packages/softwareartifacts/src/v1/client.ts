@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -61,6 +62,7 @@ export class SoftwareArtifactsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -78,12 +80,16 @@ export class SoftwareArtifactsClient {
     req: DeleteSoftwareArtifactRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -98,7 +104,7 @@ export class SoftwareArtifactsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Deletes a software artifact version. */
@@ -106,8 +112,11 @@ export class SoftwareArtifactsClient {
     req: DeleteSoftwareArtifactVersionRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -120,7 +129,7 @@ export class SoftwareArtifactsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -131,8 +140,11 @@ export class SoftwareArtifactsClient {
     req: GetSoftwareArtifactRequest,
     options?: CallOptions
   ): Promise<SoftwareArtifact> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     let resp: SoftwareArtifact | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -147,7 +159,7 @@ export class SoftwareArtifactsClient {
       });
       resp = parseResponse(respBody, unmarshalSoftwareArtifactSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -162,8 +174,11 @@ export class SoftwareArtifactsClient {
     req: GetSoftwareArtifactVersionRequest,
     options?: CallOptions
   ): Promise<SoftwareArtifactVersion> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     let resp: SoftwareArtifactVersion | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -178,7 +193,7 @@ export class SoftwareArtifactsClient {
       });
       resp = parseResponse(respBody, unmarshalSoftwareArtifactVersionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -190,8 +205,11 @@ export class SoftwareArtifactsClient {
     req: ListSoftwareArtifactVersionsRequest,
     options?: CallOptions
   ): Promise<ListSoftwareArtifactVersionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.parent ?? ''}/versions`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.parent)}/versions`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -199,6 +217,7 @@ export class SoftwareArtifactsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSoftwareArtifactVersionsResponse | undefined;
@@ -218,7 +237,7 @@ export class SoftwareArtifactsClient {
         unmarshalListSoftwareArtifactVersionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -247,7 +266,7 @@ export class SoftwareArtifactsClient {
     req: ListSoftwareArtifactsRequest,
     options?: CallOptions
   ): Promise<ListSoftwareArtifactsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/software-artifacts`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -259,6 +278,7 @@ export class SoftwareArtifactsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSoftwareArtifactsResponse | undefined;
@@ -278,7 +298,7 @@ export class SoftwareArtifactsClient {
         unmarshalListSoftwareArtifactsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -310,8 +330,11 @@ export class SoftwareArtifactsClient {
     req: ResolveSoftwareArtifactVersionRequest,
     options?: CallOptions
   ): Promise<ResolveSoftwareArtifactVersionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.parent ?? ''}/versions:resolve`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.parent)}/versions:resolve`;
     const body = marshalRequest(
       req,
       marshalResolveSoftwareArtifactVersionRequestSchema
@@ -333,7 +356,7 @@ export class SoftwareArtifactsClient {
         unmarshalResolveSoftwareArtifactVersionResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -349,18 +372,19 @@ export class SoftwareArtifactsClient {
     req: UpdateSoftwareArtifactRequest,
     options?: CallOptions
   ): Promise<SoftwareArtifact> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.softwareArtifact?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.softwareArtifact?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.softwareArtifact,
-      marshalSoftwareArtifactSchema
-    );
+    const body =
+      req.softwareArtifact === undefined
+        ? 'null'
+        : marshalRequest(req.softwareArtifact, marshalSoftwareArtifactSchema);
     let resp: SoftwareArtifact | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -381,7 +405,7 @@ export class SoftwareArtifactsClient {
       });
       resp = parseResponse(respBody, unmarshalSoftwareArtifactSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

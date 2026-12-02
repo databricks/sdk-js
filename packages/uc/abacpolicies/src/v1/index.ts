@@ -6,9 +6,9 @@
 
 export {AbacPoliciesClient} from './client';
 
-export {PolicyType, SecurableType} from './model';
-
-export type {
+export {
+  PolicyType,
+  SecurableType,
   ColumnMaskOptions,
   ColumnTagValueExtraction,
   CreatePolicyRequest,

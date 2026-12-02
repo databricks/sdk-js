@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The type of Unity Catalog securable. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -82,6 +86,27 @@ export interface QuotaInfo {
   lastRefreshedAt?: bigint | undefined;
 }
 
+export const unmarshalGetQuotaRequestSchema: z.ZodType<GetQuotaRequest> = z
+  .object({
+    parent_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    quota_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    parentSecurableType: d.parent_securable_type,
+    parentFullName: d.parent_full_name,
+    quotaName: d.quota_name,
+  }));
+
 export const unmarshalGetQuotaResponseSchema: z.ZodType<GetQuotaResponse> = z
   .object({
     quota_info: z
@@ -93,11 +118,34 @@ export const unmarshalGetQuotaResponseSchema: z.ZodType<GetQuotaResponse> = z
     quotaInfo: d.quota_info,
   }));
 
+export const unmarshalListQuotasRequestSchema: z.ZodType<ListQuotasRequest> = z
+  .object({
+    max_results: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    maxResults: d.max_results,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalListQuotasResponseSchema: z.ZodType<ListQuotasResponse> =
   z
     .object({
-      quotas: z.array(z.lazy(() => unmarshalQuotaInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      quotas: z
+        .array(z.lazy(() => unmarshalQuotaInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       quotas: d.quotas,
@@ -106,15 +154,33 @@ export const unmarshalListQuotasResponseSchema: z.ZodType<ListQuotasResponse> =
 
 export const unmarshalQuotaInfoSchema: z.ZodType<QuotaInfo> = z
   .object({
-    parent_securable_type: z.string().optional(),
-    parent_full_name: z.string().optional(),
-    quota_name: z.string().optional(),
-    quota_count: z.number().optional(),
-    quota_limit: z.number().optional(),
+    parent_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    quota_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    quota_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    quota_limit: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_refreshed_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     parentSecurableType: d.parent_securable_type,
@@ -124,3 +190,101 @@ export const unmarshalQuotaInfoSchema: z.ZodType<QuotaInfo> = z
     quotaLimit: d.quota_limit,
     lastRefreshedAt: d.last_refreshed_at,
   }));
+
+export const marshalGetQuotaRequestSchema: z.ZodType = z
+  .object({
+    parentSecurableType: z.string().optional(),
+    parentFullName: z.string().optional(),
+    quotaName: z.string().optional(),
+  })
+  .transform(d => ({
+    parent_securable_type: d.parentSecurableType,
+    parent_full_name: d.parentFullName,
+    quota_name: d.quotaName,
+  }));
+
+export const marshalGetQuotaResponseSchema: z.ZodType = z
+  .object({
+    quotaInfo: z.lazy(() => marshalQuotaInfoSchema).optional(),
+  })
+  .transform(d => ({
+    quota_info: d.quotaInfo,
+  }));
+
+export const marshalListQuotasRequestSchema: z.ZodType = z
+  .object({
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListQuotasResponseSchema: z.ZodType = z
+  .object({
+    quotas: z.array(z.lazy(() => marshalQuotaInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    quotas: d.quotas,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalQuotaInfoSchema: z.ZodType = z
+  .object({
+    parentSecurableType: z.string().optional(),
+    parentFullName: z.string().optional(),
+    quotaName: z.string().optional(),
+    quotaCount: z.number().int().optional(),
+    quotaLimit: z.number().int().optional(),
+    lastRefreshedAt: z.bigint().optional(),
+  })
+  .transform(d => ({
+    parent_securable_type: d.parentSecurableType,
+    parent_full_name: d.parentFullName,
+    quota_name: d.quotaName,
+    quota_count: d.quotaCount,
+    quota_limit: d.quotaLimit,
+    last_refreshed_at: d.lastRefreshedAt,
+  }));
+
+/** Converts GetQuotaRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetQuotaRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetQuotaRequest): string =>
+    jsonBigint.stringify(marshalGetQuotaRequestSchema.parse(message)),
+};
+
+/** Converts GetQuotaResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetQuotaResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetQuotaResponse): string =>
+    jsonBigint.stringify(marshalGetQuotaResponseSchema.parse(message)),
+};
+
+/** Converts ListQuotasRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListQuotasRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListQuotasRequest): string =>
+    jsonBigint.stringify(marshalListQuotasRequestSchema.parse(message)),
+};
+
+/** Converts ListQuotasResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListQuotasResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListQuotasResponse): string =>
+    jsonBigint.stringify(marshalListQuotasResponseSchema.parse(message)),
+};
+
+/** Converts QuotaInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QuotaInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QuotaInfo): string =>
+    jsonBigint.stringify(marshalQuotaInfoSchema.parse(message)),
+};

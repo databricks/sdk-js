@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -62,6 +62,7 @@ export class WorkspaceFilesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -85,7 +86,7 @@ export class WorkspaceFilesClient {
     req: DeleteRequest,
     options?: CallOptions
   ): Promise<DeleteResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/workspace/delete`;
     const body = marshalRequest(req, marshalDeleteRequestSchema);
     let resp: DeleteResponse | undefined;
@@ -102,7 +103,7 @@ export class WorkspaceFilesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -121,7 +122,7 @@ export class WorkspaceFilesClient {
     req: ExportRequest,
     options?: CallOptions
   ): Promise<ExportResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/workspace/export`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
@@ -133,6 +134,7 @@ export class WorkspaceFilesClient {
     if (req.directDownload !== undefined) {
       params.append('direct_download', String(req.directDownload));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ExportResponse | undefined;
@@ -149,7 +151,7 @@ export class WorkspaceFilesClient {
       });
       resp = parseResponse(respBody, unmarshalExportResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -164,12 +166,13 @@ export class WorkspaceFilesClient {
     req: GetStatusRequest,
     options?: CallOptions
   ): Promise<ObjectInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/workspace/get-status`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
       params.append('path', req.path);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ObjectInfo | undefined;
@@ -186,7 +189,7 @@ export class WorkspaceFilesClient {
       });
       resp = parseResponse(respBody, unmarshalObjectInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -204,7 +207,7 @@ export class WorkspaceFilesClient {
     req: ImportRequest,
     options?: CallOptions
   ): Promise<ImportResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/workspace/import`;
     const body = marshalRequest(req, marshalImportRequestSchema);
     let resp: ImportResponse | undefined;
@@ -221,7 +224,7 @@ export class WorkspaceFilesClient {
       });
       resp = parseResponse(respBody, unmarshalImportResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -233,7 +236,7 @@ export class WorkspaceFilesClient {
    * If the input path does not exist, this call returns an error `RESOURCE_DOES_NOT_EXIST`.
    */
   async list(req: ListRequest, options?: CallOptions): Promise<ListResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/workspace/list`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
@@ -245,6 +248,7 @@ export class WorkspaceFilesClient {
         String(req.notebooksModifiedAfter)
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListResponse | undefined;
@@ -261,7 +265,7 @@ export class WorkspaceFilesClient {
       });
       resp = parseResponse(respBody, unmarshalListResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -279,7 +283,7 @@ export class WorkspaceFilesClient {
     req: MkdirsRequest,
     options?: CallOptions
   ): Promise<MkdirsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/workspace/mkdirs`;
     const body = marshalRequest(req, marshalMkdirsRequestSchema);
     let resp: MkdirsResponse | undefined;
@@ -296,7 +300,7 @@ export class WorkspaceFilesClient {
       });
       resp = parseResponse(respBody, unmarshalMkdirsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

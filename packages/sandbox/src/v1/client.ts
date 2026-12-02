@@ -8,12 +8,15 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
+  executeStreamingRequestCall,
   executeHttpCall,
   sendAndCheckError,
+  executeStreamingResponseCall,
   marshalRequest,
   parseResponse,
 } from './utils';
@@ -87,6 +90,7 @@ export class SandboxClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -110,15 +114,19 @@ export class SandboxClient {
     req: CreateSandboxRequest,
     options?: CallOptions
   ): Promise<Sandbox> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sandboxes`;
     const params = new URLSearchParams();
     if (req.sandboxId !== undefined) {
       params.append('sandbox_id', req.sandboxId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.sandbox, marshalSandboxSchema);
+    const body =
+      req.sandbox === undefined
+        ? 'null'
+        : marshalRequest(req.sandbox, marshalSandboxSchema);
     let resp: Sandbox | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -139,7 +147,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalSandboxSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -155,8 +163,11 @@ export class SandboxClient {
     req: DeleteSandboxRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -169,7 +180,7 @@ export class SandboxClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Retrieves a Sandbox by name. */
@@ -177,8 +188,11 @@ export class SandboxClient {
     req: GetSandboxRequest,
     options?: CallOptions
   ): Promise<Sandbox> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name)}`;
     let resp: Sandbox | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -193,7 +207,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalSandboxSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -208,7 +222,7 @@ export class SandboxClient {
     req: ListSandboxesRequest,
     options?: CallOptions
   ): Promise<ListSandboxesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sandboxes`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -217,6 +231,7 @@ export class SandboxClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSandboxesResponse | undefined;
@@ -233,7 +248,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalListSandboxesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -268,8 +283,11 @@ export class SandboxClient {
     req: StartSandboxRequest,
     options?: CallOptions
   ): Promise<Sandbox> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}/start`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name)}/start`;
     const body = marshalRequest(req, marshalStartSandboxRequestSchema);
     let resp: Sandbox | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -285,7 +303,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalSandboxSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -303,8 +321,11 @@ export class SandboxClient {
     req: StopSandboxRequest,
     options?: CallOptions
   ): Promise<Sandbox> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}/stop`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name)}/stop`;
     const body = marshalRequest(req, marshalStopSandboxRequestSchema);
     let resp: Sandbox | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -320,7 +341,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalSandboxSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -337,15 +358,19 @@ export class SandboxClient {
     req: UpdateSandboxRequest,
     options?: CallOptions
   ): Promise<Sandbox> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.sandbox, marshalSandboxSchema);
+    const body =
+      req.sandbox === undefined
+        ? 'null'
+        : marshalRequest(req.sandbox, marshalSandboxSchema);
     let resp: Sandbox | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -366,7 +391,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalSandboxSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -378,8 +403,11 @@ export class SandboxClient {
     req: CreateDirectoryRequest,
     options?: CallOptions
   ): Promise<CreateDirectoryResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-files/${req.parent ?? ''}/directories:make`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/directories:make`;
     const body = marshalRequest(req, marshalCreateDirectoryRequestSchema);
     let resp: CreateDirectoryResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -395,7 +423,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalCreateDirectoryResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -410,8 +438,11 @@ export class SandboxClient {
     req: DeletePathRequest,
     options?: CallOptions
   ): Promise<DeletePathResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-files/${req.parent ?? ''}/paths:remove`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/paths:remove`;
     const body = marshalRequest(req, marshalDeletePathRequestSchema);
     let resp: DeletePathResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -427,7 +458,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalDeletePathResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -439,12 +470,16 @@ export class SandboxClient {
     req: GetMetadataRequest,
     options?: CallOptions
   ): Promise<GetMetadataResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-files/${req.parent ?? ''}/paths:describe`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/paths:describe`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
       params.append('path', req.path);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetMetadataResponse | undefined;
@@ -461,7 +496,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalGetMetadataResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -473,8 +508,11 @@ export class SandboxClient {
     req: ListDirectoryContentsRequest,
     options?: CallOptions
   ): Promise<ListDirectoryContentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-files/${req.parent ?? ''}/directory-entries`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/directory-entries`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
       params.append('path', req.path);
@@ -485,6 +523,7 @@ export class SandboxClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDirectoryContentsResponse | undefined;
@@ -504,7 +543,7 @@ export class SandboxClient {
         unmarshalListDirectoryContentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -533,8 +572,11 @@ export class SandboxClient {
     req: RenamePathRequest,
     options?: CallOptions
   ): Promise<RenamePathResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-files/${req.parent ?? ''}/paths:rename`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/paths:rename`;
     const body = marshalRequest(req, marshalRenamePathRequestSchema);
     let resp: RenamePathResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -550,7 +592,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalRenamePathResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -581,8 +623,11 @@ export class SandboxClient {
     req: DownloadFileRequest,
     options?: CallOptions
   ): Promise<DownloadFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-files/${req.parent ?? ''}/content`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/content`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
       params.append('path', req.path);
@@ -605,6 +650,7 @@ export class SandboxClient {
     if (req.ifUnmodifiedSince !== undefined) {
       params.append('if_unmodified_since', req.ifUnmodifiedSince);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DownloadFileResponse | undefined;
@@ -633,7 +679,7 @@ export class SandboxClient {
         contents: httpResp.body ?? undefined,
       };
     };
-    await executeCall(call, options);
+    await executeStreamingResponseCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -661,8 +707,11 @@ export class SandboxClient {
     req: UploadFileRequest,
     options?: CallOptions
   ): Promise<UploadFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-files/${req.parent ?? ''}/content`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/content`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
       params.append('path', req.path);
@@ -670,25 +719,39 @@ export class SandboxClient {
     if (req.overwrite !== undefined) {
       params.append('overwrite', String(req.overwrite));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const headers = new Headers({'Content-Type': 'application/octet-stream'});
-    if (workspaceId !== undefined && workspaceId !== '') {
-      headers.set('X-Databricks-Workspace-Id', workspaceId);
+    if (options?.retrier !== undefined) {
+      throw new Error(
+        'retries are unsupported for client-side streaming methods'
+      );
     }
-    const httpReq = buildHttpRequest(
-      'PUT',
-      fullUrl,
-      headers,
-      options?.signal,
-      req.contents
-    );
-    const respBody = await executeHttpCall({
-      request: httpReq,
-      httpClient,
-      logger: this.logger,
-    });
-    return parseResponse(respBody, unmarshalUploadFileResponseSchema);
+    let resp: UploadFileResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/octet-stream'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest(
+        'PUT',
+        fullUrl,
+        headers,
+        callSignal,
+        req.contents
+      );
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalUploadFileResponseSchema);
+    };
+    await executeStreamingRequestCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
   }
 
   /**
@@ -699,8 +762,11 @@ export class SandboxClient {
     req: ExecuteCommandSyncRequest,
     options?: CallOptions
   ): Promise<ExecuteCommandSyncResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-exec/${req.name ?? ''}/exec-sync`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-exec/${encodePathVariable(req.name)}/exec-sync`;
     const body = marshalRequest(req, marshalExecuteCommandSyncRequestSchema);
     let resp: ExecuteCommandSyncResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -716,7 +782,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalExecuteCommandSyncResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -728,8 +794,8 @@ export class SandboxClient {
     req: ListCommandsRequest,
     options?: CallOptions
   ): Promise<ListCommandsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sandbox-exec/${req.parent ?? ''}/commands`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sandbox-exec/${encodePathVariable(req.parent ?? '')}/commands`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -737,6 +803,7 @@ export class SandboxClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCommandsResponse | undefined;
@@ -753,7 +820,7 @@ export class SandboxClient {
       });
       resp = parseResponse(respBody, unmarshalListCommandsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -6,9 +6,8 @@
 
 export {BudgetPolicyClient} from './client';
 
-export {SortSpec_Field} from './model';
-
-export type {
+export {
+  SortSpec_Field,
   BudgetPolicy,
   CreateBudgetPolicyRequest,
   CustomPolicyTag,

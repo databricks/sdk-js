@@ -16,9 +16,6 @@ export {
   SharedDataObject_HistoryDataSharingStatus_Enum,
   SharedDataObject_Status_Enum,
   UpdateShareRequest_SharedDataObjectUpdate_Action,
-} from './model';
-
-export type {
   CreateFederationPolicyRequest,
   CreateProviderRequest,
   CreateRecipientRequest,

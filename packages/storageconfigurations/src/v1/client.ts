@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -50,6 +51,7 @@ export class StorageConfigurationsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -67,8 +69,11 @@ export class StorageConfigurationsClient {
     req: CreateStorageConfigurationRequest,
     options?: CallOptions
   ): Promise<StorageConfiguration> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/storage-configurations`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/storage-configurations`;
     const body = marshalRequest(
       req,
       marshalCreateStorageConfigurationRequestSchema
@@ -84,7 +89,7 @@ export class StorageConfigurationsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageConfigurationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -96,8 +101,14 @@ export class StorageConfigurationsClient {
     req: DeleteStorageConfigurationRequest,
     options?: CallOptions
   ): Promise<StorageConfiguration> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/storage-configurations/${req.storageConfigurationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.storageConfigurationId === undefined) {
+      throw new Error('path parameter "storage_configuration_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/storage-configurations/${encodePathVariable(req.storageConfigurationId)}`;
     let resp: StorageConfiguration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -109,7 +120,7 @@ export class StorageConfigurationsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageConfigurationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -121,8 +132,14 @@ export class StorageConfigurationsClient {
     req: GetStorageConfigurationRequest,
     options?: CallOptions
   ): Promise<StorageConfiguration> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/storage-configurations/${req.storageConfigurationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.storageConfigurationId === undefined) {
+      throw new Error('path parameter "storage_configuration_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/storage-configurations/${encodePathVariable(req.storageConfigurationId)}`;
     let resp: StorageConfiguration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -134,7 +151,7 @@ export class StorageConfigurationsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageConfigurationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -146,8 +163,11 @@ export class StorageConfigurationsClient {
     req: ListStorageConfigurationRequest,
     options?: CallOptions
   ): Promise<ListStorageConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/storage-configurations`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/storage-configurations`;
     let resp: ListStorageConfigurationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -164,7 +184,7 @@ export class StorageConfigurationsClient {
         ),
       };
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

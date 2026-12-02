@@ -1,5 +1,23 @@
 # Version changelog
 
+## Release v0.54.0 (2026-12-02)
+
+### Breaking Changes
+* `uploadFile` now throws `retries are unsupported for client-side streaming methods` before it sends anything when its call sets `retrier`, as the Go and Java SDKs do. It used to ignore that retrier. Remove `retrier` from the options of `uploadFile` calls.
+
+### Bug Fixes
+* Give every call one deadline. The client's `timeout` now bounds the whole call, including its retries and rate limiter waits, instead of each request, and a call's own `timeout` overrides it, also when it is longer. A call that sets neither now ends after 5 minutes, or 1 hour for an upload from a stream. A `timeout` of 0 turns the deadline off.
+* The `timeout` of a download call now stops applying once its response arrives, so it no longer cuts off reads of the returned stream.
+* An upload from a stream now applies the call's `timeout` and rate limiter, and ends after 1 hour when neither the call nor the client sets a `timeout`. It still sends its body once, without retries.
+* A call now ends at its deadline, or when the caller cancels it, also while it waits for its credentials, and then rejects with the reason of its signal without sending a request. Before, a credentials fetch that never finished, such as one from a token endpoint that never answers, held the call past its deadline for as long as the fetch took.
+* A download's stream now stays readable after the caller aborts the call's `signal`, once the download has returned. The signal stops applying when a successful response arrives, as the `timeout` does. Cancel the stream to stop reading it.
+* A request or a response with a fraction, such as `1.5`, in a 32-bit integer field now throws, instead of sending or reading the number. A response with a 64-bit integer that is not exact now throws, instead of reading a different value: a number that JSON rounds, such as `9007199254740993.0`, or a string of other than digits, such as `"12.5"`.
+
+### Internal Changes
+* Bump `auth` to v0.56.1.
+* Bump `core` to v0.52.1.
+* Bump `options` to v0.53.0.
+
 ## Release v0.53.1 (2026-11-23)
 
 ### Internal Changes

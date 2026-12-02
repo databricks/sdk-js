@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The status of a library on a specific cluster. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -204,14 +208,47 @@ export interface UninstallLibrariesResponse {}
 export const unmarshalClusterLibraryStatusesSchema: z.ZodType<ClusterLibraryStatuses> =
   z
     .object({
-      cluster_id: z.string().optional(),
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       library_statuses: z
         .array(z.lazy(() => unmarshalLibraryFullStatusSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       clusterId: d.cluster_id,
       libraryStatuses: d.library_statuses,
+    }));
+
+export const unmarshalClusterStatusRequestSchema: z.ZodType<ClusterStatusRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+    }));
+
+export const unmarshalInstallLibrariesRequestSchema: z.ZodType<InstallLibrariesRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      libraries: z
+        .array(z.lazy(() => unmarshalLibrarySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      libraries: d.libraries,
     }));
 
 export const unmarshalInstallLibrariesResponseSchema: z.ZodType<InstallLibrariesResponse> =
@@ -219,13 +256,34 @@ export const unmarshalInstallLibrariesResponseSchema: z.ZodType<InstallLibraries
 
 export const unmarshalLibrarySchema: z.ZodType<Library> = z
   .object({
-    jar: z.string().optional(),
-    egg: z.string().optional(),
-    pypi: z.lazy(() => unmarshalPythonPyPiLibrarySchema).optional(),
-    maven: z.lazy(() => unmarshalMavenLibrarySchema).optional(),
-    cran: z.lazy(() => unmarshalRCranLibrarySchema).optional(),
-    whl: z.string().optional(),
-    requirements: z.string().optional(),
+    jar: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    egg: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pypi: z
+      .lazy(() => unmarshalPythonPyPiLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    maven: z
+      .lazy(() => unmarshalMavenLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    cran: z
+      .lazy(() => unmarshalRCranLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    whl: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    requirements: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -262,9 +320,18 @@ export const unmarshalLibraryFullStatusSchema: z.ZodType<LibraryFullStatus> = z
       .lazy(() => unmarshalLibrarySchema)
       .nullish()
       .transform(v => v ?? undefined),
-    status: z.string().optional(),
-    messages: z.array(z.string()).optional(),
-    is_library_for_all_clusters: z.boolean().optional(),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    messages: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_library_for_all_clusters: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     library: d.library,
@@ -273,12 +340,16 @@ export const unmarshalLibraryFullStatusSchema: z.ZodType<LibraryFullStatus> = z
     isLibraryForAllClusters: d.is_library_for_all_clusters,
   }));
 
+export const unmarshalListAllClusterLibraryStatusesRequestSchema: z.ZodType<ListAllClusterLibraryStatusesRequest> =
+  z.object({});
+
 export const unmarshalListAllClusterLibraryStatusesResponseSchema: z.ZodType<ListAllClusterLibraryStatusesResponse> =
   z
     .object({
       statuses: z
         .array(z.lazy(() => unmarshalClusterLibraryStatusesSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       statuses: d.statuses,
@@ -286,9 +357,18 @@ export const unmarshalListAllClusterLibraryStatusesResponseSchema: z.ZodType<Lis
 
 export const unmarshalMavenLibrarySchema: z.ZodType<MavenLibrary> = z
   .object({
-    coordinates: z.string().optional(),
-    repo: z.string().optional(),
-    exclusions: z.array(z.string()).optional(),
+    coordinates: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exclusions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     coordinates: d.coordinates,
@@ -298,8 +378,14 @@ export const unmarshalMavenLibrarySchema: z.ZodType<MavenLibrary> = z
 
 export const unmarshalPythonPyPiLibrarySchema: z.ZodType<PythonPyPiLibrary> = z
   .object({
-    package: z.string().optional(),
-    repo: z.string().optional(),
+    package: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     package: d.package,
@@ -308,16 +394,59 @@ export const unmarshalPythonPyPiLibrarySchema: z.ZodType<PythonPyPiLibrary> = z
 
 export const unmarshalRCranLibrarySchema: z.ZodType<RCranLibrary> = z
   .object({
-    package: z.string().optional(),
-    repo: z.string().optional(),
+    package: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     package: d.package,
     repo: d.repo,
   }));
 
+export const unmarshalUninstallLibrariesRequestSchema: z.ZodType<UninstallLibrariesRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      libraries: z
+        .array(z.lazy(() => unmarshalLibrarySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      libraries: d.libraries,
+    }));
+
 export const unmarshalUninstallLibrariesResponseSchema: z.ZodType<UninstallLibrariesResponse> =
   z.object({});
+
+export const marshalClusterLibraryStatusesSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+    libraryStatuses: z
+      .array(z.lazy(() => marshalLibraryFullStatusSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+    library_statuses: d.libraryStatuses,
+  }));
+
+export const marshalClusterStatusRequestSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+  }));
 
 export const marshalInstallLibrariesRequestSchema: z.ZodType = z
   .object({
@@ -328,6 +457,8 @@ export const marshalInstallLibrariesRequestSchema: z.ZodType = z
     cluster_id: d.clusterId,
     libraries: d.libraries,
   }));
+
+export const marshalInstallLibrariesResponseSchema: z.ZodType = z.object({});
 
 export const marshalLibrarySchema: z.ZodType = z
   .object({
@@ -360,6 +491,33 @@ export const marshalLibrarySchema: z.ZodType = z
     ...(d.lib?.$case === 'cran' && {cran: d.lib.cran}),
     ...(d.lib?.$case === 'whl' && {whl: d.lib.whl}),
     ...(d.lib?.$case === 'requirements' && {requirements: d.lib.requirements}),
+  }));
+
+export const marshalLibraryFullStatusSchema: z.ZodType = z
+  .object({
+    library: z.lazy(() => marshalLibrarySchema).optional(),
+    status: z.string().optional(),
+    messages: z.array(z.string()).optional(),
+    isLibraryForAllClusters: z.boolean().optional(),
+  })
+  .transform(d => ({
+    library: d.library,
+    status: d.status,
+    messages: d.messages,
+    is_library_for_all_clusters: d.isLibraryForAllClusters,
+  }));
+
+export const marshalListAllClusterLibraryStatusesRequestSchema: z.ZodType =
+  z.object({});
+
+export const marshalListAllClusterLibraryStatusesResponseSchema: z.ZodType = z
+  .object({
+    statuses: z
+      .array(z.lazy(() => marshalClusterLibraryStatusesSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    statuses: d.statuses,
   }));
 
 export const marshalMavenLibrarySchema: z.ZodType = z
@@ -403,3 +561,115 @@ export const marshalUninstallLibrariesRequestSchema: z.ZodType = z
     cluster_id: d.clusterId,
     libraries: d.libraries,
   }));
+
+export const marshalUninstallLibrariesResponseSchema: z.ZodType = z.object({});
+
+/** Converts ClusterLibraryStatuses messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterLibraryStatuses = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterLibraryStatuses): string =>
+    jsonBigint.stringify(marshalClusterLibraryStatusesSchema.parse(message)),
+};
+
+/** Converts ClusterStatusRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterStatusRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterStatusRequest): string =>
+    jsonBigint.stringify(marshalClusterStatusRequestSchema.parse(message)),
+};
+
+/** Converts InstallLibrariesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstallLibrariesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstallLibrariesRequest): string =>
+    jsonBigint.stringify(marshalInstallLibrariesRequestSchema.parse(message)),
+};
+
+/** Converts InstallLibrariesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstallLibrariesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstallLibrariesResponse): string =>
+    jsonBigint.stringify(marshalInstallLibrariesResponseSchema.parse(message)),
+};
+
+/** Converts Library messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Library = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Library): string =>
+    jsonBigint.stringify(marshalLibrarySchema.parse(message)),
+};
+
+/** Converts LibraryFullStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LibraryFullStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LibraryFullStatus): string =>
+    jsonBigint.stringify(marshalLibraryFullStatusSchema.parse(message)),
+};
+
+/** Converts ListAllClusterLibraryStatusesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAllClusterLibraryStatusesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAllClusterLibraryStatusesRequest): string =>
+    jsonBigint.stringify(
+      marshalListAllClusterLibraryStatusesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListAllClusterLibraryStatusesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAllClusterLibraryStatusesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAllClusterLibraryStatusesResponse): string =>
+    jsonBigint.stringify(
+      marshalListAllClusterLibraryStatusesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts MavenLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MavenLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MavenLibrary): string =>
+    jsonBigint.stringify(marshalMavenLibrarySchema.parse(message)),
+};
+
+/** Converts PythonPyPiLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PythonPyPiLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PythonPyPiLibrary): string =>
+    jsonBigint.stringify(marshalPythonPyPiLibrarySchema.parse(message)),
+};
+
+/** Converts RCranLibrary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RCranLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RCranLibrary): string =>
+    jsonBigint.stringify(marshalRCranLibrarySchema.parse(message)),
+};
+
+/** Converts UninstallLibrariesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UninstallLibrariesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UninstallLibrariesRequest): string =>
+    jsonBigint.stringify(marshalUninstallLibrariesRequestSchema.parse(message)),
+};
+
+/** Converts UninstallLibrariesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UninstallLibrariesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UninstallLibrariesResponse): string =>
+    jsonBigint.stringify(
+      marshalUninstallLibrariesResponseSchema.parse(message)
+    ),
+};

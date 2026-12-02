@@ -6,9 +6,10 @@
 
 export {ClusterPoliciesClient} from './client';
 
-export {ListOrder, PolicySortColumn, TshirtSize} from './model';
-
-export type {
+export {
+  ListOrder,
+  PolicySortColumn,
+  TshirtSize,
   AllowedComputeProducts,
   AutomatedConstraints,
   ComputePolicy,

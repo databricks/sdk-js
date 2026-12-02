@@ -10,9 +10,6 @@ export {
   GenieAgentBenchmarkAnswerFormat,
   GenieAgentJoinRelationshipType,
   GenieAgentView,
-} from './model';
-
-export type {
   CreateGenieAgentRequest,
   DeleteGenieAgentRequest,
   GenieAgent,
@@ -21,13 +18,13 @@ export type {
   GenieAgentBenchmarks,
   GenieAgentColumnConfig,
   GenieAgentConfig,
-  GenieAgentDataSources,
   GenieAgentDefinition,
   GenieAgentExampleQuestionSql,
   GenieAgentInstructions,
   GenieAgentJoinSource,
   GenieAgentJoinSpec,
   GenieAgentMcpConnection,
+  GenieAgentResources,
   GenieAgentSampleQuestion,
   GenieAgentSqlExpression,
   GenieAgentSqlFilter,

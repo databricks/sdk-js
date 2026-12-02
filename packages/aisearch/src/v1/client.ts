@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -80,6 +81,7 @@ export class AiSearchClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -100,15 +102,22 @@ export class AiSearchClient {
     req: CreateIndexRequest,
     options?: CallOptions
   ): Promise<Index> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.parent ?? ''}/indexes`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.parent)}/indexes`;
     const params = new URLSearchParams();
     if (req.indexId !== undefined) {
       params.append('index_id', req.indexId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.index, marshalIndexSchema);
+    const body =
+      req.index === undefined
+        ? 'null'
+        : marshalRequest(req.index, marshalIndexSchema);
     let resp: Index | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -129,7 +138,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalIndexSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -141,8 +150,11 @@ export class AiSearchClient {
     req: DeleteIndexRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -155,13 +167,16 @@ export class AiSearchClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Get details for a single AI Search index. */
   async getIndex(req: GetIndexRequest, options?: CallOptions): Promise<Index> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}`;
     let resp: Index | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -176,7 +191,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalIndexSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -188,8 +203,11 @@ export class AiSearchClient {
     req: ListIndexesRequest,
     options?: CallOptions
   ): Promise<ListIndexesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.parent ?? ''}/indexes`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.parent)}/indexes`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -197,6 +215,7 @@ export class AiSearchClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListIndexesResponse | undefined;
@@ -213,7 +232,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalListIndexesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -242,8 +261,11 @@ export class AiSearchClient {
     req: QueryIndexRequest,
     options?: CallOptions
   ): Promise<QueryIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}:query`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:query`;
     const body = marshalRequest(req, marshalQueryIndexRequestSchema);
     let resp: QueryIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -259,7 +281,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalQueryIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -271,8 +293,11 @@ export class AiSearchClient {
     req: RemoveDataRequest,
     options?: CallOptions
   ): Promise<RemoveDataResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}:removeData`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:removeData`;
     const body = marshalRequest(req, marshalRemoveDataRequestSchema);
     let resp: RemoveDataResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -288,7 +313,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalRemoveDataResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -300,8 +325,11 @@ export class AiSearchClient {
     req: ScanIndexRequest,
     options?: CallOptions
   ): Promise<ScanIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}:scan`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:scan`;
     const body = marshalRequest(req, marshalScanIndexRequestSchema);
     let resp: ScanIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -317,7 +345,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalScanIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -333,8 +361,11 @@ export class AiSearchClient {
     req: SyncIndexRequest,
     options?: CallOptions
   ): Promise<SyncIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}:sync`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:sync`;
     const body = marshalRequest(req, marshalSyncIndexRequestSchema);
     let resp: SyncIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -350,7 +381,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalSyncIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -362,8 +393,11 @@ export class AiSearchClient {
     req: UpsertDataRequest,
     options?: CallOptions
   ): Promise<UpsertDataResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}:upsertData`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:upsertData`;
     const body = marshalRequest(req, marshalUpsertDataRequestSchema);
     let resp: UpsertDataResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -379,7 +413,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalUpsertDataResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -391,15 +425,22 @@ export class AiSearchClient {
     req: CreateEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.parent ?? ''}/endpoints`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.parent)}/endpoints`;
     const params = new URLSearchParams();
     if (req.endpointId !== undefined) {
       params.append('endpoint_id', req.endpointId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.endpoint, marshalEndpointSchema);
+    const body =
+      req.endpoint === undefined
+        ? 'null'
+        : marshalRequest(req.endpoint, marshalEndpointSchema);
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -420,7 +461,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -432,8 +473,11 @@ export class AiSearchClient {
     req: DeleteEndpointRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -446,7 +490,7 @@ export class AiSearchClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Get details for a single AI Search endpoint. */
@@ -454,8 +498,11 @@ export class AiSearchClient {
     req: GetEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}`;
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -470,7 +517,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -482,8 +529,11 @@ export class AiSearchClient {
     req: ListEndpointsRequest,
     options?: CallOptions
   ): Promise<ListEndpointsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.parent ?? ''}/endpoints`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.parent)}/endpoints`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -491,6 +541,7 @@ export class AiSearchClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListEndpointsResponse | undefined;
@@ -507,7 +558,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalListEndpointsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -541,15 +592,19 @@ export class AiSearchClient {
     req: UpdateEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-search/${req.endpoint?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.endpoint?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.endpoint, marshalEndpointSchema);
+    const body =
+      req.endpoint === undefined
+        ? 'null'
+        : marshalRequest(req.endpoint, marshalEndpointSchema);
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -570,7 +625,7 @@ export class AiSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** If changed, also update estore/namespaces/defaultbaseenvironments/latest.proto */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -818,10 +822,22 @@ export interface WorkspaceBaseEnvironmentOperationMetadata {}
 
 export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
   .object({
-    error_code: z.string().optional(),
-    message: z.string().optional(),
-    stack_trace: z.string().optional(),
-    details: z.array(z.record(z.string(), z.unknown())).optional(),
+    error_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    stack_trace: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    details: z
+      .array(z.record(z.string(), z.unknown()))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     errorCode: d.error_code,
@@ -830,12 +846,43 @@ export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
     details: d.details,
   }));
 
+export const unmarshalCreateWorkspaceBaseEnvironmentRequestSchema: z.ZodType<CreateWorkspaceBaseEnvironmentRequest> =
+  z
+    .object({
+      workspace_base_environment: z
+        .lazy(() => unmarshalWorkspaceBaseEnvironmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_base_environment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceBaseEnvironment: d.workspace_base_environment,
+      workspaceBaseEnvironmentId: d.workspace_base_environment_id,
+      requestId: d.request_id,
+    }));
+
 export const unmarshalDefaultWorkspaceBaseEnvironmentSchema: z.ZodType<DefaultWorkspaceBaseEnvironment> =
   z
     .object({
-      name: z.string().optional(),
-      cpu_workspace_base_environment: z.string().optional(),
-      gpu_workspace_base_environment: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cpu_workspace_base_environment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gpu_workspace_base_environment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -843,23 +890,99 @@ export const unmarshalDefaultWorkspaceBaseEnvironmentSchema: z.ZodType<DefaultWo
       gpuWorkspaceBaseEnvironment: d.gpu_workspace_base_environment,
     }));
 
+export const unmarshalDeleteWorkspaceBaseEnvironmentRequestSchema: z.ZodType<DeleteWorkspaceBaseEnvironmentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalEnvironmentSpecSchema: z.ZodType<EnvironmentSpec> = z
   .object({
-    dependencies: z.array(z.string()).optional(),
-    environment_version: z.string().optional(),
+    dependencies: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    environment_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dependencies: d.dependencies,
     environmentVersion: d.environment_version,
   }));
 
+export const unmarshalGetDefaultWorkspaceBaseEnvironmentRequestSchema: z.ZodType<GetDefaultWorkspaceBaseEnvironmentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetOperationRequestSchema: z.ZodType<GetOperationRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetWorkspaceBaseEnvironmentRequestSchema: z.ZodType<GetWorkspaceBaseEnvironmentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalListWorkspaceBaseEnvironmentsRequestSchema: z.ZodType<ListWorkspaceBaseEnvironmentsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListWorkspaceBaseEnvironmentsResponseSchema: z.ZodType<ListWorkspaceBaseEnvironmentsResponse> =
   z
     .object({
       workspace_base_environments: z
         .array(z.lazy(() => unmarshalWorkspaceBaseEnvironmentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceBaseEnvironments: d.workspace_base_environments,
@@ -868,11 +991,26 @@ export const unmarshalListWorkspaceBaseEnvironmentsResponseSchema: z.ZodType<Lis
 
 export const unmarshalOperationSchema: z.ZodType<Operation> = z
   .object({
-    name: z.string().optional(),
-    metadata: z.record(z.string(), z.unknown()).optional(),
-    done: z.boolean().optional(),
-    error: z.lazy(() => unmarshalApiErrorSchema).optional(),
-    response: z.record(z.string(), z.unknown()).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metadata: z
+      .record(z.string(), z.unknown())
+      .nullish()
+      .transform(v => v ?? undefined),
+    done: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    error: z
+      .lazy(() => unmarshalApiErrorSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    response: z
+      .record(z.string(), z.unknown())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.error, d.response].filter(v => v !== undefined).length <= 1, {
     message: 'Operation.Result: multiple oneof members set',
@@ -889,26 +1027,107 @@ export const unmarshalOperationSchema: z.ZodType<Operation> = z
           : undefined,
   }));
 
+export const unmarshalRefreshWorkspaceBaseEnvironmentRequestSchema: z.ZodType<RefreshWorkspaceBaseEnvironmentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalUpdateDefaultWorkspaceBaseEnvironmentRequestSchema: z.ZodType<UpdateDefaultWorkspaceBaseEnvironmentRequest> =
+  z
+    .object({
+      default_workspace_base_environment: z
+        .lazy(() => unmarshalDefaultWorkspaceBaseEnvironmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<DefaultWorkspaceBaseEnvironment>(
+            s,
+            defaultWorkspaceBaseEnvironmentFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      defaultWorkspaceBaseEnvironment: d.default_workspace_base_environment,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateWorkspaceBaseEnvironmentRequestSchema: z.ZodType<UpdateWorkspaceBaseEnvironmentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_base_environment: z
+        .lazy(() => unmarshalWorkspaceBaseEnvironmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      workspaceBaseEnvironment: d.workspace_base_environment,
+    }));
+
 export const unmarshalWorkspaceBaseEnvironmentSchema: z.ZodType<WorkspaceBaseEnvironment> =
   z
     .object({
-      name: z.string().optional(),
-      display_name: z.string().optional(),
-      filepath: z.string().optional(),
-      creator_user_id: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filepath: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator_user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      last_updated_user_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_updated_user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      status: z.string().optional(),
-      message: z.string().optional(),
-      is_default: z.boolean().optional(),
-      base_environment_type: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_default: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      base_environment_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       spec: z
         .lazy(() => unmarshalEnvironmentSpecSchema)
         .nullish()
@@ -929,8 +1148,39 @@ export const unmarshalWorkspaceBaseEnvironmentSchema: z.ZodType<WorkspaceBaseEnv
       spec: d.spec,
     }));
 
+export const unmarshalWorkspaceBaseEnvironmentCacheSchema: z.ZodType<WorkspaceBaseEnvironmentCache> =
+  z.object({});
+
 export const unmarshalWorkspaceBaseEnvironmentOperationMetadataSchema: z.ZodType<WorkspaceBaseEnvironmentOperationMetadata> =
   z.object({});
+
+export const marshalApiErrorSchema: z.ZodType = z
+  .object({
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+    stackTrace: z.string().optional(),
+    details: z.array(z.record(z.string(), z.unknown())).optional(),
+  })
+  .transform(d => ({
+    error_code: d.errorCode,
+    message: d.message,
+    stack_trace: d.stackTrace,
+    details: d.details,
+  }));
+
+export const marshalCreateWorkspaceBaseEnvironmentRequestSchema: z.ZodType = z
+  .object({
+    workspaceBaseEnvironment: z
+      .lazy(() => marshalWorkspaceBaseEnvironmentSchema)
+      .optional(),
+    workspaceBaseEnvironmentId: z.string().optional(),
+    requestId: z.string().optional(),
+  })
+  .transform(d => ({
+    workspace_base_environment: d.workspaceBaseEnvironment,
+    workspace_base_environment_id: d.workspaceBaseEnvironmentId,
+    request_id: d.requestId,
+  }));
 
 export const marshalDefaultWorkspaceBaseEnvironmentSchema: z.ZodType = z
   .object({
@@ -944,6 +1194,14 @@ export const marshalDefaultWorkspaceBaseEnvironmentSchema: z.ZodType = z
     gpu_workspace_base_environment: d.gpuWorkspaceBaseEnvironment,
   }));
 
+export const marshalDeleteWorkspaceBaseEnvironmentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalEnvironmentSpecSchema: z.ZodType = z
   .object({
     dependencies: z.array(z.string()).optional(),
@@ -954,12 +1212,113 @@ export const marshalEnvironmentSpecSchema: z.ZodType = z
     environment_version: d.environmentVersion,
   }));
 
+export const marshalGetDefaultWorkspaceBaseEnvironmentRequestSchema: z.ZodType =
+  z
+    .object({
+      name: z.string().optional(),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const marshalGetOperationRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetWorkspaceBaseEnvironmentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListWorkspaceBaseEnvironmentsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListWorkspaceBaseEnvironmentsResponseSchema: z.ZodType = z
+  .object({
+    workspaceBaseEnvironments: z
+      .array(z.lazy(() => marshalWorkspaceBaseEnvironmentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    workspace_base_environments: d.workspaceBaseEnvironments,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalOperationSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+    done: z.boolean().optional(),
+    result: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('error'),
+          error: z.lazy(() => marshalApiErrorSchema),
+        }),
+        z.object({
+          $case: z.literal('response'),
+          response: z.record(z.string(), z.unknown()),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    metadata: d.metadata,
+    done: d.done,
+    ...(d.result?.$case === 'error' && {error: d.result.error}),
+    ...(d.result?.$case === 'response' && {response: d.result.response}),
+  }));
+
 export const marshalRefreshWorkspaceBaseEnvironmentRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
+  }));
+
+export const marshalUpdateDefaultWorkspaceBaseEnvironmentRequestSchema: z.ZodType =
+  z
+    .object({
+      defaultWorkspaceBaseEnvironment: z
+        .lazy(() => marshalDefaultWorkspaceBaseEnvironmentSchema)
+        .optional(),
+      updateMask: z
+        .any()
+        .transform((m: FieldMask) => m.toString())
+        .optional(),
+    })
+    .transform(d => ({
+      default_workspace_base_environment: d.defaultWorkspaceBaseEnvironment,
+      update_mask: d.updateMask,
+    }));
+
+export const marshalUpdateWorkspaceBaseEnvironmentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    workspaceBaseEnvironment: z
+      .lazy(() => marshalWorkspaceBaseEnvironmentSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    workspace_base_environment: d.workspaceBaseEnvironment,
   }));
 
 export const marshalWorkspaceBaseEnvironmentSchema: z.ZodType = z
@@ -998,6 +1357,13 @@ export const marshalWorkspaceBaseEnvironmentSchema: z.ZodType = z
     spec: d.spec,
   }));
 
+export const marshalWorkspaceBaseEnvironmentCacheSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalWorkspaceBaseEnvironmentOperationMetadataSchema: z.ZodType =
+  z.object({});
+
 const defaultWorkspaceBaseEnvironmentFieldMaskSchema: FieldMaskSchema = {
   cpuWorkspaceBaseEnvironment: {wire: 'cpu_workspace_base_environment'},
   gpuWorkspaceBaseEnvironment: {wire: 'gpu_workspace_base_environment'},
@@ -1012,3 +1378,188 @@ export function defaultWorkspaceBaseEnvironmentFieldMask(
     defaultWorkspaceBaseEnvironmentFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts ApiError messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApiError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApiError): string =>
+    jsonBigint.stringify(marshalApiErrorSchema.parse(message)),
+};
+
+/** Converts CreateWorkspaceBaseEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateWorkspaceBaseEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateWorkspaceBaseEnvironmentRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateWorkspaceBaseEnvironmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DefaultWorkspaceBaseEnvironment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DefaultWorkspaceBaseEnvironment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DefaultWorkspaceBaseEnvironment): string =>
+    jsonBigint.stringify(
+      marshalDefaultWorkspaceBaseEnvironmentSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteWorkspaceBaseEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteWorkspaceBaseEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteWorkspaceBaseEnvironmentRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteWorkspaceBaseEnvironmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts EnvironmentSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnvironmentSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnvironmentSpec): string =>
+    jsonBigint.stringify(marshalEnvironmentSpecSchema.parse(message)),
+};
+
+/** Converts GetDefaultWorkspaceBaseEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDefaultWorkspaceBaseEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDefaultWorkspaceBaseEnvironmentRequest): string =>
+    jsonBigint.stringify(
+      marshalGetDefaultWorkspaceBaseEnvironmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetOperationRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetOperationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetOperationRequest): string =>
+    jsonBigint.stringify(marshalGetOperationRequestSchema.parse(message)),
+};
+
+/** Converts GetWorkspaceBaseEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetWorkspaceBaseEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetWorkspaceBaseEnvironmentRequest): string =>
+    jsonBigint.stringify(
+      marshalGetWorkspaceBaseEnvironmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListWorkspaceBaseEnvironmentsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspaceBaseEnvironmentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspaceBaseEnvironmentsRequest): string =>
+    jsonBigint.stringify(
+      marshalListWorkspaceBaseEnvironmentsRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListWorkspaceBaseEnvironmentsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspaceBaseEnvironmentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspaceBaseEnvironmentsResponse): string =>
+    jsonBigint.stringify(
+      marshalListWorkspaceBaseEnvironmentsResponseSchema.parse(message)
+    ),
+};
+
+/** Converts Operation messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Operation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Operation): string =>
+    jsonBigint.stringify(marshalOperationSchema.parse(message)),
+};
+
+/** Converts RefreshWorkspaceBaseEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RefreshWorkspaceBaseEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RefreshWorkspaceBaseEnvironmentRequest): string =>
+    jsonBigint.stringify(
+      marshalRefreshWorkspaceBaseEnvironmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateDefaultWorkspaceBaseEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDefaultWorkspaceBaseEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDefaultWorkspaceBaseEnvironmentRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateDefaultWorkspaceBaseEnvironmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts UpdateWorkspaceBaseEnvironmentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateWorkspaceBaseEnvironmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateWorkspaceBaseEnvironmentRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateWorkspaceBaseEnvironmentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts WorkspaceBaseEnvironment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceBaseEnvironment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceBaseEnvironment): string =>
+    jsonBigint.stringify(marshalWorkspaceBaseEnvironmentSchema.parse(message)),
+};
+
+/** Converts WorkspaceBaseEnvironmentCache messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceBaseEnvironmentCache = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceBaseEnvironmentCache): string =>
+    jsonBigint.stringify(
+      marshalWorkspaceBaseEnvironmentCacheSchema.parse(message)
+    ),
+};
+
+/** Converts WorkspaceBaseEnvironmentOperationMetadata messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceBaseEnvironmentOperationMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceBaseEnvironmentOperationMetadata): string =>
+    jsonBigint.stringify(
+      marshalWorkspaceBaseEnvironmentOperationMetadataSchema.parse(message)
+    ),
+};

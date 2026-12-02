@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ForecastingExperiment_State = {
@@ -87,10 +91,107 @@ export interface GetForecastingExperimentRequest {
   experimentId?: string | undefined;
 }
 
+export const unmarshalCreateForecastingExperimentRequestSchema: z.ZodType<CreateForecastingExperimentRequest> =
+  z
+    .object({
+      train_data_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      time_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      forecast_granularity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      forecast_horizon: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      primary_metric: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      training_frameworks: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      experiment_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_runtime: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      split_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_weights_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      register_to: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      holiday_regions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      timeseries_identifier_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      prediction_data_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_features: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      future_feature_data_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      trainDataPath: d.train_data_path,
+      targetColumn: d.target_column,
+      timeColumn: d.time_column,
+      forecastGranularity: d.forecast_granularity,
+      forecastHorizon: d.forecast_horizon,
+      primaryMetric: d.primary_metric,
+      trainingFrameworks: d.training_frameworks,
+      experimentPath: d.experiment_path,
+      maxRuntime: d.max_runtime,
+      splitColumn: d.split_column,
+      customWeightsColumn: d.custom_weights_column,
+      registerTo: d.register_to,
+      holidayRegions: d.holiday_regions,
+      timeseriesIdentifierColumns: d.timeseries_identifier_columns,
+      predictionDataPath: d.prediction_data_path,
+      includeFeatures: d.include_features,
+      futureFeatureDataPath: d.future_feature_data_path,
+    }));
+
 export const unmarshalCreateForecastingExperimentResponseSchema: z.ZodType<CreateForecastingExperimentResponse> =
   z
     .object({
-      experiment_id: z.string().optional(),
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       experimentId: d.experiment_id,
@@ -99,14 +200,35 @@ export const unmarshalCreateForecastingExperimentResponseSchema: z.ZodType<Creat
 export const unmarshalForecastingExperimentSchema: z.ZodType<ForecastingExperiment> =
   z
     .object({
-      experiment_id: z.string().optional(),
-      experiment_page_url: z.string().optional(),
-      state: z.string().optional(),
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      experiment_page_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       experimentId: d.experiment_id,
       experimentPageUrl: d.experiment_page_url,
       state: d.state,
+    }));
+
+export const unmarshalGetForecastingExperimentRequestSchema: z.ZodType<GetForecastingExperimentRequest> =
+  z
+    .object({
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      experimentId: d.experiment_id,
     }));
 
 export const marshalCreateForecastingExperimentRequestSchema: z.ZodType = z
@@ -148,3 +270,69 @@ export const marshalCreateForecastingExperimentRequestSchema: z.ZodType = z
     include_features: d.includeFeatures,
     future_feature_data_path: d.futureFeatureDataPath,
   }));
+
+export const marshalCreateForecastingExperimentResponseSchema: z.ZodType = z
+  .object({
+    experimentId: z.string().optional(),
+  })
+  .transform(d => ({
+    experiment_id: d.experimentId,
+  }));
+
+export const marshalForecastingExperimentSchema: z.ZodType = z
+  .object({
+    experimentId: z.string().optional(),
+    experimentPageUrl: z.string().optional(),
+    state: z.string().optional(),
+  })
+  .transform(d => ({
+    experiment_id: d.experimentId,
+    experiment_page_url: d.experimentPageUrl,
+    state: d.state,
+  }));
+
+export const marshalGetForecastingExperimentRequestSchema: z.ZodType = z
+  .object({
+    experimentId: z.string().optional(),
+  })
+  .transform(d => ({
+    experiment_id: d.experimentId,
+  }));
+
+/** Converts CreateForecastingExperimentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateForecastingExperimentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateForecastingExperimentRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateForecastingExperimentRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateForecastingExperimentResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateForecastingExperimentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateForecastingExperimentResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateForecastingExperimentResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ForecastingExperiment messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ForecastingExperiment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ForecastingExperiment): string =>
+    jsonBigint.stringify(marshalForecastingExperimentSchema.parse(message)),
+};
+
+/** Converts GetForecastingExperimentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetForecastingExperimentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetForecastingExperimentRequest): string =>
+    jsonBigint.stringify(
+      marshalGetForecastingExperimentRequestSchema.parse(message)
+    ),
+};

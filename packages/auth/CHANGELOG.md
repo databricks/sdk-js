@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.56.1 (2026-12-02)
+
+### Internal Changes
+* Bump `core` to v0.52.1.
+
 ## Release v0.56.0 (2026-11-02)
 
 ### Breaking Changes

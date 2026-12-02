@@ -2,7 +2,11 @@
 
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /**
  * State of inferred scope collection (autoscope) for an external PAT.
@@ -100,10 +104,41 @@ export interface UpdateTokenRequest {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface UpdateTokenResponse {}
 
+export const unmarshalCreateTokenRequestSchema: z.ZodType<CreateTokenRequest> =
+  z
+    .object({
+      lifetime_seconds: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscope_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      lifetimeSeconds: d.lifetime_seconds,
+      comment: d.comment,
+      scopes: d.scopes,
+      autoscopeEnabled: d.autoscope_enabled,
+    }));
+
 export const unmarshalCreateTokenResponseSchema: z.ZodType<CreateTokenResponse> =
   z
     .object({
-      token_value: z.string().optional(),
+      token_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       token_info: z
         .lazy(() => unmarshalPublicTokenInfoSchema)
         .nullish()
@@ -114,12 +149,16 @@ export const unmarshalCreateTokenResponseSchema: z.ZodType<CreateTokenResponse> 
       tokenInfo: d.token_info,
     }));
 
+export const unmarshalListTokensRequestSchema: z.ZodType<ListTokensRequest> =
+  z.object({});
+
 export const unmarshalListTokensResponseSchema: z.ZodType<ListTokensResponse> =
   z
     .object({
       token_infos: z
         .array(z.lazy(() => unmarshalPublicTokenInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tokenInfos: d.token_infos,
@@ -127,20 +166,40 @@ export const unmarshalListTokensResponseSchema: z.ZodType<ListTokensResponse> =
 
 export const unmarshalPublicTokenInfoSchema: z.ZodType<PublicTokenInfo> = z
   .object({
-    token_id: z.string().optional(),
+    token_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     expiry_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    comment: z.string().optional(),
-    scopes: z.array(z.string()).optional(),
-    autoscope_state: z.string().optional(),
-    inferred_scopes: z.array(z.string()).optional(),
-    backfill_scopes: z.array(z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    autoscope_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    inferred_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    backfill_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tokenId: d.token_id,
@@ -153,8 +212,45 @@ export const unmarshalPublicTokenInfoSchema: z.ZodType<PublicTokenInfo> = z
     backfillScopes: d.backfill_scopes,
   }));
 
+export const unmarshalRevokeTokenRequestSchema: z.ZodType<RevokeTokenRequest> =
+  z
+    .object({
+      token_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      tokenId: d.token_id,
+    }));
+
 export const unmarshalRevokeTokenResponseSchema: z.ZodType<RevokeTokenResponse> =
   z.object({});
+
+export const unmarshalUpdateTokenRequestSchema: z.ZodType<UpdateTokenRequest> =
+  z
+    .object({
+      token_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      token: z
+        .lazy(() => unmarshalPublicTokenInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<PublicTokenInfo>(s, publicTokenInfoFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      tokenId: d.token_id,
+      token: d.token,
+      updateMask: d.update_mask,
+    }));
 
 export const unmarshalUpdateTokenResponseSchema: z.ZodType<UpdateTokenResponse> =
   z.object({});
@@ -171,6 +267,26 @@ export const marshalCreateTokenRequestSchema: z.ZodType = z
     comment: d.comment,
     scopes: d.scopes,
     autoscope_enabled: d.autoscopeEnabled,
+  }));
+
+export const marshalCreateTokenResponseSchema: z.ZodType = z
+  .object({
+    tokenValue: z.string().optional(),
+    tokenInfo: z.lazy(() => marshalPublicTokenInfoSchema).optional(),
+  })
+  .transform(d => ({
+    token_value: d.tokenValue,
+    token_info: d.tokenInfo,
+  }));
+
+export const marshalListTokensRequestSchema: z.ZodType = z.object({});
+
+export const marshalListTokensResponseSchema: z.ZodType = z
+  .object({
+    tokenInfos: z.array(z.lazy(() => marshalPublicTokenInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    token_infos: d.tokenInfos,
   }));
 
 export const marshalPublicTokenInfoSchema: z.ZodType = z
@@ -203,6 +319,8 @@ export const marshalRevokeTokenRequestSchema: z.ZodType = z
     token_id: d.tokenId,
   }));
 
+export const marshalRevokeTokenResponseSchema: z.ZodType = z.object({});
+
 export const marshalUpdateTokenRequestSchema: z.ZodType = z
   .object({
     tokenId: z.string().optional(),
@@ -217,6 +335,8 @@ export const marshalUpdateTokenRequestSchema: z.ZodType = z
     token: d.token,
     update_mask: d.updateMask,
   }));
+
+export const marshalUpdateTokenResponseSchema: z.ZodType = z.object({});
 
 const publicTokenInfoFieldMaskSchema: FieldMaskSchema = {
   autoscopeState: {wire: 'autoscope_state'},
@@ -237,3 +357,100 @@ export function publicTokenInfoFieldMask(
     publicTokenInfoFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateTokenRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateTokenRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateTokenRequest): string =>
+    jsonBigint.stringify(marshalCreateTokenRequestSchema.parse(message)),
+};
+
+/** Converts CreateTokenResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateTokenResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateTokenResponse): string =>
+    jsonBigint.stringify(marshalCreateTokenResponseSchema.parse(message)),
+};
+
+/** Converts ListTokensRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTokensRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTokensRequest): string =>
+    jsonBigint.stringify(marshalListTokensRequestSchema.parse(message)),
+};
+
+/** Converts ListTokensResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTokensResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTokensResponse): string =>
+    jsonBigint.stringify(marshalListTokensResponseSchema.parse(message)),
+};
+
+/** Converts PublicTokenInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublicTokenInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublicTokenInfo): string =>
+    jsonBigint.stringify(marshalPublicTokenInfoSchema.parse(message)),
+};
+
+/** Converts RevokeTokenRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevokeTokenRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevokeTokenRequest): string =>
+    jsonBigint.stringify(marshalRevokeTokenRequestSchema.parse(message)),
+};
+
+/** Converts RevokeTokenResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevokeTokenResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevokeTokenResponse): string =>
+    jsonBigint.stringify(marshalRevokeTokenResponseSchema.parse(message)),
+};
+
+/** Converts UpdateTokenRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateTokenRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateTokenRequest): string =>
+    jsonBigint.stringify(marshalUpdateTokenRequestSchema.parse(message)),
+};
+
+/** Converts UpdateTokenResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateTokenResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateTokenResponse): string =>
+    jsonBigint.stringify(marshalUpdateTokenResponseSchema.parse(message)),
+};

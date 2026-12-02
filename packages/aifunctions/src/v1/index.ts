@@ -6,9 +6,8 @@
 
 export {AiFunctionsClient} from './client';
 
-export {BatchStatus} from './model';
-
-export type {
+export {
+  BatchStatus,
   AiClassifyOptions,
   AiClassifyRequest,
   AiClassifyResponse,

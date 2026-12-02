@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The format of a benchmark answer. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -192,22 +196,12 @@ export interface GenieAgentConfig {
   sampleQuestions?: GenieAgentSampleQuestion[] | undefined;
 }
 
-/** The data a Genie Agent can access. */
-export interface GenieAgentDataSources {
-  /** Unity Catalog tables, views, and metric views, sorted by `identifier`. */
-  tables?: GenieAgentTable[] | undefined;
-  /** Unity Catalog volumes, sorted by `path`. */
-  volumes?: GenieAgentVolume[] | undefined;
-  /** Unity Catalog MCP connections, sorted by `mcp_connection`. */
-  mcpConnections?: GenieAgentMcpConnection[] | undefined;
-}
-
 /** The definition of a Genie Agent. */
 export interface GenieAgentDefinition {
   /** General settings of the Genie Agent. */
   config?: GenieAgentConfig | undefined;
-  /** The data the Genie Agent can access. */
-  dataSources?: GenieAgentDataSources | undefined;
+  /** The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents. */
+  resources?: GenieAgentResources | undefined;
   /** Instructions and SQL that guide how the Genie Agent answers questions. */
   instructions?: GenieAgentInstructions | undefined;
   /** Benchmarks for evaluating the quality of the Genie Agent's answers. */
@@ -230,12 +224,10 @@ export interface GenieAgentExampleQuestionSql {
 
 /** Instructions and SQL that guide how a Genie Agent answers questions. */
 export interface GenieAgentInstructions {
-  /** General text instructions. At most one text instruction is supported. */
-  textInstructions?: GenieAgentTextInstruction[] | undefined;
+  /** The general text instruction. */
+  textInstruction?: GenieAgentTextInstruction | undefined;
   /** Example questions paired with the SQL that answers them. */
   exampleQuestionSqls?: GenieAgentExampleQuestionSql[] | undefined;
-  /** Unity Catalog SQL functions the generated SQL may call. */
-  sqlFunctions?: GenieAgentSqlFunction[] | undefined;
   /** Predefined joins between tables or metric views. */
   joinSpecs?: GenieAgentJoinSpec[] | undefined;
   /** Reusable SQL filters, expressions, and measures. */
@@ -272,6 +264,18 @@ export interface GenieAgentJoinSpec {
 export interface GenieAgentMcpConnection {
   /** The name of the Unity Catalog connection, for example `system.ai.google_calendar`. */
   mcpConnection?: string | undefined;
+}
+
+/** The resources a Genie Agent can use. */
+export interface GenieAgentResources {
+  /** Unity Catalog tables, views, and metric views, sorted by `identifier`. */
+  tables?: GenieAgentTable[] | undefined;
+  /** Unity Catalog volumes, sorted by `path`. */
+  volumes?: GenieAgentVolume[] | undefined;
+  /** Unity Catalog MCP connections, sorted by `mcp_connection`. */
+  mcpConnections?: GenieAgentMcpConnection[] | undefined;
+  /** Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`. */
+  sqlFunctions?: GenieAgentSqlFunction[] | undefined;
 }
 
 /** A sample question shown to users of the Genie Agent. */
@@ -470,7 +474,7 @@ export interface UpdateGenieAgentRequest {
    * `definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared
    * without moving the Genie Agent. `definition` is replaced as a whole.
    *
-   * The one supported path inside `definition` is `definition.data_sources.sub_agents`, and only
+   * The one supported path inside `definition` is `definition.resources.sub_agents`, and only
    * alongside `definition`. Naming it makes the sub-agent list exact, so an empty list detaches
    * every sub-agent. Without it, including with `*`, an empty list keeps them.
    *
@@ -486,27 +490,84 @@ export interface UpdateGenieAgentRequest {
   etag?: string | undefined;
 }
 
+export const unmarshalCreateGenieAgentRequestSchema: z.ZodType<CreateGenieAgentRequest> =
+  z
+    .object({
+      genie_agent: z
+        .lazy(() => unmarshalGenieAgentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      genie_agent_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      genieAgent: d.genie_agent,
+      genieAgentId: d.genie_agent_id,
+    }));
+
+export const unmarshalDeleteGenieAgentRequestSchema: z.ZodType<DeleteGenieAgentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      etag: d.etag,
+    }));
+
 export const unmarshalGenieAgentSchema: z.ZodType<GenieAgent> = z
   .object({
-    name: z.string().optional(),
-    display_name: z.string().optional(),
-    description: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     definition: z
       .lazy(() => unmarshalGenieAgentDefinitionSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    warehouse_id: z.string().optional(),
-    parent_path: z.string().optional(),
-    etag: z.string().optional(),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    effective_parent_path: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -524,8 +585,14 @@ export const unmarshalGenieAgentSchema: z.ZodType<GenieAgent> = z
 export const unmarshalGenieAgentBenchmarkAnswerSchema: z.ZodType<GenieAgentBenchmarkAnswer> =
   z
     .object({
-      format: z.string().optional(),
-      content: z.string().optional(),
+      format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       format: d.format,
@@ -535,12 +602,22 @@ export const unmarshalGenieAgentBenchmarkAnswerSchema: z.ZodType<GenieAgentBench
 export const unmarshalGenieAgentBenchmarkQuestionSchema: z.ZodType<GenieAgentBenchmarkQuestion> =
   z
     .object({
-      id: z.string().optional(),
-      question: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      question: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       answer: z
         .array(z.lazy(() => unmarshalGenieAgentBenchmarkAnswerSchema))
-        .optional(),
-      evaluation_note: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      evaluation_note: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -554,7 +631,8 @@ export const unmarshalGenieAgentBenchmarksSchema: z.ZodType<GenieAgentBenchmarks
     .object({
       questions: z
         .array(z.lazy(() => unmarshalGenieAgentBenchmarkQuestionSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       questions: d.questions,
@@ -563,13 +641,34 @@ export const unmarshalGenieAgentBenchmarksSchema: z.ZodType<GenieAgentBenchmarks
 export const unmarshalGenieAgentColumnConfigSchema: z.ZodType<GenieAgentColumnConfig> =
   z
     .object({
-      column: z.string().optional(),
-      description: z.string().optional(),
-      synonyms: z.array(z.string()).optional(),
-      exclude: z.boolean().optional(),
-      enable_format_assistance: z.boolean().optional(),
-      enable_entity_matching: z.boolean().optional(),
-      display_name: z.string().optional(),
+      column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      synonyms: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      exclude: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_format_assistance: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_entity_matching: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       column: d.column,
@@ -585,28 +684,12 @@ export const unmarshalGenieAgentConfigSchema: z.ZodType<GenieAgentConfig> = z
   .object({
     sample_questions: z
       .array(z.lazy(() => unmarshalGenieAgentSampleQuestionSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     sampleQuestions: d.sample_questions,
   }));
-
-export const unmarshalGenieAgentDataSourcesSchema: z.ZodType<GenieAgentDataSources> =
-  z
-    .object({
-      tables: z.array(z.lazy(() => unmarshalGenieAgentTableSchema)).optional(),
-      volumes: z
-        .array(z.lazy(() => unmarshalGenieAgentVolumeSchema))
-        .optional(),
-      mcp_connections: z
-        .array(z.lazy(() => unmarshalGenieAgentMcpConnectionSchema))
-        .optional(),
-    })
-    .transform(d => ({
-      tables: d.tables,
-      volumes: d.volumes,
-      mcpConnections: d.mcp_connections,
-    }));
 
 export const unmarshalGenieAgentDefinitionSchema: z.ZodType<GenieAgentDefinition> =
   z
@@ -615,8 +698,8 @@ export const unmarshalGenieAgentDefinitionSchema: z.ZodType<GenieAgentDefinition
         .lazy(() => unmarshalGenieAgentConfigSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      data_sources: z
-        .lazy(() => unmarshalGenieAgentDataSourcesSchema)
+      resources: z
+        .lazy(() => unmarshalGenieAgentResourcesSchema)
         .nullish()
         .transform(v => v ?? undefined),
       instructions: z
@@ -630,7 +713,7 @@ export const unmarshalGenieAgentDefinitionSchema: z.ZodType<GenieAgentDefinition
     })
     .transform(d => ({
       config: d.config,
-      dataSources: d.data_sources,
+      resources: d.resources,
       instructions: d.instructions,
       benchmarks: d.benchmarks,
     }));
@@ -638,13 +721,26 @@ export const unmarshalGenieAgentDefinitionSchema: z.ZodType<GenieAgentDefinition
 export const unmarshalGenieAgentExampleQuestionSqlSchema: z.ZodType<GenieAgentExampleQuestionSql> =
   z
     .object({
-      id: z.string().optional(),
-      question: z.string().optional(),
-      sql: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      question: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       parameters: z
         .array(z.lazy(() => unmarshalGenieAgentSqlParameterSchema))
-        .optional(),
-      usage_guidance: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      usage_guidance: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -657,27 +753,26 @@ export const unmarshalGenieAgentExampleQuestionSqlSchema: z.ZodType<GenieAgentEx
 export const unmarshalGenieAgentInstructionsSchema: z.ZodType<GenieAgentInstructions> =
   z
     .object({
-      text_instructions: z
-        .array(z.lazy(() => unmarshalGenieAgentTextInstructionSchema))
-        .optional(),
+      text_instruction: z
+        .lazy(() => unmarshalGenieAgentTextInstructionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       example_question_sqls: z
         .array(z.lazy(() => unmarshalGenieAgentExampleQuestionSqlSchema))
-        .optional(),
-      sql_functions: z
-        .array(z.lazy(() => unmarshalGenieAgentSqlFunctionSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       join_specs: z
         .array(z.lazy(() => unmarshalGenieAgentJoinSpecSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       sql_snippets: z
         .lazy(() => unmarshalGenieAgentSqlSnippetsSchema)
         .nullish()
         .transform(v => v ?? undefined),
     })
     .transform(d => ({
-      textInstructions: d.text_instructions,
+      textInstruction: d.text_instruction,
       exampleQuestionSqls: d.example_question_sqls,
-      sqlFunctions: d.sql_functions,
       joinSpecs: d.join_specs,
       sqlSnippets: d.sql_snippets,
     }));
@@ -685,8 +780,14 @@ export const unmarshalGenieAgentInstructionsSchema: z.ZodType<GenieAgentInstruct
 export const unmarshalGenieAgentJoinSourceSchema: z.ZodType<GenieAgentJoinSource> =
   z
     .object({
-      identifier: z.string().optional(),
-      alias: z.string().optional(),
+      identifier: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       identifier: d.identifier,
@@ -696,7 +797,10 @@ export const unmarshalGenieAgentJoinSourceSchema: z.ZodType<GenieAgentJoinSource
 export const unmarshalGenieAgentJoinSpecSchema: z.ZodType<GenieAgentJoinSpec> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       left: z
         .lazy(() => unmarshalGenieAgentJoinSourceSchema)
         .nullish()
@@ -705,10 +809,22 @@ export const unmarshalGenieAgentJoinSpecSchema: z.ZodType<GenieAgentJoinSpec> =
         .lazy(() => unmarshalGenieAgentJoinSourceSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      sql: z.string().optional(),
-      relationship_type: z.string().optional(),
-      comment: z.string().optional(),
-      instruction: z.string().optional(),
+      sql: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      relationship_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instruction: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -723,17 +839,53 @@ export const unmarshalGenieAgentJoinSpecSchema: z.ZodType<GenieAgentJoinSpec> =
 export const unmarshalGenieAgentMcpConnectionSchema: z.ZodType<GenieAgentMcpConnection> =
   z
     .object({
-      mcp_connection: z.string().optional(),
+      mcp_connection: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       mcpConnection: d.mcp_connection,
     }));
 
+export const unmarshalGenieAgentResourcesSchema: z.ZodType<GenieAgentResources> =
+  z
+    .object({
+      tables: z
+        .array(z.lazy(() => unmarshalGenieAgentTableSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      volumes: z
+        .array(z.lazy(() => unmarshalGenieAgentVolumeSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      mcp_connections: z
+        .array(z.lazy(() => unmarshalGenieAgentMcpConnectionSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_functions: z
+        .array(z.lazy(() => unmarshalGenieAgentSqlFunctionSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      tables: d.tables,
+      volumes: d.volumes,
+      mcpConnections: d.mcp_connections,
+      sqlFunctions: d.sql_functions,
+    }));
+
 export const unmarshalGenieAgentSampleQuestionSchema: z.ZodType<GenieAgentSampleQuestion> =
   z
     .object({
-      id: z.string().optional(),
-      question: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      question: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -743,12 +895,30 @@ export const unmarshalGenieAgentSampleQuestionSchema: z.ZodType<GenieAgentSample
 export const unmarshalGenieAgentSqlExpressionSchema: z.ZodType<GenieAgentSqlExpression> =
   z
     .object({
-      id: z.string().optional(),
-      alias: z.string().optional(),
-      sql: z.string().optional(),
-      display_name: z.string().optional(),
-      instruction: z.string().optional(),
-      synonyms: z.array(z.string()).optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instruction: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      synonyms: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -762,11 +932,26 @@ export const unmarshalGenieAgentSqlExpressionSchema: z.ZodType<GenieAgentSqlExpr
 export const unmarshalGenieAgentSqlFilterSchema: z.ZodType<GenieAgentSqlFilter> =
   z
     .object({
-      id: z.string().optional(),
-      sql: z.string().optional(),
-      display_name: z.string().optional(),
-      instruction: z.string().optional(),
-      synonyms: z.array(z.string()).optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instruction: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      synonyms: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -779,8 +964,14 @@ export const unmarshalGenieAgentSqlFilterSchema: z.ZodType<GenieAgentSqlFilter> 
 export const unmarshalGenieAgentSqlFunctionSchema: z.ZodType<GenieAgentSqlFunction> =
   z
     .object({
-      id: z.string().optional(),
-      identifier: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      identifier: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -790,12 +981,30 @@ export const unmarshalGenieAgentSqlFunctionSchema: z.ZodType<GenieAgentSqlFuncti
 export const unmarshalGenieAgentSqlMeasureSchema: z.ZodType<GenieAgentSqlMeasure> =
   z
     .object({
-      id: z.string().optional(),
-      alias: z.string().optional(),
-      sql: z.string().optional(),
-      display_name: z.string().optional(),
-      instruction: z.string().optional(),
-      synonyms: z.array(z.string()).optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instruction: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      synonyms: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -809,9 +1018,18 @@ export const unmarshalGenieAgentSqlMeasureSchema: z.ZodType<GenieAgentSqlMeasure
 export const unmarshalGenieAgentSqlParameterSchema: z.ZodType<GenieAgentSqlParameter> =
   z
     .object({
-      name: z.string().optional(),
-      type_hint: z.string().optional(),
-      description: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_hint: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       default_value: z
         .lazy(() => unmarshalGenieAgentSqlParameterDefaultValueSchema)
         .nullish()
@@ -827,8 +1045,14 @@ export const unmarshalGenieAgentSqlParameterSchema: z.ZodType<GenieAgentSqlParam
 export const unmarshalGenieAgentSqlParameterDefaultRangeSchema: z.ZodType<GenieAgentSqlParameterDefaultRange> =
   z
     .object({
-      min: z.string().optional(),
-      max: z.string().optional(),
+      min: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       min: d.min,
@@ -838,7 +1062,10 @@ export const unmarshalGenieAgentSqlParameterDefaultRangeSchema: z.ZodType<GenieA
 export const unmarshalGenieAgentSqlParameterDefaultValueSchema: z.ZodType<GenieAgentSqlParameterDefaultValue> =
   z
     .object({
-      values: z.array(z.string()).optional(),
+      values: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       value_range: z
         .lazy(() => unmarshalGenieAgentSqlParameterDefaultRangeSchema)
         .nullish()
@@ -854,13 +1081,16 @@ export const unmarshalGenieAgentSqlSnippetsSchema: z.ZodType<GenieAgentSqlSnippe
     .object({
       filters: z
         .array(z.lazy(() => unmarshalGenieAgentSqlFilterSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       expressions: z
         .array(z.lazy(() => unmarshalGenieAgentSqlExpressionSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       measures: z
         .array(z.lazy(() => unmarshalGenieAgentSqlMeasureSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       filters: d.filters,
@@ -870,11 +1100,18 @@ export const unmarshalGenieAgentSqlSnippetsSchema: z.ZodType<GenieAgentSqlSnippe
 
 export const unmarshalGenieAgentTableSchema: z.ZodType<GenieAgentTable> = z
   .object({
-    identifier: z.string().optional(),
-    description: z.string().optional(),
+    identifier: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     column_configs: z
       .array(z.lazy(() => unmarshalGenieAgentColumnConfigSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     identifier: d.identifier,
@@ -885,8 +1122,14 @@ export const unmarshalGenieAgentTableSchema: z.ZodType<GenieAgentTable> = z
 export const unmarshalGenieAgentTextInstructionSchema: z.ZodType<GenieAgentTextInstruction> =
   z
     .object({
-      id: z.string().optional(),
-      content: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -895,26 +1138,121 @@ export const unmarshalGenieAgentTextInstructionSchema: z.ZodType<GenieAgentTextI
 
 export const unmarshalGenieAgentVolumeSchema: z.ZodType<GenieAgentVolume> = z
   .object({
-    path: z.string().optional(),
-    description: z.string().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
     description: d.description,
   }));
 
+export const unmarshalGetGenieAgentRequestSchema: z.ZodType<GetGenieAgentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalListGenieAgentsRequestSchema: z.ZodType<ListGenieAgentsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      view: d.view,
+    }));
+
 export const unmarshalListGenieAgentsResponseSchema: z.ZodType<ListGenieAgentsResponse> =
   z
     .object({
-      genie_agents: z.array(z.lazy(() => unmarshalGenieAgentSchema)).optional(),
-      next_page_token: z.string().optional(),
-      unreachable: z.array(z.string()).optional(),
+      genie_agents: z
+        .array(z.lazy(() => unmarshalGenieAgentSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      unreachable: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       genieAgents: d.genie_agents,
       nextPageToken: d.next_page_token,
       unreachable: d.unreachable,
     }));
+
+export const unmarshalUpdateGenieAgentRequestSchema: z.ZodType<UpdateGenieAgentRequest> =
+  z
+    .object({
+      genie_agent: z
+        .lazy(() => unmarshalGenieAgentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<GenieAgent>(s, genieAgentFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      genieAgent: d.genie_agent,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const marshalCreateGenieAgentRequestSchema: z.ZodType = z
+  .object({
+    genieAgent: z.lazy(() => marshalGenieAgentSchema).optional(),
+    genieAgentId: z.string().optional(),
+  })
+  .transform(d => ({
+    genie_agent: d.genieAgent,
+    genie_agent_id: d.genieAgentId,
+  }));
+
+export const marshalDeleteGenieAgentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    etag: d.etag,
+  }));
 
 export const marshalGenieAgentSchema: z.ZodType = z
   .object({
@@ -1014,30 +1352,16 @@ export const marshalGenieAgentConfigSchema: z.ZodType = z
     sample_questions: d.sampleQuestions,
   }));
 
-export const marshalGenieAgentDataSourcesSchema: z.ZodType = z
-  .object({
-    tables: z.array(z.lazy(() => marshalGenieAgentTableSchema)).optional(),
-    volumes: z.array(z.lazy(() => marshalGenieAgentVolumeSchema)).optional(),
-    mcpConnections: z
-      .array(z.lazy(() => marshalGenieAgentMcpConnectionSchema))
-      .optional(),
-  })
-  .transform(d => ({
-    tables: d.tables,
-    volumes: d.volumes,
-    mcp_connections: d.mcpConnections,
-  }));
-
 export const marshalGenieAgentDefinitionSchema: z.ZodType = z
   .object({
     config: z.lazy(() => marshalGenieAgentConfigSchema).optional(),
-    dataSources: z.lazy(() => marshalGenieAgentDataSourcesSchema).optional(),
+    resources: z.lazy(() => marshalGenieAgentResourcesSchema).optional(),
     instructions: z.lazy(() => marshalGenieAgentInstructionsSchema).optional(),
     benchmarks: z.lazy(() => marshalGenieAgentBenchmarksSchema).optional(),
   })
   .transform(d => ({
     config: d.config,
-    data_sources: d.dataSources,
+    resources: d.resources,
     instructions: d.instructions,
     benchmarks: d.benchmarks,
   }));
@@ -1062,14 +1386,11 @@ export const marshalGenieAgentExampleQuestionSqlSchema: z.ZodType = z
 
 export const marshalGenieAgentInstructionsSchema: z.ZodType = z
   .object({
-    textInstructions: z
-      .array(z.lazy(() => marshalGenieAgentTextInstructionSchema))
+    textInstruction: z
+      .lazy(() => marshalGenieAgentTextInstructionSchema)
       .optional(),
     exampleQuestionSqls: z
       .array(z.lazy(() => marshalGenieAgentExampleQuestionSqlSchema))
-      .optional(),
-    sqlFunctions: z
-      .array(z.lazy(() => marshalGenieAgentSqlFunctionSchema))
       .optional(),
     joinSpecs: z
       .array(z.lazy(() => marshalGenieAgentJoinSpecSchema))
@@ -1077,9 +1398,8 @@ export const marshalGenieAgentInstructionsSchema: z.ZodType = z
     sqlSnippets: z.lazy(() => marshalGenieAgentSqlSnippetsSchema).optional(),
   })
   .transform(d => ({
-    text_instructions: d.textInstructions,
+    text_instruction: d.textInstruction,
     example_question_sqls: d.exampleQuestionSqls,
-    sql_functions: d.sqlFunctions,
     join_specs: d.joinSpecs,
     sql_snippets: d.sqlSnippets,
   }));
@@ -1120,6 +1440,24 @@ export const marshalGenieAgentMcpConnectionSchema: z.ZodType = z
   })
   .transform(d => ({
     mcp_connection: d.mcpConnection,
+  }));
+
+export const marshalGenieAgentResourcesSchema: z.ZodType = z
+  .object({
+    tables: z.array(z.lazy(() => marshalGenieAgentTableSchema)).optional(),
+    volumes: z.array(z.lazy(() => marshalGenieAgentVolumeSchema)).optional(),
+    mcpConnections: z
+      .array(z.lazy(() => marshalGenieAgentMcpConnectionSchema))
+      .optional(),
+    sqlFunctions: z
+      .array(z.lazy(() => marshalGenieAgentSqlFunctionSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    tables: d.tables,
+    volumes: d.volumes,
+    mcp_connections: d.mcpConnections,
+    sql_functions: d.sqlFunctions,
   }));
 
 export const marshalGenieAgentSampleQuestionSchema: z.ZodType = z
@@ -1282,6 +1620,53 @@ export const marshalGenieAgentVolumeSchema: z.ZodType = z
     description: d.description,
   }));
 
+export const marshalGetGenieAgentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListGenieAgentsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    view: d.view,
+  }));
+
+export const marshalListGenieAgentsResponseSchema: z.ZodType = z
+  .object({
+    genieAgents: z.array(z.lazy(() => marshalGenieAgentSchema)).optional(),
+    nextPageToken: z.string().optional(),
+    unreachable: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    genie_agents: d.genieAgents,
+    next_page_token: d.nextPageToken,
+    unreachable: d.unreachable,
+  }));
+
+export const marshalUpdateGenieAgentRequestSchema: z.ZodType = z
+  .object({
+    genieAgent: z.lazy(() => marshalGenieAgentSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    genie_agent: d.genieAgent,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
 const genieAgentFieldMaskSchema: FieldMaskSchema = {
   createTime: {wire: 'create_time'},
   definition: {
@@ -1310,41 +1695,330 @@ const genieAgentConfigFieldMaskSchema: FieldMaskSchema = {
   sampleQuestions: {wire: 'sample_questions'},
 };
 
-const genieAgentDataSourcesFieldMaskSchema: FieldMaskSchema = {
-  mcpConnections: {wire: 'mcp_connections'},
-  tables: {wire: 'tables'},
-  volumes: {wire: 'volumes'},
-};
-
 const genieAgentDefinitionFieldMaskSchema: FieldMaskSchema = {
   benchmarks: {
     wire: 'benchmarks',
     children: () => genieAgentBenchmarksFieldMaskSchema,
   },
   config: {wire: 'config', children: () => genieAgentConfigFieldMaskSchema},
-  dataSources: {
-    wire: 'data_sources',
-    children: () => genieAgentDataSourcesFieldMaskSchema,
-  },
   instructions: {
     wire: 'instructions',
     children: () => genieAgentInstructionsFieldMaskSchema,
+  },
+  resources: {
+    wire: 'resources',
+    children: () => genieAgentResourcesFieldMaskSchema,
   },
 };
 
 const genieAgentInstructionsFieldMaskSchema: FieldMaskSchema = {
   exampleQuestionSqls: {wire: 'example_question_sqls'},
   joinSpecs: {wire: 'join_specs'},
-  sqlFunctions: {wire: 'sql_functions'},
   sqlSnippets: {
     wire: 'sql_snippets',
     children: () => genieAgentSqlSnippetsFieldMaskSchema,
   },
-  textInstructions: {wire: 'text_instructions'},
+  textInstruction: {
+    wire: 'text_instruction',
+    children: () => genieAgentTextInstructionFieldMaskSchema,
+  },
+};
+
+const genieAgentResourcesFieldMaskSchema: FieldMaskSchema = {
+  mcpConnections: {wire: 'mcp_connections'},
+  sqlFunctions: {wire: 'sql_functions'},
+  tables: {wire: 'tables'},
+  volumes: {wire: 'volumes'},
 };
 
 const genieAgentSqlSnippetsFieldMaskSchema: FieldMaskSchema = {
   expressions: {wire: 'expressions'},
   filters: {wire: 'filters'},
   measures: {wire: 'measures'},
+};
+
+const genieAgentTextInstructionFieldMaskSchema: FieldMaskSchema = {
+  content: {wire: 'content'},
+  id: {wire: 'id'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateGenieAgentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateGenieAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateGenieAgentRequest): string =>
+    jsonBigint.stringify(marshalCreateGenieAgentRequestSchema.parse(message)),
+};
+
+/** Converts DeleteGenieAgentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteGenieAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteGenieAgentRequest): string =>
+    jsonBigint.stringify(marshalDeleteGenieAgentRequestSchema.parse(message)),
+};
+
+/** Converts GenieAgent messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgent = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgent): string =>
+    jsonBigint.stringify(marshalGenieAgentSchema.parse(message)),
+};
+
+/** Converts GenieAgentBenchmarkAnswer messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentBenchmarkAnswer = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentBenchmarkAnswer): string =>
+    jsonBigint.stringify(marshalGenieAgentBenchmarkAnswerSchema.parse(message)),
+};
+
+/** Converts GenieAgentBenchmarkQuestion messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentBenchmarkQuestion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentBenchmarkQuestion): string =>
+    jsonBigint.stringify(
+      marshalGenieAgentBenchmarkQuestionSchema.parse(message)
+    ),
+};
+
+/** Converts GenieAgentBenchmarks messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentBenchmarks = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentBenchmarks): string =>
+    jsonBigint.stringify(marshalGenieAgentBenchmarksSchema.parse(message)),
+};
+
+/** Converts GenieAgentColumnConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentColumnConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentColumnConfig): string =>
+    jsonBigint.stringify(marshalGenieAgentColumnConfigSchema.parse(message)),
+};
+
+/** Converts GenieAgentConfig messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentConfig): string =>
+    jsonBigint.stringify(marshalGenieAgentConfigSchema.parse(message)),
+};
+
+/** Converts GenieAgentDefinition messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentDefinition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentDefinition): string =>
+    jsonBigint.stringify(marshalGenieAgentDefinitionSchema.parse(message)),
+};
+
+/** Converts GenieAgentExampleQuestionSql messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentExampleQuestionSql = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentExampleQuestionSql): string =>
+    jsonBigint.stringify(
+      marshalGenieAgentExampleQuestionSqlSchema.parse(message)
+    ),
+};
+
+/** Converts GenieAgentInstructions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentInstructions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentInstructions): string =>
+    jsonBigint.stringify(marshalGenieAgentInstructionsSchema.parse(message)),
+};
+
+/** Converts GenieAgentJoinSource messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentJoinSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentJoinSource): string =>
+    jsonBigint.stringify(marshalGenieAgentJoinSourceSchema.parse(message)),
+};
+
+/** Converts GenieAgentJoinSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentJoinSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentJoinSpec): string =>
+    jsonBigint.stringify(marshalGenieAgentJoinSpecSchema.parse(message)),
+};
+
+/** Converts GenieAgentMcpConnection messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentMcpConnection = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentMcpConnection): string =>
+    jsonBigint.stringify(marshalGenieAgentMcpConnectionSchema.parse(message)),
+};
+
+/** Converts GenieAgentResources messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentResources = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentResources): string =>
+    jsonBigint.stringify(marshalGenieAgentResourcesSchema.parse(message)),
+};
+
+/** Converts GenieAgentSampleQuestion messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSampleQuestion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSampleQuestion): string =>
+    jsonBigint.stringify(marshalGenieAgentSampleQuestionSchema.parse(message)),
+};
+
+/** Converts GenieAgentSqlExpression messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlExpression = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlExpression): string =>
+    jsonBigint.stringify(marshalGenieAgentSqlExpressionSchema.parse(message)),
+};
+
+/** Converts GenieAgentSqlFilter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlFilter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlFilter): string =>
+    jsonBigint.stringify(marshalGenieAgentSqlFilterSchema.parse(message)),
+};
+
+/** Converts GenieAgentSqlFunction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlFunction): string =>
+    jsonBigint.stringify(marshalGenieAgentSqlFunctionSchema.parse(message)),
+};
+
+/** Converts GenieAgentSqlMeasure messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlMeasure = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlMeasure): string =>
+    jsonBigint.stringify(marshalGenieAgentSqlMeasureSchema.parse(message)),
+};
+
+/** Converts GenieAgentSqlParameter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlParameter): string =>
+    jsonBigint.stringify(marshalGenieAgentSqlParameterSchema.parse(message)),
+};
+
+/** Converts GenieAgentSqlParameterDefaultRange messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlParameterDefaultRange = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlParameterDefaultRange): string =>
+    jsonBigint.stringify(
+      marshalGenieAgentSqlParameterDefaultRangeSchema.parse(message)
+    ),
+};
+
+/** Converts GenieAgentSqlParameterDefaultValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlParameterDefaultValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlParameterDefaultValue): string =>
+    jsonBigint.stringify(
+      marshalGenieAgentSqlParameterDefaultValueSchema.parse(message)
+    ),
+};
+
+/** Converts GenieAgentSqlSnippets messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentSqlSnippets = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentSqlSnippets): string =>
+    jsonBigint.stringify(marshalGenieAgentSqlSnippetsSchema.parse(message)),
+};
+
+/** Converts GenieAgentTable messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentTable): string =>
+    jsonBigint.stringify(marshalGenieAgentTableSchema.parse(message)),
+};
+
+/** Converts GenieAgentTextInstruction messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentTextInstruction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentTextInstruction): string =>
+    jsonBigint.stringify(marshalGenieAgentTextInstructionSchema.parse(message)),
+};
+
+/** Converts GenieAgentVolume messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAgentVolume = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAgentVolume): string =>
+    jsonBigint.stringify(marshalGenieAgentVolumeSchema.parse(message)),
+};
+
+/** Converts GetGenieAgentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetGenieAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetGenieAgentRequest): string =>
+    jsonBigint.stringify(marshalGetGenieAgentRequestSchema.parse(message)),
+};
+
+/** Converts ListGenieAgentsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListGenieAgentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListGenieAgentsRequest): string =>
+    jsonBigint.stringify(marshalListGenieAgentsRequestSchema.parse(message)),
+};
+
+/** Converts ListGenieAgentsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListGenieAgentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListGenieAgentsResponse): string =>
+    jsonBigint.stringify(marshalListGenieAgentsResponseSchema.parse(message)),
+};
+
+/** Converts UpdateGenieAgentRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateGenieAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateGenieAgentRequest): string =>
+    jsonBigint.stringify(marshalUpdateGenieAgentRequestSchema.parse(message)),
 };

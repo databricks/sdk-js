@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** Request message for CreateSecret. */
 export interface CreateSecretRequest {
@@ -146,19 +150,93 @@ export interface UpdateSecretRequest {
   /**
    * The field mask specifying which fields of the secret to update.
    * - If **update_mask** is **"*"**, all fields specified in **secret** are updated.
-   * - If **update_mask** specifies one or more fields, only those fields are updated.
-   * Each specified field must be set in **secret**.
+   * - To update individual fields, list them in **update_mask** and supply their values in
+   * **secret**.
    * Supported fields: **value**, **comment**, **owner**, **expire_time**. To change the secret
    * name, delete and recreate the secret.
    */
   updateMask?: FieldMask<Secret> | undefined;
 }
 
+export const unmarshalCreateSecretRequestSchema: z.ZodType<CreateSecretRequest> =
+  z
+    .object({
+      secret: z
+        .lazy(() => unmarshalSecretSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      secret: d.secret,
+    }));
+
+export const unmarshalDeleteSecretRequestSchema: z.ZodType<DeleteSecretRequest> =
+  z
+    .object({
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullName: d.full_name,
+    }));
+
+export const unmarshalGetSecretRequestSchema: z.ZodType<GetSecretRequest> = z
+  .object({
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_value: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    fullName: d.full_name,
+    includeValue: d.include_value,
+  }));
+
+export const unmarshalListSecretsRequestSchema: z.ZodType<ListSecretsRequest> =
+  z
+    .object({
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListSecretsResponseSchema: z.ZodType<ListSecretsResponse> =
   z
     .object({
-      secrets: z.array(z.lazy(() => unmarshalSecretSchema)).optional(),
-      next_page_token: z.string().optional(),
+      secrets: z
+        .array(z.lazy(() => unmarshalSecretSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       secrets: d.secrets,
@@ -167,30 +245,69 @@ export const unmarshalListSecretsResponseSchema: z.ZodType<ListSecretsResponse> 
 
 export const unmarshalSecretSchema: z.ZodType<Secret> = z
   .object({
-    name: z.string().optional(),
-    owner: z.string().optional(),
-    effective_owner: z.string().optional(),
-    metastore_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    updated_by: z.string().optional(),
-    comment: z.string().optional(),
-    full_name: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    value: z.string().optional(),
-    effective_value: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     expire_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -208,6 +325,79 @@ export const unmarshalSecretSchema: z.ZodType<Secret> = z
     value: d.value,
     effectiveValue: d.effective_value,
     expireTime: d.expire_time,
+  }));
+
+export const unmarshalUpdateSecretRequestSchema: z.ZodType<UpdateSecretRequest> =
+  z
+    .object({
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret: z
+        .lazy(() => unmarshalSecretSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Secret>(s, secretFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullName: d.full_name,
+      secret: d.secret,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateSecretRequestSchema: z.ZodType = z
+  .object({
+    secret: z.lazy(() => marshalSecretSchema).optional(),
+  })
+  .transform(d => ({
+    secret: d.secret,
+  }));
+
+export const marshalDeleteSecretRequestSchema: z.ZodType = z
+  .object({
+    fullName: z.string().optional(),
+  })
+  .transform(d => ({
+    full_name: d.fullName,
+  }));
+
+export const marshalGetSecretRequestSchema: z.ZodType = z
+  .object({
+    fullName: z.string().optional(),
+    includeValue: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name: d.fullName,
+    include_value: d.includeValue,
+  }));
+
+export const marshalListSecretsRequestSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListSecretsResponseSchema: z.ZodType = z
+  .object({
+    secrets: z.array(z.lazy(() => marshalSecretSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    secrets: d.secrets,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalSecretSchema: z.ZodType = z
@@ -255,6 +445,21 @@ export const marshalSecretSchema: z.ZodType = z
     expire_time: d.expireTime,
   }));
 
+export const marshalUpdateSecretRequestSchema: z.ZodType = z
+  .object({
+    fullName: z.string().optional(),
+    secret: z.lazy(() => marshalSecretSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    full_name: d.fullName,
+    secret: d.secret,
+    update_mask: d.updateMask,
+  }));
+
 const secretFieldMaskSchema: FieldMaskSchema = {
   catalogName: {wire: 'catalog_name'},
   comment: {wire: 'comment'},
@@ -276,3 +481,84 @@ const secretFieldMaskSchema: FieldMaskSchema = {
 export function secretFieldMask(...paths: string[]): FieldMask<Secret> {
   return FieldMask.build<Secret>(paths, secretFieldMaskSchema);
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateSecretRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSecretRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSecretRequest): string =>
+    jsonBigint.stringify(marshalCreateSecretRequestSchema.parse(message)),
+};
+
+/** Converts DeleteSecretRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSecretRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSecretRequest): string =>
+    jsonBigint.stringify(marshalDeleteSecretRequestSchema.parse(message)),
+};
+
+/** Converts GetSecretRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSecretRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSecretRequest): string =>
+    jsonBigint.stringify(marshalGetSecretRequestSchema.parse(message)),
+};
+
+/** Converts ListSecretsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSecretsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSecretsRequest): string =>
+    jsonBigint.stringify(marshalListSecretsRequestSchema.parse(message)),
+};
+
+/** Converts ListSecretsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSecretsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSecretsResponse): string =>
+    jsonBigint.stringify(marshalListSecretsResponseSchema.parse(message)),
+};
+
+/** Converts Secret messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Secret = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Secret): string =>
+    jsonBigint.stringify(marshalSecretSchema.parse(message)),
+};
+
+/** Converts UpdateSecretRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSecretRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSecretRequest): string =>
+    jsonBigint.stringify(marshalUpdateSecretRequestSchema.parse(message)),
+};

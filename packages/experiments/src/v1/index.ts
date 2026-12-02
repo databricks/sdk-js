@@ -16,9 +16,6 @@ export {
   RunStatus,
   SortOrder,
   ViewType,
-} from './model';
-
-export type {
   CreateExperimentRequest,
   CreateExperimentResponse,
   CreateIssueRequest,

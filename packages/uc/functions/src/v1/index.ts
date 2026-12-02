@@ -14,9 +14,6 @@ export {
   FunctionInfo_RoutineBody,
   FunctionInfo_SecurityType,
   FunctionInfo_SqlDataAccess,
-} from './model';
-
-export type {
   ConnectionDependency,
   CreateFunction,
   CreateFunctionRequest,

@@ -35,9 +35,6 @@ export {
   PrivateNetworkGateway_PrivateDnsResolver_ResolverType,
   PrivateNetworkGateway_TrafficMode,
   PrivateNetworkGatewayOperationMetadata_OperationType,
-} from './model';
-
-export type {
   AccountIpAccessList,
   AccountIpAccessListType,
   AccountNetworkPolicy,

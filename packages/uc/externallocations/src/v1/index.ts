@@ -6,9 +6,9 @@
 
 export {ExternalLocationsClient} from './client';
 
-export {IsolationMode, SseEncryptionAlgorithm} from './model';
-
-export type {
+export {
+  IsolationMode,
+  SseEncryptionAlgorithm,
   AwsSqsQueue,
   AzureQueueStorage,
   CreateExternalLocationRequest,

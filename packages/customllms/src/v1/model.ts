@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** States of Custom LLM optimization lifecycle. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -100,21 +104,93 @@ export interface UpdateCustomLlmRequest {
   updateMask?: FieldMask<CustomLlm> | undefined;
 }
 
+export const unmarshalCancelCustomLlmOptimizationRunRequestSchema: z.ZodType<CancelCustomLlmOptimizationRunRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
+export const unmarshalCreateCustomLlmRequestSchema: z.ZodType<CreateCustomLlmRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instructions: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      datasets: z
+        .array(z.lazy(() => unmarshalDatasetSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      guidelines: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      agent_artifact_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      instructions: d.instructions,
+      datasets: d.datasets,
+      guidelines: d.guidelines,
+      agentArtifactPath: d.agent_artifact_path,
+    }));
+
 export const unmarshalCustomLlmSchema: z.ZodType<CustomLlm> = z
   .object({
-    id: z.string().optional(),
-    name: z.string().optional(),
-    endpoint_name: z.string().optional(),
-    instructions: z.string().optional(),
-    datasets: z.array(z.lazy(() => unmarshalDatasetSchema)).optional(),
-    guidelines: z.array(z.string()).optional(),
-    optimization_state: z.string().optional(),
-    creator: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    instructions: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    datasets: z
+      .array(z.lazy(() => unmarshalDatasetSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    guidelines: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    optimization_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    agent_artifact_path: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    agent_artifact_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -140,17 +216,87 @@ export const unmarshalDatasetSchema: z.ZodType<Dataset> = z
     table: d.table,
   }));
 
+export const unmarshalDeleteCustomLlmRequestSchema: z.ZodType<DeleteCustomLlmRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
+export const unmarshalGetCustomLlmRequestSchema: z.ZodType<GetCustomLlmRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
+export const unmarshalStartCustomLlmOptimizationRunRequestSchema: z.ZodType<StartCustomLlmOptimizationRunRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
 export const unmarshalTableSchema: z.ZodType<Table> = z
   .object({
-    table_path: z.string().optional(),
-    request_col: z.string().optional(),
-    response_col: z.string().optional(),
+    table_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    request_col: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    response_col: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tablePath: d.table_path,
     requestCol: d.request_col,
     responseCol: d.response_col,
   }));
+
+export const unmarshalUpdateCustomLlmRequestSchema: z.ZodType<UpdateCustomLlmRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_llm: z
+        .lazy(() => unmarshalCustomLlmSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<CustomLlm>(s, customLlmFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      customLlm: d.custom_llm,
+      updateMask: d.update_mask,
+    }));
 
 export const marshalCancelCustomLlmOptimizationRunRequestSchema: z.ZodType = z
   .object({
@@ -213,6 +359,22 @@ export const marshalDatasetSchema: z.ZodType = z
     table: d.table,
   }));
 
+export const marshalDeleteCustomLlmRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetCustomLlmRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
 export const marshalStartCustomLlmOptimizationRunRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -264,3 +426,104 @@ const customLlmFieldMaskSchema: FieldMaskSchema = {
 export function customLlmFieldMask(...paths: string[]): FieldMask<CustomLlm> {
   return FieldMask.build<CustomLlm>(paths, customLlmFieldMaskSchema);
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CancelCustomLlmOptimizationRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelCustomLlmOptimizationRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelCustomLlmOptimizationRunRequest): string =>
+    jsonBigint.stringify(
+      marshalCancelCustomLlmOptimizationRunRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateCustomLlmRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCustomLlmRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCustomLlmRequest): string =>
+    jsonBigint.stringify(marshalCreateCustomLlmRequestSchema.parse(message)),
+};
+
+/** Converts CustomLlm messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomLlm = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CustomLlm): string =>
+    jsonBigint.stringify(marshalCustomLlmSchema.parse(message)),
+};
+
+/** Converts Dataset messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dataset = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dataset): string =>
+    jsonBigint.stringify(marshalDatasetSchema.parse(message)),
+};
+
+/** Converts DeleteCustomLlmRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCustomLlmRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCustomLlmRequest): string =>
+    jsonBigint.stringify(marshalDeleteCustomLlmRequestSchema.parse(message)),
+};
+
+/** Converts GetCustomLlmRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCustomLlmRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCustomLlmRequest): string =>
+    jsonBigint.stringify(marshalGetCustomLlmRequestSchema.parse(message)),
+};
+
+/** Converts StartCustomLlmOptimizationRunRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartCustomLlmOptimizationRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartCustomLlmOptimizationRunRequest): string =>
+    jsonBigint.stringify(
+      marshalStartCustomLlmOptimizationRunRequestSchema.parse(message)
+    ),
+};
+
+/** Converts Table messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Table = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Table): string =>
+    jsonBigint.stringify(marshalTableSchema.parse(message)),
+};
+
+/** Converts UpdateCustomLlmRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCustomLlmRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCustomLlmRequest): string =>
+    jsonBigint.stringify(marshalUpdateCustomLlmRequestSchema.parse(message)),
+};

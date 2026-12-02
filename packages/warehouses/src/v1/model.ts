@@ -2,7 +2,11 @@
 
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ChannelName = {
@@ -934,15 +938,16 @@ export interface DefaultWarehouseOverride {
   /**
    * The resource name of the default warehouse override.
    * Format: default-warehouse-overrides/{default_warehouse_override_id}
+   * Responses always contain the numeric user ID, even when the request used `me`.
    */
   name?: string | undefined;
-  /** The ID component of the resource name (user ID). */
+  /** The numeric ID of the user that the override applies to. It is the last component of `name`. */
   defaultWarehouseOverrideId?: string | undefined;
   /** The type of override behavior. */
   type?: DefaultWarehouseOverrideType | undefined;
   /**
-   * The specific warehouse ID when type is CUSTOM.
-   * Not set for LAST_SELECTED type.
+   * The ID of the SQL warehouse to preselect when `type` is `CUSTOM`. It is required for `CUSTOM`
+   * and must be a valid warehouse ID. It is ignored for `LAST_SELECTED` and is not returned for that type.
    */
   warehouseId?: string | undefined;
 }
@@ -1645,7 +1650,8 @@ export interface UpdateDefaultWarehouseOverrideRequest {
   updateMask?: FieldMask<DefaultWarehouseOverride> | undefined;
   /**
    * If set to true, and the override is not found, a new override will be created.
-   * In this situation, `update_mask` is ignored and all fields are applied.
+   * Whenever `allow_missing` is true, `update_mask` is ignored and all fields are applied,
+   * whether or not the override already exists.
    * Defaults to false.
    */
   allowMissing?: boolean | undefined;
@@ -1719,18 +1725,142 @@ export interface StopRequest {
 
 export const unmarshalChannelSchema: z.ZodType<Channel> = z
   .object({
-    name: z.string().optional(),
-    dbsql_version: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dbsql_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     dbsqlVersion: d.dbsql_version,
   }));
 
+export const unmarshalCreateDefaultWarehouseOverrideRequestSchema: z.ZodType<CreateDefaultWarehouseOverrideRequest> =
+  z
+    .object({
+      default_warehouse_override_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_warehouse_override: z
+        .lazy(() => unmarshalDefaultWarehouseOverrideSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      defaultWarehouseOverrideId: d.default_warehouse_override_id,
+      defaultWarehouseOverride: d.default_warehouse_override,
+    }));
+
+export const unmarshalCreateWarehouseRequestSchema: z.ZodType<CreateWarehouseRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_size: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_num_clusters: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_num_clusters: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      auto_stop_mins: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_profile_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .lazy(() => unmarshalEndpointTagsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      spot_instance_policy: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_photon: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      channel: z
+        .lazy(() => unmarshalChannelSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_serverless_compute: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      statement_timeout: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      reyden_cluster_size_multiplier: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      customer_version_label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_dbu: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      clusterSize: d.cluster_size,
+      minNumClusters: d.min_num_clusters,
+      maxNumClusters: d.max_num_clusters,
+      autoStopMins: d.auto_stop_mins,
+      creatorName: d.creator_name,
+      instanceProfileArn: d.instance_profile_arn,
+      tags: d.tags,
+      spotInstancePolicy: d.spot_instance_policy,
+      enablePhoton: d.enable_photon,
+      channel: d.channel,
+      enableServerlessCompute: d.enable_serverless_compute,
+      warehouseType: d.warehouse_type,
+      statementTimeout: d.statement_timeout,
+      reydenClusterSizeMultiplier: d.reyden_cluster_size_multiplier,
+      customerVersionLabel: d.customer_version_label,
+      maxDbu: d.max_dbu,
+    }));
+
 export const unmarshalCreateWarehouseResponseSchema: z.ZodType<CreateWarehouseResponse> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -1739,10 +1869,22 @@ export const unmarshalCreateWarehouseResponseSchema: z.ZodType<CreateWarehouseRe
 export const unmarshalDefaultWarehouseOverrideSchema: z.ZodType<DefaultWarehouseOverride> =
   z
     .object({
-      name: z.string().optional(),
-      default_warehouse_override_id: z.string().optional(),
-      type: z.string().optional(),
-      warehouse_id: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_warehouse_override_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1751,16 +1893,137 @@ export const unmarshalDefaultWarehouseOverrideSchema: z.ZodType<DefaultWarehouse
       warehouseId: d.warehouse_id,
     }));
 
+export const unmarshalDeleteDefaultWarehouseOverrideRequestSchema: z.ZodType<DeleteDefaultWarehouseOverrideRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalDeleteWarehouseResponseSchema: z.ZodType<DeleteWarehouseResponse> =
   z.object({});
+
+export const unmarshalEditWarehouseRequestSchema: z.ZodType<EditWarehouseRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_size: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_num_clusters: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_num_clusters: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      auto_stop_mins: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_profile_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .lazy(() => unmarshalEndpointTagsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      spot_instance_policy: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_photon: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      channel: z
+        .lazy(() => unmarshalChannelSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_serverless_compute: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      statement_timeout: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      reyden_cluster_size_multiplier: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      customer_version_label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_dbu: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      name: d.name,
+      clusterSize: d.cluster_size,
+      minNumClusters: d.min_num_clusters,
+      maxNumClusters: d.max_num_clusters,
+      autoStopMins: d.auto_stop_mins,
+      creatorName: d.creator_name,
+      instanceProfileArn: d.instance_profile_arn,
+      tags: d.tags,
+      spotInstancePolicy: d.spot_instance_policy,
+      enablePhoton: d.enable_photon,
+      channel: d.channel,
+      enableServerlessCompute: d.enable_serverless_compute,
+      warehouseType: d.warehouse_type,
+      statementTimeout: d.statement_timeout,
+      reydenClusterSizeMultiplier: d.reyden_cluster_size_multiplier,
+      customerVersionLabel: d.customer_version_label,
+      maxDbu: d.max_dbu,
+    }));
 
 export const unmarshalEditWarehouseResponseSchema: z.ZodType<EditWarehouseResponse> =
   z.object({});
 
 export const unmarshalEndpointConfPairSchema: z.ZodType<EndpointConfPair> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1769,14 +2032,26 @@ export const unmarshalEndpointConfPairSchema: z.ZodType<EndpointConfPair> = z
 
 export const unmarshalEndpointHealthSchema: z.ZodType<EndpointHealth> = z
   .object({
-    status: z.string().optional(),
-    message: z.string().optional(),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     failure_reason: z
       .lazy(() => unmarshalTerminationReasonSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    summary: z.string().optional(),
-    details: z.string().optional(),
+    summary: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    details: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     status: d.status,
@@ -1788,37 +2063,102 @@ export const unmarshalEndpointHealthSchema: z.ZodType<EndpointHealth> = z
 
 export const unmarshalEndpointInfoSchema: z.ZodType<EndpointInfo> = z
   .object({
-    id: z.string().optional(),
-    name: z.string().optional(),
-    cluster_size: z.string().optional(),
-    min_num_clusters: z.number().optional(),
-    max_num_clusters: z.number().optional(),
-    auto_stop_mins: z.number().optional(),
-    creator_name: z.string().optional(),
-    instance_profile_arn: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cluster_size: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    min_num_clusters: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_num_clusters: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    auto_stop_mins: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    instance_profile_arn: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     tags: z
       .lazy(() => unmarshalEndpointTagsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    spot_instance_policy: z.string().optional(),
-    enable_photon: z.boolean().optional(),
+    spot_instance_policy: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_photon: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     channel: z
       .lazy(() => unmarshalChannelSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    enable_serverless_compute: z.boolean().optional(),
-    warehouse_type: z.string().optional(),
-    statement_timeout: z.number().optional(),
-    reyden_cluster_size_multiplier: z.number().optional(),
-    customer_version_label: z.string().optional(),
-    max_dbu: z.number().optional(),
-    num_clusters: z.number().optional(),
+    enable_serverless_compute: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    statement_timeout: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    reyden_cluster_size_multiplier: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    customer_version_label: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_dbu: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    num_clusters: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     num_active_sessions: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    state: z.string().optional(),
-    jdbc_url: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    jdbc_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     odbc_params: z
       .lazy(() => unmarshalOdbcParamsSchema)
       .nullish()
@@ -1857,8 +2197,14 @@ export const unmarshalEndpointInfoSchema: z.ZodType<EndpointInfo> = z
 
 export const unmarshalEndpointTagPairSchema: z.ZodType<EndpointTagPair> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1869,46 +2215,136 @@ export const unmarshalEndpointTagsSchema: z.ZodType<EndpointTags> = z
   .object({
     custom_tags: z
       .array(z.lazy(() => unmarshalEndpointTagPairSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     customTags: d.custom_tags,
   }));
 
+export const unmarshalGetDefaultWarehouseOverrideRequestSchema: z.ZodType<GetDefaultWarehouseOverrideRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetWarehouseRequestSchema: z.ZodType<GetWarehouseRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
 export const unmarshalGetWarehouseResponseSchema: z.ZodType<GetWarehouseResponse> =
   z
     .object({
-      id: z.string().optional(),
-      name: z.string().optional(),
-      cluster_size: z.string().optional(),
-      min_num_clusters: z.number().optional(),
-      max_num_clusters: z.number().optional(),
-      auto_stop_mins: z.number().optional(),
-      creator_name: z.string().optional(),
-      instance_profile_arn: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_size: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_num_clusters: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_num_clusters: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      auto_stop_mins: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_profile_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       tags: z
         .lazy(() => unmarshalEndpointTagsSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      spot_instance_policy: z.string().optional(),
-      enable_photon: z.boolean().optional(),
+      spot_instance_policy: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_photon: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       channel: z
         .lazy(() => unmarshalChannelSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      enable_serverless_compute: z.boolean().optional(),
-      warehouse_type: z.string().optional(),
-      statement_timeout: z.number().optional(),
-      reyden_cluster_size_multiplier: z.number().optional(),
-      customer_version_label: z.string().optional(),
-      max_dbu: z.number().optional(),
-      num_clusters: z.number().optional(),
+      enable_serverless_compute: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      statement_timeout: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      reyden_cluster_size_multiplier: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      customer_version_label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_dbu: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_clusters: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
       num_active_sessions: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      state: z.string().optional(),
-      jdbc_url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      jdbc_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       odbc_params: z
         .lazy(() => unmarshalOdbcParamsSchema)
         .nullish()
@@ -1945,19 +2381,32 @@ export const unmarshalGetWarehouseResponseSchema: z.ZodType<GetWarehouseResponse
       health: d.health,
     }));
 
+export const unmarshalGetWorkspaceWarehouseConfigRequestSchema: z.ZodType<GetWorkspaceWarehouseConfigRequest> =
+  z.object({});
+
 export const unmarshalGetWorkspaceWarehouseConfigResponseSchema: z.ZodType<GetWorkspaceWarehouseConfigResponse> =
   z
     .object({
-      security_policy: z.string().optional(),
+      security_policy: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       data_access_config: z
         .array(z.lazy(() => unmarshalEndpointConfPairSchema))
-        .optional(),
-      instance_profile_arn: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_profile_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       channel: z
         .lazy(() => unmarshalChannelSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      enable_serverless_compute: z.boolean().optional(),
+      enable_serverless_compute: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       global_param: z
         .lazy(() => unmarshalRepeatedEndpointConfPairsSchema)
         .nullish()
@@ -1970,10 +2419,14 @@ export const unmarshalGetWorkspaceWarehouseConfigResponseSchema: z.ZodType<GetWo
         .lazy(() => unmarshalRepeatedEndpointConfPairsSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      google_service_account: z.string().optional(),
+      google_service_account: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       enabled_warehouse_types: z
         .array(z.lazy(() => unmarshalWarehouseTypePairSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       securityPolicy: d.security_policy,
@@ -1988,13 +2441,35 @@ export const unmarshalGetWorkspaceWarehouseConfigResponseSchema: z.ZodType<GetWo
       enabledWarehouseTypes: d.enabled_warehouse_types,
     }));
 
+export const unmarshalListDefaultWarehouseOverridesRequestSchema: z.ZodType<ListDefaultWarehouseOverridesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListDefaultWarehouseOverridesResponseSchema: z.ZodType<ListDefaultWarehouseOverridesResponse> =
   z
     .object({
       default_warehouse_overrides: z
         .array(z.lazy(() => unmarshalDefaultWarehouseOverrideSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       defaultWarehouseOverrides: d.default_warehouse_overrides,
@@ -2004,8 +2479,14 @@ export const unmarshalListDefaultWarehouseOverridesResponseSchema: z.ZodType<Lis
 export const unmarshalListWarehousesResponseSchema: z.ZodType<ListWarehousesResponse> =
   z
     .object({
-      warehouses: z.array(z.lazy(() => unmarshalEndpointInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      warehouses: z
+        .array(z.lazy(() => unmarshalEndpointInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       warehouses: d.warehouses,
@@ -2014,10 +2495,23 @@ export const unmarshalListWarehousesResponseSchema: z.ZodType<ListWarehousesResp
 
 export const unmarshalOdbcParamsSchema: z.ZodType<OdbcParams> = z
   .object({
-    hostname: z.string().optional(),
-    path: z.string().optional(),
-    protocol: z.string().optional(),
-    port: z.number().optional(),
+    hostname: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    protocol: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    port: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     hostname: d.hostname,
@@ -2031,14 +2525,73 @@ export const unmarshalRepeatedEndpointConfPairsSchema: z.ZodType<RepeatedEndpoin
     .object({
       config_pair: z
         .array(z.lazy(() => unmarshalEndpointConfPairSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       configuration_pairs: z
         .array(z.lazy(() => unmarshalEndpointConfPairSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       configPair: d.config_pair,
       configurationPairs: d.configuration_pairs,
+    }));
+
+export const unmarshalSetWorkspaceWarehouseConfigRequestSchema: z.ZodType<SetWorkspaceWarehouseConfigRequest> =
+  z
+    .object({
+      security_policy: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_access_config: z
+        .array(z.lazy(() => unmarshalEndpointConfPairSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_profile_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      channel: z
+        .lazy(() => unmarshalChannelSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_serverless_compute: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      global_param: z
+        .lazy(() => unmarshalRepeatedEndpointConfPairsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      config_param: z
+        .lazy(() => unmarshalRepeatedEndpointConfPairsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_configuration_parameters: z
+        .lazy(() => unmarshalRepeatedEndpointConfPairsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      google_service_account: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled_warehouse_types: z
+        .array(z.lazy(() => unmarshalWarehouseTypePairSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      securityPolicy: d.security_policy,
+      dataAccessConfig: d.data_access_config,
+      instanceProfileArn: d.instance_profile_arn,
+      channel: d.channel,
+      enableServerlessCompute: d.enable_serverless_compute,
+      globalParam: d.global_param,
+      configParam: d.config_param,
+      sqlConfigurationParameters: d.sql_configuration_parameters,
+      googleServiceAccount: d.google_service_account,
+      enabledWarehouseTypes: d.enabled_warehouse_types,
     }));
 
 export const unmarshalSetWorkspaceWarehouseConfigResponseSchema: z.ZodType<SetWorkspaceWarehouseConfigResponse> =
@@ -2054,9 +2607,18 @@ export const unmarshalStopResponseSchema: z.ZodType<StopResponse> = z.object(
 
 export const unmarshalTerminationReasonSchema: z.ZodType<TerminationReason> = z
   .object({
-    code: z.string().optional(),
-    type: z.string().optional(),
-    parameters: z.record(z.string(), z.string()).optional(),
+    code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     code: d.code,
@@ -2064,14 +2626,106 @@ export const unmarshalTerminationReasonSchema: z.ZodType<TerminationReason> = z
     parameters: d.parameters,
   }));
 
+export const unmarshalUpdateDefaultWarehouseOverrideRequestSchema: z.ZodType<UpdateDefaultWarehouseOverrideRequest> =
+  z
+    .object({
+      default_warehouse_override: z
+        .lazy(() => unmarshalDefaultWarehouseOverrideSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<DefaultWarehouseOverride>(
+            s,
+            defaultWarehouseOverrideFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      allow_missing: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      defaultWarehouseOverride: d.default_warehouse_override,
+      updateMask: d.update_mask,
+      allowMissing: d.allow_missing,
+    }));
+
 export const unmarshalWarehouseTypePairSchema: z.ZodType<WarehouseTypePair> = z
   .object({
-    warehouse_type: z.string().optional(),
-    enabled: z.boolean().optional(),
+    warehouse_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     warehouseType: d.warehouse_type,
     enabled: d.enabled,
+  }));
+
+export const unmarshalDeleteWarehouseRequestSchema: z.ZodType<DeleteWarehouseRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
+export const unmarshalListWarehousesRequestSchema: z.ZodType<ListWarehousesRequest> =
+  z
+    .object({
+      run_as_user_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      runAsUserId: d.run_as_user_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalStartRequestSchema: z.ZodType<StartRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const unmarshalStopRequestSchema: z.ZodType<StopRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
   }));
 
 export const marshalChannelSchema: z.ZodType = z
@@ -2084,13 +2738,25 @@ export const marshalChannelSchema: z.ZodType = z
     dbsql_version: d.dbsqlVersion,
   }));
 
+export const marshalCreateDefaultWarehouseOverrideRequestSchema: z.ZodType = z
+  .object({
+    defaultWarehouseOverrideId: z.string().optional(),
+    defaultWarehouseOverride: z
+      .lazy(() => marshalDefaultWarehouseOverrideSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    default_warehouse_override_id: d.defaultWarehouseOverrideId,
+    default_warehouse_override: d.defaultWarehouseOverride,
+  }));
+
 export const marshalCreateWarehouseRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
     clusterSize: z.string().optional(),
-    minNumClusters: z.number().optional(),
-    maxNumClusters: z.number().optional(),
-    autoStopMins: z.number().optional(),
+    minNumClusters: z.number().int().optional(),
+    maxNumClusters: z.number().int().optional(),
+    autoStopMins: z.number().int().optional(),
     creatorName: z.string().optional(),
     instanceProfileArn: z.string().optional(),
     tags: z.lazy(() => marshalEndpointTagsSchema).optional(),
@@ -2099,10 +2765,10 @@ export const marshalCreateWarehouseRequestSchema: z.ZodType = z
     channel: z.lazy(() => marshalChannelSchema).optional(),
     enableServerlessCompute: z.boolean().optional(),
     warehouseType: z.string().optional(),
-    statementTimeout: z.number().optional(),
+    statementTimeout: z.number().int().optional(),
     reydenClusterSizeMultiplier: z.number().optional(),
     customerVersionLabel: z.string().optional(),
-    maxDbu: z.number().optional(),
+    maxDbu: z.number().int().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -2124,6 +2790,14 @@ export const marshalCreateWarehouseRequestSchema: z.ZodType = z
     max_dbu: d.maxDbu,
   }));
 
+export const marshalCreateWarehouseResponseSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
 export const marshalDefaultWarehouseOverrideSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2138,14 +2812,24 @@ export const marshalDefaultWarehouseOverrideSchema: z.ZodType = z
     warehouse_id: d.warehouseId,
   }));
 
+export const marshalDeleteDefaultWarehouseOverrideRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteWarehouseResponseSchema: z.ZodType = z.object({});
+
 export const marshalEditWarehouseRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
     name: z.string().optional(),
     clusterSize: z.string().optional(),
-    minNumClusters: z.number().optional(),
-    maxNumClusters: z.number().optional(),
-    autoStopMins: z.number().optional(),
+    minNumClusters: z.number().int().optional(),
+    maxNumClusters: z.number().int().optional(),
+    autoStopMins: z.number().int().optional(),
     creatorName: z.string().optional(),
     instanceProfileArn: z.string().optional(),
     tags: z.lazy(() => marshalEndpointTagsSchema).optional(),
@@ -2154,10 +2838,10 @@ export const marshalEditWarehouseRequestSchema: z.ZodType = z
     channel: z.lazy(() => marshalChannelSchema).optional(),
     enableServerlessCompute: z.boolean().optional(),
     warehouseType: z.string().optional(),
-    statementTimeout: z.number().optional(),
+    statementTimeout: z.number().int().optional(),
     reydenClusterSizeMultiplier: z.number().optional(),
     customerVersionLabel: z.string().optional(),
-    maxDbu: z.number().optional(),
+    maxDbu: z.number().int().optional(),
   })
   .transform(d => ({
     id: d.id,
@@ -2180,6 +2864,8 @@ export const marshalEditWarehouseRequestSchema: z.ZodType = z
     max_dbu: d.maxDbu,
   }));
 
+export const marshalEditWarehouseResponseSchema: z.ZodType = z.object({});
+
 export const marshalEndpointConfPairSchema: z.ZodType = z
   .object({
     key: z.string().optional(),
@@ -2188,6 +2874,76 @@ export const marshalEndpointConfPairSchema: z.ZodType = z
   .transform(d => ({
     key: d.key,
     value: d.value,
+  }));
+
+export const marshalEndpointHealthSchema: z.ZodType = z
+  .object({
+    status: z.string().optional(),
+    message: z.string().optional(),
+    failureReason: z.lazy(() => marshalTerminationReasonSchema).optional(),
+    summary: z.string().optional(),
+    details: z.string().optional(),
+  })
+  .transform(d => ({
+    status: d.status,
+    message: d.message,
+    failure_reason: d.failureReason,
+    summary: d.summary,
+    details: d.details,
+  }));
+
+export const marshalEndpointInfoSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    name: z.string().optional(),
+    clusterSize: z.string().optional(),
+    minNumClusters: z.number().int().optional(),
+    maxNumClusters: z.number().int().optional(),
+    autoStopMins: z.number().int().optional(),
+    creatorName: z.string().optional(),
+    instanceProfileArn: z.string().optional(),
+    tags: z.lazy(() => marshalEndpointTagsSchema).optional(),
+    spotInstancePolicy: z.string().optional(),
+    enablePhoton: z.boolean().optional(),
+    channel: z.lazy(() => marshalChannelSchema).optional(),
+    enableServerlessCompute: z.boolean().optional(),
+    warehouseType: z.string().optional(),
+    statementTimeout: z.number().int().optional(),
+    reydenClusterSizeMultiplier: z.number().optional(),
+    customerVersionLabel: z.string().optional(),
+    maxDbu: z.number().int().optional(),
+    numClusters: z.number().int().optional(),
+    numActiveSessions: z.bigint().optional(),
+    state: z.string().optional(),
+    jdbcUrl: z.string().optional(),
+    odbcParams: z.lazy(() => marshalOdbcParamsSchema).optional(),
+    health: z.lazy(() => marshalEndpointHealthSchema).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    name: d.name,
+    cluster_size: d.clusterSize,
+    min_num_clusters: d.minNumClusters,
+    max_num_clusters: d.maxNumClusters,
+    auto_stop_mins: d.autoStopMins,
+    creator_name: d.creatorName,
+    instance_profile_arn: d.instanceProfileArn,
+    tags: d.tags,
+    spot_instance_policy: d.spotInstancePolicy,
+    enable_photon: d.enablePhoton,
+    channel: d.channel,
+    enable_serverless_compute: d.enableServerlessCompute,
+    warehouse_type: d.warehouseType,
+    statement_timeout: d.statementTimeout,
+    reyden_cluster_size_multiplier: d.reydenClusterSizeMultiplier,
+    customer_version_label: d.customerVersionLabel,
+    max_dbu: d.maxDbu,
+    num_clusters: d.numClusters,
+    num_active_sessions: d.numActiveSessions,
+    state: d.state,
+    jdbc_url: d.jdbcUrl,
+    odbc_params: d.odbcParams,
+    health: d.health,
   }));
 
 export const marshalEndpointTagPairSchema: z.ZodType = z
@@ -2206,6 +2962,161 @@ export const marshalEndpointTagsSchema: z.ZodType = z
   })
   .transform(d => ({
     custom_tags: d.customTags,
+  }));
+
+export const marshalGetDefaultWarehouseOverrideRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetWarehouseRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalGetWarehouseResponseSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    name: z.string().optional(),
+    clusterSize: z.string().optional(),
+    minNumClusters: z.number().int().optional(),
+    maxNumClusters: z.number().int().optional(),
+    autoStopMins: z.number().int().optional(),
+    creatorName: z.string().optional(),
+    instanceProfileArn: z.string().optional(),
+    tags: z.lazy(() => marshalEndpointTagsSchema).optional(),
+    spotInstancePolicy: z.string().optional(),
+    enablePhoton: z.boolean().optional(),
+    channel: z.lazy(() => marshalChannelSchema).optional(),
+    enableServerlessCompute: z.boolean().optional(),
+    warehouseType: z.string().optional(),
+    statementTimeout: z.number().int().optional(),
+    reydenClusterSizeMultiplier: z.number().optional(),
+    customerVersionLabel: z.string().optional(),
+    maxDbu: z.number().int().optional(),
+    numClusters: z.number().int().optional(),
+    numActiveSessions: z.bigint().optional(),
+    state: z.string().optional(),
+    jdbcUrl: z.string().optional(),
+    odbcParams: z.lazy(() => marshalOdbcParamsSchema).optional(),
+    health: z.lazy(() => marshalEndpointHealthSchema).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    name: d.name,
+    cluster_size: d.clusterSize,
+    min_num_clusters: d.minNumClusters,
+    max_num_clusters: d.maxNumClusters,
+    auto_stop_mins: d.autoStopMins,
+    creator_name: d.creatorName,
+    instance_profile_arn: d.instanceProfileArn,
+    tags: d.tags,
+    spot_instance_policy: d.spotInstancePolicy,
+    enable_photon: d.enablePhoton,
+    channel: d.channel,
+    enable_serverless_compute: d.enableServerlessCompute,
+    warehouse_type: d.warehouseType,
+    statement_timeout: d.statementTimeout,
+    reyden_cluster_size_multiplier: d.reydenClusterSizeMultiplier,
+    customer_version_label: d.customerVersionLabel,
+    max_dbu: d.maxDbu,
+    num_clusters: d.numClusters,
+    num_active_sessions: d.numActiveSessions,
+    state: d.state,
+    jdbc_url: d.jdbcUrl,
+    odbc_params: d.odbcParams,
+    health: d.health,
+  }));
+
+export const marshalGetWorkspaceWarehouseConfigRequestSchema: z.ZodType =
+  z.object({});
+
+export const marshalGetWorkspaceWarehouseConfigResponseSchema: z.ZodType = z
+  .object({
+    securityPolicy: z.string().optional(),
+    dataAccessConfig: z
+      .array(z.lazy(() => marshalEndpointConfPairSchema))
+      .optional(),
+    instanceProfileArn: z.string().optional(),
+    channel: z.lazy(() => marshalChannelSchema).optional(),
+    enableServerlessCompute: z.boolean().optional(),
+    globalParam: z
+      .lazy(() => marshalRepeatedEndpointConfPairsSchema)
+      .optional(),
+    configParam: z
+      .lazy(() => marshalRepeatedEndpointConfPairsSchema)
+      .optional(),
+    sqlConfigurationParameters: z
+      .lazy(() => marshalRepeatedEndpointConfPairsSchema)
+      .optional(),
+    googleServiceAccount: z.string().optional(),
+    enabledWarehouseTypes: z
+      .array(z.lazy(() => marshalWarehouseTypePairSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    security_policy: d.securityPolicy,
+    data_access_config: d.dataAccessConfig,
+    instance_profile_arn: d.instanceProfileArn,
+    channel: d.channel,
+    enable_serverless_compute: d.enableServerlessCompute,
+    global_param: d.globalParam,
+    config_param: d.configParam,
+    sql_configuration_parameters: d.sqlConfigurationParameters,
+    google_service_account: d.googleServiceAccount,
+    enabled_warehouse_types: d.enabledWarehouseTypes,
+  }));
+
+export const marshalListDefaultWarehouseOverridesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListDefaultWarehouseOverridesResponseSchema: z.ZodType = z
+  .object({
+    defaultWarehouseOverrides: z
+      .array(z.lazy(() => marshalDefaultWarehouseOverrideSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    default_warehouse_overrides: d.defaultWarehouseOverrides,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListWarehousesResponseSchema: z.ZodType = z
+  .object({
+    warehouses: z.array(z.lazy(() => marshalEndpointInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    warehouses: d.warehouses,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalOdbcParamsSchema: z.ZodType = z
+  .object({
+    hostname: z.string().optional(),
+    path: z.string().optional(),
+    protocol: z.string().optional(),
+    port: z.number().int().optional(),
+  })
+  .transform(d => ({
+    hostname: d.hostname,
+    path: d.path,
+    protocol: d.protocol,
+    port: d.port,
   }));
 
 export const marshalRepeatedEndpointConfPairsSchema: z.ZodType = z
@@ -2256,6 +3167,42 @@ export const marshalSetWorkspaceWarehouseConfigRequestSchema: z.ZodType = z
     enabled_warehouse_types: d.enabledWarehouseTypes,
   }));
 
+export const marshalSetWorkspaceWarehouseConfigResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalStartResponseSchema: z.ZodType = z.object({});
+
+export const marshalStopResponseSchema: z.ZodType = z.object({});
+
+export const marshalTerminationReasonSchema: z.ZodType = z
+  .object({
+    code: z.string().optional(),
+    type: z.string().optional(),
+    parameters: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    code: d.code,
+    type: d.type,
+    parameters: d.parameters,
+  }));
+
+export const marshalUpdateDefaultWarehouseOverrideRequestSchema: z.ZodType = z
+  .object({
+    defaultWarehouseOverride: z
+      .lazy(() => marshalDefaultWarehouseOverrideSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    allowMissing: z.boolean().optional(),
+  })
+  .transform(d => ({
+    default_warehouse_override: d.defaultWarehouseOverride,
+    update_mask: d.updateMask,
+    allow_missing: d.allowMissing,
+  }));
+
 export const marshalWarehouseTypePairSchema: z.ZodType = z
   .object({
     warehouseType: z.string().optional(),
@@ -2264,6 +3211,26 @@ export const marshalWarehouseTypePairSchema: z.ZodType = z
   .transform(d => ({
     warehouse_type: d.warehouseType,
     enabled: d.enabled,
+  }));
+
+export const marshalDeleteWarehouseRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalListWarehousesRequestSchema: z.ZodType = z
+  .object({
+    runAsUserId: z.bigint().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    run_as_user_id: d.runAsUserId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
   }));
 
 export const marshalStartRequestSchema: z.ZodType = z
@@ -2297,3 +3264,328 @@ export function defaultWarehouseOverrideFieldMask(
     defaultWarehouseOverrideFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts Channel messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Channel = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Channel): string =>
+    jsonBigint.stringify(marshalChannelSchema.parse(message)),
+};
+
+/** Converts CreateDefaultWarehouseOverrideRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDefaultWarehouseOverrideRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDefaultWarehouseOverrideRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateDefaultWarehouseOverrideRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateWarehouseRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateWarehouseRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateWarehouseRequest): string =>
+    jsonBigint.stringify(marshalCreateWarehouseRequestSchema.parse(message)),
+};
+
+/** Converts CreateWarehouseResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateWarehouseResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateWarehouseResponse): string =>
+    jsonBigint.stringify(marshalCreateWarehouseResponseSchema.parse(message)),
+};
+
+/** Converts DefaultWarehouseOverride messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DefaultWarehouseOverride = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DefaultWarehouseOverride): string =>
+    jsonBigint.stringify(marshalDefaultWarehouseOverrideSchema.parse(message)),
+};
+
+/** Converts DeleteDefaultWarehouseOverrideRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDefaultWarehouseOverrideRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDefaultWarehouseOverrideRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteDefaultWarehouseOverrideRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteWarehouseResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteWarehouseResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteWarehouseResponse): string =>
+    jsonBigint.stringify(marshalDeleteWarehouseResponseSchema.parse(message)),
+};
+
+/** Converts EditWarehouseRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditWarehouseRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditWarehouseRequest): string =>
+    jsonBigint.stringify(marshalEditWarehouseRequestSchema.parse(message)),
+};
+
+/** Converts EditWarehouseResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditWarehouseResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditWarehouseResponse): string =>
+    jsonBigint.stringify(marshalEditWarehouseResponseSchema.parse(message)),
+};
+
+/** Converts EndpointConfPair messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointConfPair = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointConfPair): string =>
+    jsonBigint.stringify(marshalEndpointConfPairSchema.parse(message)),
+};
+
+/** Converts EndpointHealth messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointHealth = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointHealth): string =>
+    jsonBigint.stringify(marshalEndpointHealthSchema.parse(message)),
+};
+
+/** Converts EndpointInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointInfo): string =>
+    jsonBigint.stringify(marshalEndpointInfoSchema.parse(message)),
+};
+
+/** Converts EndpointTagPair messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointTagPair = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointTagPair): string =>
+    jsonBigint.stringify(marshalEndpointTagPairSchema.parse(message)),
+};
+
+/** Converts EndpointTags messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointTags = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointTags): string =>
+    jsonBigint.stringify(marshalEndpointTagsSchema.parse(message)),
+};
+
+/** Converts GetDefaultWarehouseOverrideRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDefaultWarehouseOverrideRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDefaultWarehouseOverrideRequest): string =>
+    jsonBigint.stringify(
+      marshalGetDefaultWarehouseOverrideRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetWarehouseRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetWarehouseRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetWarehouseRequest): string =>
+    jsonBigint.stringify(marshalGetWarehouseRequestSchema.parse(message)),
+};
+
+/** Converts GetWarehouseResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetWarehouseResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetWarehouseResponse): string =>
+    jsonBigint.stringify(marshalGetWarehouseResponseSchema.parse(message)),
+};
+
+/** Converts GetWorkspaceWarehouseConfigRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetWorkspaceWarehouseConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetWorkspaceWarehouseConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalGetWorkspaceWarehouseConfigRequestSchema.parse(message)
+    ),
+};
+
+/** Converts GetWorkspaceWarehouseConfigResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetWorkspaceWarehouseConfigResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetWorkspaceWarehouseConfigResponse): string =>
+    jsonBigint.stringify(
+      marshalGetWorkspaceWarehouseConfigResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListDefaultWarehouseOverridesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDefaultWarehouseOverridesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDefaultWarehouseOverridesRequest): string =>
+    jsonBigint.stringify(
+      marshalListDefaultWarehouseOverridesRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListDefaultWarehouseOverridesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDefaultWarehouseOverridesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDefaultWarehouseOverridesResponse): string =>
+    jsonBigint.stringify(
+      marshalListDefaultWarehouseOverridesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListWarehousesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWarehousesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWarehousesResponse): string =>
+    jsonBigint.stringify(marshalListWarehousesResponseSchema.parse(message)),
+};
+
+/** Converts OdbcParams messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OdbcParams = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OdbcParams): string =>
+    jsonBigint.stringify(marshalOdbcParamsSchema.parse(message)),
+};
+
+/** Converts RepeatedEndpointConfPairs messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepeatedEndpointConfPairs = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepeatedEndpointConfPairs): string =>
+    jsonBigint.stringify(marshalRepeatedEndpointConfPairsSchema.parse(message)),
+};
+
+/** Converts SetWorkspaceWarehouseConfigRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetWorkspaceWarehouseConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetWorkspaceWarehouseConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalSetWorkspaceWarehouseConfigRequestSchema.parse(message)
+    ),
+};
+
+/** Converts SetWorkspaceWarehouseConfigResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetWorkspaceWarehouseConfigResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetWorkspaceWarehouseConfigResponse): string =>
+    jsonBigint.stringify(
+      marshalSetWorkspaceWarehouseConfigResponseSchema.parse(message)
+    ),
+};
+
+/** Converts StartResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartResponse): string =>
+    jsonBigint.stringify(marshalStartResponseSchema.parse(message)),
+};
+
+/** Converts StopResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StopResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StopResponse): string =>
+    jsonBigint.stringify(marshalStopResponseSchema.parse(message)),
+};
+
+/** Converts TerminationReason messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TerminationReason = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TerminationReason): string =>
+    jsonBigint.stringify(marshalTerminationReasonSchema.parse(message)),
+};
+
+/** Converts UpdateDefaultWarehouseOverrideRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDefaultWarehouseOverrideRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDefaultWarehouseOverrideRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateDefaultWarehouseOverrideRequestSchema.parse(message)
+    ),
+};
+
+/** Converts WarehouseTypePair messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WarehouseTypePair = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WarehouseTypePair): string =>
+    jsonBigint.stringify(marshalWarehouseTypePairSchema.parse(message)),
+};
+
+/** Converts DeleteWarehouseRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteWarehouseRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteWarehouseRequest): string =>
+    jsonBigint.stringify(marshalDeleteWarehouseRequestSchema.parse(message)),
+};
+
+/** Converts ListWarehousesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWarehousesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWarehousesRequest): string =>
+    jsonBigint.stringify(marshalListWarehousesRequestSchema.parse(message)),
+};
+
+/** Converts StartRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartRequest): string =>
+    jsonBigint.stringify(marshalStartRequestSchema.parse(message)),
+};
+
+/** Converts StopRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StopRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StopRequest): string =>
+    jsonBigint.stringify(marshalStopRequestSchema.parse(message)),
+};

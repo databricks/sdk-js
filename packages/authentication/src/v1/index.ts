@@ -6,7 +6,7 @@
 
 export {AuthenticationClient} from './client';
 
-export type {
+export {
   CreateAccountFederationPolicyRequest,
   CreateServicePrincipalFederationPolicyRequest,
   CreateServicePrincipalSecretRequest,

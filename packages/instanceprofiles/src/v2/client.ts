@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -56,6 +56,7 @@ export class InstanceProfilesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -78,7 +79,7 @@ export class InstanceProfilesClient {
     req: AddInstanceProfileRequest,
     options?: CallOptions
   ): Promise<AddInstanceProfileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-profiles/add`;
     const body = marshalRequest(req, marshalAddInstanceProfileRequestSchema);
     let resp: AddInstanceProfileResponse | undefined;
@@ -95,7 +96,7 @@ export class InstanceProfilesClient {
       });
       resp = parseResponse(respBody, unmarshalAddInstanceProfileResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -120,7 +121,7 @@ export class InstanceProfilesClient {
     req: EditInstanceProfileRequest,
     options?: CallOptions
   ): Promise<EditInstanceProfileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-profiles/edit`;
     const body = marshalRequest(req, marshalEditInstanceProfileRequestSchema);
     let resp: EditInstanceProfileResponse | undefined;
@@ -140,7 +141,7 @@ export class InstanceProfilesClient {
         unmarshalEditInstanceProfileResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -156,7 +157,7 @@ export class InstanceProfilesClient {
     _req: ListInstanceProfilesRequest,
     options?: CallOptions
   ): Promise<ListInstanceProfilesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-profiles/list`;
     let resp: ListInstanceProfilesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -175,7 +176,7 @@ export class InstanceProfilesClient {
         unmarshalListInstanceProfilesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -192,7 +193,7 @@ export class InstanceProfilesClient {
     req: RemoveInstanceProfileRequest,
     options?: CallOptions
   ): Promise<RemoveInstanceProfileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-profiles/remove`;
     const body = marshalRequest(req, marshalRemoveInstanceProfileRequestSchema);
     let resp: RemoveInstanceProfileResponse | undefined;
@@ -212,7 +213,7 @@ export class InstanceProfilesClient {
         unmarshalRemoveInstanceProfileResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

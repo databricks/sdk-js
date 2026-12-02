@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -54,6 +55,7 @@ export class CatalogsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -71,7 +73,7 @@ export class CatalogsClient {
     req: CreateCatalogRequest,
     options?: CallOptions
   ): Promise<CatalogInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/catalogs`;
     const body = marshalRequest(req, marshalCreateCatalogRequestSchema);
     let resp: CatalogInfo | undefined;
@@ -88,7 +90,7 @@ export class CatalogsClient {
       });
       resp = parseResponse(respBody, unmarshalCatalogInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -100,12 +102,16 @@ export class CatalogsClient {
     req: DeleteCatalogRequest,
     options?: CallOptions
   ): Promise<DeleteCatalogResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/catalogs/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/catalogs/${encodePathVariable(req.nameArg)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteCatalogResponse | undefined;
@@ -122,7 +128,7 @@ export class CatalogsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteCatalogResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -137,12 +143,16 @@ export class CatalogsClient {
     req: GetCatalogRequest,
     options?: CallOptions
   ): Promise<CatalogInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/catalogs/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/catalogs/${encodePathVariable(req.nameArg)}`;
     const params = new URLSearchParams();
     if (req.includeBrowse !== undefined) {
       params.append('include_browse', String(req.includeBrowse));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: CatalogInfo | undefined;
@@ -159,7 +169,7 @@ export class CatalogsClient {
       });
       resp = parseResponse(respBody, unmarshalCatalogInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -181,7 +191,7 @@ export class CatalogsClient {
     req: ListCatalogsRequest,
     options?: CallOptions
   ): Promise<ListCatalogsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/catalogs`;
     const params = new URLSearchParams();
     if (req.includeBrowse !== undefined) {
@@ -196,6 +206,7 @@ export class CatalogsClient {
     if (req.includeUnbound !== undefined) {
       params.append('include_unbound', String(req.includeUnbound));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCatalogsResponse | undefined;
@@ -212,7 +223,7 @@ export class CatalogsClient {
       });
       resp = parseResponse(respBody, unmarshalListCatalogsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -244,8 +255,11 @@ export class CatalogsClient {
     req: UpdateCatalogRequest,
     options?: CallOptions
   ): Promise<CatalogInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/catalogs/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/catalogs/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(req, marshalUpdateCatalogRequestSchema);
     let resp: CatalogInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -261,7 +275,7 @@ export class CatalogsClient {
       });
       resp = parseResponse(respBody, unmarshalCatalogInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -16,9 +16,6 @@ export {
   AutoLoader_Format,
   ResourceStatus_Lifecycle,
   ResourceStatus_RunState,
-} from './model';
-
-export type {
   AlertConfig,
   AutoLoader,
   BuiltinParser,

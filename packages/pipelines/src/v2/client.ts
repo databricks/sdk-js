@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -90,6 +91,7 @@ export class PipelinesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -110,8 +112,8 @@ export class PipelinesClient {
     req: ApplyEnvironmentRequest,
     options?: CallOptions
   ): Promise<ApplyEnvironmentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}/environment/apply`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId ?? '')}/environment/apply`;
     const body = marshalRequest(req, marshalApplyEnvironmentRequestSchema);
     let resp: ApplyEnvironmentResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -127,7 +129,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalApplyEnvironmentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -143,8 +145,8 @@ export class PipelinesClient {
     req: ClonePipelineRequest,
     options?: CallOptions
   ): Promise<ClonePipelineResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}/clone`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId ?? '')}/clone`;
     const body = marshalRequest(req, marshalClonePipelineRequestSchema);
     let resp: ClonePipelineResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -160,7 +162,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalClonePipelineResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -175,7 +177,7 @@ export class PipelinesClient {
     req: CreatePipelineRequest,
     options?: CallOptions
   ): Promise<CreatePipelineResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/pipelines`;
     const body = marshalRequest(req, marshalCreatePipelineRequestSchema);
     let resp: CreatePipelineResponse | undefined;
@@ -192,7 +194,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalCreatePipelineResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -207,8 +209,11 @@ export class PipelinesClient {
     req: DeletePipelineRequest,
     options?: CallOptions
   ): Promise<DeletePipelineResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}`;
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
@@ -216,6 +221,7 @@ export class PipelinesClient {
     if (req.cascade !== undefined) {
       params.append('cascade', String(req.cascade));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeletePipelineResponse | undefined;
@@ -232,7 +238,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalDeletePipelineResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -244,8 +250,11 @@ export class PipelinesClient {
     req: EditPipelineRequest,
     options?: CallOptions
   ): Promise<EditPipelineResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}`;
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}`;
     const body = marshalRequest(req, marshalEditPipelineRequestSchema);
     let resp: EditPipelineResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -261,7 +270,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalEditPipelineResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -273,8 +282,8 @@ export class PipelinesClient {
     req: ListPipelineEventsRequest,
     options?: CallOptions
   ): Promise<ListPipelineEventsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}/events`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId ?? '')}/events`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -288,6 +297,7 @@ export class PipelinesClient {
     if (req.filter !== undefined) {
       params.append('filter', req.filter);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPipelineEventsResponse | undefined;
@@ -304,7 +314,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalListPipelineEventsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -336,8 +346,11 @@ export class PipelinesClient {
     req: GetPipelineRequest,
     options?: CallOptions
   ): Promise<GetPipelineResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}`;
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}`;
     let resp: GetPipelineResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -352,7 +365,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalGetPipelineResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -364,8 +377,14 @@ export class PipelinesClient {
     req: GetUpdateRequest,
     options?: CallOptions
   ): Promise<GetUpdateResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}/updates/${req.updateId ?? ''}`;
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    if (req.updateId === undefined) {
+      throw new Error('path parameter "update_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}/updates/${encodePathVariable(req.updateId)}`;
     let resp: GetUpdateResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -380,7 +399,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalGetUpdateResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -392,7 +411,7 @@ export class PipelinesClient {
     req: ListPipelinesRequest,
     options?: CallOptions
   ): Promise<ListPipelinesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/pipelines`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -407,6 +426,7 @@ export class PipelinesClient {
     if (req.filter !== undefined) {
       params.append('filter', req.filter);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPipelinesResponse | undefined;
@@ -423,7 +443,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalListPipelinesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -452,8 +472,11 @@ export class PipelinesClient {
     req: ListUpdatesRequest,
     options?: CallOptions
   ): Promise<ListUpdatesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}/updates`;
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}/updates`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -464,6 +487,7 @@ export class PipelinesClient {
     if (req.untilUpdateId !== undefined) {
       params.append('until_update_id', req.untilUpdateId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListUpdatesResponse | undefined;
@@ -480,7 +504,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalListUpdatesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -492,8 +516,11 @@ export class PipelinesClient {
     req: StartUpdateRequest,
     options?: CallOptions
   ): Promise<StartUpdateResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}/updates`;
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}/updates`;
     const body = marshalRequest(req, marshalStartUpdateRequestSchema);
     let resp: StartUpdateResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -509,7 +536,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalStartUpdateResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -521,8 +548,11 @@ export class PipelinesClient {
     req: StopPipelineRequest,
     options?: CallOptions
   ): Promise<StopPipelineResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/pipelines/${req.pipelineId ?? ''}/stop`;
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}/stop`;
     const body = marshalRequest(req, marshalStopPipelineRequestSchema);
     let resp: StopPipelineResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -538,7 +568,7 @@ export class PipelinesClient {
       });
       resp = parseResponse(respBody, unmarshalStopPipelineResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

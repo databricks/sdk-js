@@ -6,7 +6,7 @@
 
 export {StorageConfigurationsClient} from './client';
 
-export type {
+export {
   CreateStorageConfigurationRequest,
   DeleteStorageConfigurationRequest,
   GetStorageConfigurationRequest,

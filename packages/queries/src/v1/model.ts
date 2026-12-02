@@ -3,7 +3,11 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const DatePrecision = {
@@ -440,10 +444,95 @@ export interface Visualization {
   queryId?: string | undefined;
 }
 
+export const unmarshalCreateQueryRequestSchema: z.ZodType<CreateQueryRequest> =
+  z
+    .object({
+      query: z
+        .lazy(() => unmarshalCreateQueryRequestQuerySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      auto_resolve_display_name: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      query: d.query,
+      autoResolveDisplayName: d.auto_resolve_display_name,
+    }));
+
+export const unmarshalCreateQueryRequestQuerySchema: z.ZodType<CreateQueryRequestQuery> =
+  z
+    .object({
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_as_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameters: z
+        .array(z.lazy(() => unmarshalQueryParameterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      apply_auto_limit: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      displayName: d.display_name,
+      description: d.description,
+      warehouseId: d.warehouse_id,
+      queryText: d.query_text,
+      runAsMode: d.run_as_mode,
+      parentPath: d.parent_path,
+      tags: d.tags,
+      parameters: d.parameters,
+      applyAutoLimit: d.apply_auto_limit,
+      catalog: d.catalog,
+      schema: d.schema,
+    }));
+
 export const unmarshalDateRangeSchema: z.ZodType<DateRange> = z
   .object({
-    start: z.string().optional(),
-    end: z.string().optional(),
+    start: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    end: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     start: d.start,
@@ -452,10 +541,23 @@ export const unmarshalDateRangeSchema: z.ZodType<DateRange> = z
 
 export const unmarshalDateRangeValueSchema: z.ZodType<DateRangeValue> = z
   .object({
-    dynamic_date_range_value: z.string().optional(),
-    date_range_value: z.lazy(() => unmarshalDateRangeSchema).optional(),
-    precision: z.string().optional(),
-    start_day_of_week: z.number().optional(),
+    dynamic_date_range_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    date_range_value: z
+      .lazy(() => unmarshalDateRangeSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    precision: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    start_day_of_week: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -483,9 +585,18 @@ export const unmarshalDateRangeValueSchema: z.ZodType<DateRangeValue> = z
 
 export const unmarshalDateValueSchema: z.ZodType<DateValue> = z
   .object({
-    dynamic_date_value: z.string().optional(),
-    date_value: z.string().optional(),
-    precision: z.string().optional(),
+    dynamic_date_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    date_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    precision: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -510,8 +621,14 @@ export const unmarshalEmptySchema: z.ZodType<Empty> = z.object({});
 
 export const unmarshalEnumValueSchema: z.ZodType<EnumValue> = z
   .object({
-    values: z.array(z.string()).optional(),
-    enum_options: z.string().optional(),
+    values: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    enum_options: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     multi_values_options: z
       .lazy(() => unmarshalMultiValuesOptionsSchema)
       .nullish()
@@ -523,13 +640,46 @@ export const unmarshalEnumValueSchema: z.ZodType<EnumValue> = z
     multiValuesOptions: d.multi_values_options,
   }));
 
+export const unmarshalGetQueryRequestSchema: z.ZodType<GetQueryRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const unmarshalListQueriesRequestSchema: z.ZodType<ListQueriesRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListQueriesResponseSchema: z.ZodType<ListQueriesResponse> =
   z
     .object({
       results: z
         .array(z.lazy(() => unmarshalListQueryObjectsResponseQuerySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       results: d.results,
@@ -539,30 +689,72 @@ export const unmarshalListQueriesResponseSchema: z.ZodType<ListQueriesResponse> 
 export const unmarshalListQueryObjectsResponseQuerySchema: z.ZodType<ListQueryObjectsResponseQuery> =
   z
     .object({
-      id: z.string().optional(),
-      display_name: z.string().optional(),
-      description: z.string().optional(),
-      owner_user_name: z.string().optional(),
-      warehouse_id: z.string().optional(),
-      query_text: z.string().optional(),
-      run_as_mode: z.string().optional(),
-      lifecycle_state: z.string().optional(),
-      last_modifier_user_name: z.string().optional(),
-      tags: z.array(z.string()).optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_as_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      lifecycle_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_modifier_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       parameters: z
         .array(z.lazy(() => unmarshalQueryParameterSchema))
-        .optional(),
-      apply_auto_limit: z.boolean().optional(),
-      catalog: z.string().optional(),
-      schema: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      apply_auto_limit: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -583,11 +775,40 @@ export const unmarshalListQueryObjectsResponseQuerySchema: z.ZodType<ListQueryOb
       schema: d.schema,
     }));
 
+export const unmarshalListVisualizationsForQueryRequestSchema: z.ZodType<ListVisualizationsForQueryRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListVisualizationsForQueryResponseSchema: z.ZodType<ListVisualizationsForQueryResponse> =
   z
     .object({
-      results: z.array(z.lazy(() => unmarshalVisualizationSchema)).optional(),
-      next_page_token: z.string().optional(),
+      results: z
+        .array(z.lazy(() => unmarshalVisualizationSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       results: d.results,
@@ -597,9 +818,18 @@ export const unmarshalListVisualizationsForQueryResponseSchema: z.ZodType<ListVi
 export const unmarshalMultiValuesOptionsSchema: z.ZodType<MultiValuesOptions> =
   z
     .object({
-      prefix: z.string().optional(),
-      separator: z.string().optional(),
-      suffix: z.string().optional(),
+      prefix: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      separator: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      suffix: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       prefix: d.prefix,
@@ -609,7 +839,11 @@ export const unmarshalMultiValuesOptionsSchema: z.ZodType<MultiValuesOptions> =
 
 export const unmarshalNumericValueSchema: z.ZodType<NumericValue> = z
   .object({
-    value: z.number().optional(),
+    value: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     value: d.value,
@@ -617,29 +851,76 @@ export const unmarshalNumericValueSchema: z.ZodType<NumericValue> = z
 
 export const unmarshalQuerySchema: z.ZodType<Query> = z
   .object({
-    id: z.string().optional(),
-    display_name: z.string().optional(),
-    description: z.string().optional(),
-    owner_user_name: z.string().optional(),
-    warehouse_id: z.string().optional(),
-    query_text: z.string().optional(),
-    run_as_mode: z.string().optional(),
-    lifecycle_state: z.string().optional(),
-    last_modifier_user_name: z.string().optional(),
-    parent_path: z.string().optional(),
-    tags: z.array(z.string()).optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_as_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lifecycle_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_modifier_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    parameters: z.array(z.lazy(() => unmarshalQueryParameterSchema)).optional(),
-    apply_auto_limit: z.boolean().optional(),
-    catalog: z.string().optional(),
-    schema: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .array(z.lazy(() => unmarshalQueryParameterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    apply_auto_limit: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -663,8 +944,14 @@ export const unmarshalQuerySchema: z.ZodType<Query> = z
 
 export const unmarshalQueryBackedValueSchema: z.ZodType<QueryBackedValue> = z
   .object({
-    values: z.array(z.string()).optional(),
-    query_id: z.string().optional(),
+    values: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     multi_values_options: z
       .lazy(() => unmarshalMultiValuesOptionsSchema)
       .nullish()
@@ -678,16 +965,38 @@ export const unmarshalQueryBackedValueSchema: z.ZodType<QueryBackedValue> = z
 
 export const unmarshalQueryParameterSchema: z.ZodType<QueryParameter> = z
   .object({
-    title: z.string().optional(),
-    name: z.string().optional(),
-    text_value: z.lazy(() => unmarshalTextValueSchema).optional(),
-    numeric_value: z.lazy(() => unmarshalNumericValueSchema).optional(),
-    enum_value: z.lazy(() => unmarshalEnumValueSchema).optional(),
-    date_value: z.lazy(() => unmarshalDateValueSchema).optional(),
-    date_range_value: z.lazy(() => unmarshalDateRangeValueSchema).optional(),
+    title: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    text_value: z
+      .lazy(() => unmarshalTextValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    numeric_value: z
+      .lazy(() => unmarshalNumericValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    enum_value: z
+      .lazy(() => unmarshalEnumValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    date_value: z
+      .lazy(() => unmarshalDateValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    date_range_value: z
+      .lazy(() => unmarshalDateRangeValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     query_backed_value: z
       .lazy(() => unmarshalQueryBackedValueSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -728,28 +1037,157 @@ export const unmarshalQueryParameterSchema: z.ZodType<QueryParameter> = z
 
 export const unmarshalTextValueSchema: z.ZodType<TextValue> = z
   .object({
-    value: z.string().optional(),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     value: d.value,
   }));
 
+export const unmarshalTrashQueryRequestSchema: z.ZodType<TrashQueryRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const unmarshalUpdateQueryRequestSchema: z.ZodType<UpdateQueryRequest> =
+  z
+    .object({
+      query: z
+        .lazy(() => unmarshalUpdateQueryRequestQuerySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<UpdateQueryRequestQuery>(
+            s,
+            updateQueryRequestQueryFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      auto_resolve_display_name: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      query: d.query,
+      updateMask: d.update_mask,
+      id: d.id,
+      autoResolveDisplayName: d.auto_resolve_display_name,
+    }));
+
+export const unmarshalUpdateQueryRequestQuerySchema: z.ZodType<UpdateQueryRequestQuery> =
+  z
+    .object({
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_as_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameters: z
+        .array(z.lazy(() => unmarshalQueryParameterSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      apply_auto_limit: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      displayName: d.display_name,
+      description: d.description,
+      ownerUserName: d.owner_user_name,
+      warehouseId: d.warehouse_id,
+      queryText: d.query_text,
+      runAsMode: d.run_as_mode,
+      tags: d.tags,
+      parameters: d.parameters,
+      applyAutoLimit: d.apply_auto_limit,
+      catalog: d.catalog,
+      schema: d.schema,
+    }));
+
 export const unmarshalVisualizationSchema: z.ZodType<Visualization> = z
   .object({
-    id: z.string().optional(),
-    display_name: z.string().optional(),
-    type: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    serialized_query_plan: z.string().optional(),
-    serialized_options: z.string().optional(),
-    query_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    serialized_query_plan: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    serialized_options: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -825,7 +1263,7 @@ export const marshalDateRangeValueSchema: z.ZodType = z
       ])
       .optional(),
     precision: z.string().optional(),
-    startDayOfWeek: z.number().optional(),
+    startDayOfWeek: z.number().int().optional(),
   })
   .transform(d => ({
     ...(d.value?.$case === 'dynamicDateRangeValue' && {
@@ -859,6 +1297,8 @@ export const marshalDateValueSchema: z.ZodType = z
     precision: d.precision,
   }));
 
+export const marshalEmptySchema: z.ZodType = z.object({});
+
 export const marshalEnumValueSchema: z.ZodType = z
   .object({
     values: z.array(z.string()).optional(),
@@ -871,6 +1311,102 @@ export const marshalEnumValueSchema: z.ZodType = z
     values: d.values,
     enum_options: d.enumOptions,
     multi_values_options: d.multiValuesOptions,
+  }));
+
+export const marshalGetQueryRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalListQueriesRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListQueriesResponseSchema: z.ZodType = z
+  .object({
+    results: z
+      .array(z.lazy(() => marshalListQueryObjectsResponseQuerySchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    results: d.results,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListQueryObjectsResponseQuerySchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    displayName: z.string().optional(),
+    description: z.string().optional(),
+    ownerUserName: z.string().optional(),
+    warehouseId: z.string().optional(),
+    queryText: z.string().optional(),
+    runAsMode: z.string().optional(),
+    lifecycleState: z.string().optional(),
+    lastModifierUserName: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    updateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    parameters: z.array(z.lazy(() => marshalQueryParameterSchema)).optional(),
+    applyAutoLimit: z.boolean().optional(),
+    catalog: z.string().optional(),
+    schema: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    display_name: d.displayName,
+    description: d.description,
+    owner_user_name: d.ownerUserName,
+    warehouse_id: d.warehouseId,
+    query_text: d.queryText,
+    run_as_mode: d.runAsMode,
+    lifecycle_state: d.lifecycleState,
+    last_modifier_user_name: d.lastModifierUserName,
+    tags: d.tags,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    parameters: d.parameters,
+    apply_auto_limit: d.applyAutoLimit,
+    catalog: d.catalog,
+    schema: d.schema,
+  }));
+
+export const marshalListVisualizationsForQueryRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListVisualizationsForQueryResponseSchema: z.ZodType = z
+  .object({
+    results: z.array(z.lazy(() => marshalVisualizationSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    results: d.results,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalMultiValuesOptionsSchema: z.ZodType = z
@@ -891,6 +1427,52 @@ export const marshalNumericValueSchema: z.ZodType = z
   })
   .transform(d => ({
     value: d.value,
+  }));
+
+export const marshalQuerySchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    displayName: z.string().optional(),
+    description: z.string().optional(),
+    ownerUserName: z.string().optional(),
+    warehouseId: z.string().optional(),
+    queryText: z.string().optional(),
+    runAsMode: z.string().optional(),
+    lifecycleState: z.string().optional(),
+    lastModifierUserName: z.string().optional(),
+    parentPath: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    updateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    parameters: z.array(z.lazy(() => marshalQueryParameterSchema)).optional(),
+    applyAutoLimit: z.boolean().optional(),
+    catalog: z.string().optional(),
+    schema: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    display_name: d.displayName,
+    description: d.description,
+    owner_user_name: d.ownerUserName,
+    warehouse_id: d.warehouseId,
+    query_text: d.queryText,
+    run_as_mode: d.runAsMode,
+    lifecycle_state: d.lifecycleState,
+    last_modifier_user_name: d.lastModifierUserName,
+    parent_path: d.parentPath,
+    tags: d.tags,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    parameters: d.parameters,
+    apply_auto_limit: d.applyAutoLimit,
+    catalog: d.catalog,
+    schema: d.schema,
   }));
 
 export const marshalQueryBackedValueSchema: z.ZodType = z
@@ -971,6 +1553,14 @@ export const marshalTextValueSchema: z.ZodType = z
     value: d.value,
   }));
 
+export const marshalTrashQueryRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
 export const marshalUpdateQueryRequestSchema: z.ZodType = z
   .object({
     query: z.lazy(() => marshalUpdateQueryRequestQuerySchema).optional(),
@@ -1016,6 +1606,34 @@ export const marshalUpdateQueryRequestQuerySchema: z.ZodType = z
     schema: d.schema,
   }));
 
+export const marshalVisualizationSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    displayName: z.string().optional(),
+    type: z.string().optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    updateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    serializedQueryPlan: z.string().optional(),
+    serializedOptions: z.string().optional(),
+    queryId: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    display_name: d.displayName,
+    type: d.type,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    serialized_query_plan: d.serializedQueryPlan,
+    serialized_options: d.serializedOptions,
+    query_id: d.queryId,
+  }));
+
 const updateQueryRequestQueryFieldMaskSchema: FieldMaskSchema = {
   applyAutoLimit: {wire: 'apply_auto_limit'},
   catalog: {wire: 'catalog'},
@@ -1038,3 +1656,218 @@ export function updateQueryRequestQueryFieldMask(
     updateQueryRequestQueryFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateQueryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateQueryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateQueryRequest): string =>
+    jsonBigint.stringify(marshalCreateQueryRequestSchema.parse(message)),
+};
+
+/** Converts CreateQueryRequestQuery messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateQueryRequestQuery = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateQueryRequestQuery): string =>
+    jsonBigint.stringify(marshalCreateQueryRequestQuerySchema.parse(message)),
+};
+
+/** Converts DateRange messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DateRange = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DateRange): string =>
+    jsonBigint.stringify(marshalDateRangeSchema.parse(message)),
+};
+
+/** Converts DateRangeValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DateRangeValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DateRangeValue): string =>
+    jsonBigint.stringify(marshalDateRangeValueSchema.parse(message)),
+};
+
+/** Converts DateValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DateValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DateValue): string =>
+    jsonBigint.stringify(marshalDateValueSchema.parse(message)),
+};
+
+/** Converts Empty messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Empty = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Empty): string =>
+    jsonBigint.stringify(marshalEmptySchema.parse(message)),
+};
+
+/** Converts EnumValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnumValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnumValue): string =>
+    jsonBigint.stringify(marshalEnumValueSchema.parse(message)),
+};
+
+/** Converts GetQueryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetQueryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetQueryRequest): string =>
+    jsonBigint.stringify(marshalGetQueryRequestSchema.parse(message)),
+};
+
+/** Converts ListQueriesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListQueriesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListQueriesRequest): string =>
+    jsonBigint.stringify(marshalListQueriesRequestSchema.parse(message)),
+};
+
+/** Converts ListQueriesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListQueriesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListQueriesResponse): string =>
+    jsonBigint.stringify(marshalListQueriesResponseSchema.parse(message)),
+};
+
+/** Converts ListQueryObjectsResponseQuery messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListQueryObjectsResponseQuery = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListQueryObjectsResponseQuery): string =>
+    jsonBigint.stringify(
+      marshalListQueryObjectsResponseQuerySchema.parse(message)
+    ),
+};
+
+/** Converts ListVisualizationsForQueryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVisualizationsForQueryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVisualizationsForQueryRequest): string =>
+    jsonBigint.stringify(
+      marshalListVisualizationsForQueryRequestSchema.parse(message)
+    ),
+};
+
+/** Converts ListVisualizationsForQueryResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVisualizationsForQueryResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVisualizationsForQueryResponse): string =>
+    jsonBigint.stringify(
+      marshalListVisualizationsForQueryResponseSchema.parse(message)
+    ),
+};
+
+/** Converts MultiValuesOptions messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MultiValuesOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MultiValuesOptions): string =>
+    jsonBigint.stringify(marshalMultiValuesOptionsSchema.parse(message)),
+};
+
+/** Converts NumericValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NumericValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NumericValue): string =>
+    jsonBigint.stringify(marshalNumericValueSchema.parse(message)),
+};
+
+/** Converts Query messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Query = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Query): string =>
+    jsonBigint.stringify(marshalQuerySchema.parse(message)),
+};
+
+/** Converts QueryBackedValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryBackedValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryBackedValue): string =>
+    jsonBigint.stringify(marshalQueryBackedValueSchema.parse(message)),
+};
+
+/** Converts QueryParameter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryParameter): string =>
+    jsonBigint.stringify(marshalQueryParameterSchema.parse(message)),
+};
+
+/** Converts TextValue messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TextValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TextValue): string =>
+    jsonBigint.stringify(marshalTextValueSchema.parse(message)),
+};
+
+/** Converts TrashQueryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TrashQueryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TrashQueryRequest): string =>
+    jsonBigint.stringify(marshalTrashQueryRequestSchema.parse(message)),
+};
+
+/** Converts UpdateQueryRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateQueryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateQueryRequest): string =>
+    jsonBigint.stringify(marshalUpdateQueryRequestSchema.parse(message)),
+};
+
+/** Converts UpdateQueryRequestQuery messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateQueryRequestQuery = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateQueryRequestQuery): string =>
+    jsonBigint.stringify(marshalUpdateQueryRequestQuerySchema.parse(message)),
+};
+
+/** Converts Visualization messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Visualization = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Visualization): string =>
+    jsonBigint.stringify(marshalVisualizationSchema.parse(message)),
+};

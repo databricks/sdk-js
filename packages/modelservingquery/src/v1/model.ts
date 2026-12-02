@@ -1,18 +1,24 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
 import type {JsonValue} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
 
+// parseJson reads an integer beyond 2^53 as a bigint, which a JSON number holds as a double.
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.null(),
     z.number(),
+    z.bigint().transform(v => Number(v)),
     z.string(),
     z.boolean(),
     z.record(z.string(), jsonValueSchema),
     z.array(jsonValueSchema),
   ])
 );
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The role of the message. One of [system, user, assistant]. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -199,20 +205,58 @@ export interface V1ResponseChoiceElement {
 
 export const unmarshalChatMessageSchema: z.ZodType<ChatMessage> = z
   .object({
-    role: z.string().optional(),
-    content: z.string().optional(),
+    role: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    content: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     role: d.role,
     content: d.content,
   }));
 
+export const unmarshalDataframeSplitInputSchema: z.ZodType<DataframeSplitInput> =
+  z
+    .object({
+      index: z
+        .array(z.number().int())
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns: z
+        .array(jsonValueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      data: z
+        .array(jsonValueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      index: d.index,
+      columns: d.columns,
+      data: d.data,
+    }));
+
 export const unmarshalEmbeddingsV1ResponseEmbeddingElementSchema: z.ZodType<EmbeddingsV1ResponseEmbeddingElement> =
   z
     .object({
-      embedding: z.array(z.number()).optional(),
-      index: z.number().optional(),
-      object: z.string().optional(),
+      embedding: z
+        .array(z.union([z.number(), z.bigint()]).transform(v => Number(v)))
+        .nullish()
+        .transform(v => v ?? undefined),
+      index: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       embedding: d.embedding,
@@ -223,9 +267,21 @@ export const unmarshalEmbeddingsV1ResponseEmbeddingElementSchema: z.ZodType<Embe
 export const unmarshalExternalModelUsageElementSchema: z.ZodType<ExternalModelUsageElement> =
   z
     .object({
-      prompt_tokens: z.number().optional(),
-      completion_tokens: z.number().optional(),
-      total_tokens: z.number().optional(),
+      prompt_tokens: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      completion_tokens: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_tokens: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       promptTokens: d.prompt_tokens,
@@ -233,31 +289,133 @@ export const unmarshalExternalModelUsageElementSchema: z.ZodType<ExternalModelUs
       totalTokens: d.total_tokens,
     }));
 
+export const unmarshalQueryEndpointRequestSchema: z.ZodType<QueryEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      prompt: jsonValueSchema.optional(),
+      input: jsonValueSchema.optional(),
+      messages: z
+        .array(z.lazy(() => unmarshalChatMessageSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      temperature: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      stop: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_tokens: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      n: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stream: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      extra_params: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataframe_records: z
+        .array(jsonValueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataframe_split: z
+        .lazy(() => unmarshalDataframeSplitInputSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      instances: z
+        .array(jsonValueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      inputs: jsonValueSchema.optional(),
+      client_request_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      usage_context: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      prompt: d.prompt,
+      input: d.input,
+      messages: d.messages,
+      temperature: d.temperature,
+      stop: d.stop,
+      maxTokens: d.max_tokens,
+      n: d.n,
+      stream: d.stream,
+      extraParams: d.extra_params,
+      dataframeRecords: d.dataframe_records,
+      dataframeSplit: d.dataframe_split,
+      instances: d.instances,
+      inputs: d.inputs,
+      clientRequestId: d.client_request_id,
+      usageContext: d.usage_context,
+    }));
+
 export const unmarshalQueryEndpointResponseSchema: z.ZodType<QueryEndpointResponse> =
   z
     .object({
       choices: z
         .array(z.lazy(() => unmarshalV1ResponseChoiceElementSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       data: z
         .array(
           z.lazy(() => unmarshalEmbeddingsV1ResponseEmbeddingElementSchema)
         )
-        .optional(),
-      model: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      model: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       usage: z
         .lazy(() => unmarshalExternalModelUsageElementSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      object: z.string().optional(),
-      predictions: z.array(jsonValueSchema).optional(),
-      outputs: z.array(jsonValueSchema).optional(),
-      'served-model-name': z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      object: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      predictions: z
+        .array(jsonValueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      outputs: z
+        .array(jsonValueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      'served-model-name': z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       choices: d.choices,
@@ -275,14 +433,28 @@ export const unmarshalQueryEndpointResponseSchema: z.ZodType<QueryEndpointRespon
 export const unmarshalV1ResponseChoiceElementSchema: z.ZodType<V1ResponseChoiceElement> =
   z
     .object({
-      text: z.string().optional(),
+      text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       message: z
         .lazy(() => unmarshalChatMessageSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      index: z.number().optional(),
-      finishReason: z.string().optional(),
-      logprobs: z.number().optional(),
+      index: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      finishReason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      logprobs: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       text: d.text,
@@ -304,7 +476,7 @@ export const marshalChatMessageSchema: z.ZodType = z
 
 export const marshalDataframeSplitInputSchema: z.ZodType = z
   .object({
-    index: z.array(z.number()).optional(),
+    index: z.array(z.number().int()).optional(),
     columns: z.array(jsonValueSchema).optional(),
     data: z.array(jsonValueSchema).optional(),
   })
@@ -312,6 +484,30 @@ export const marshalDataframeSplitInputSchema: z.ZodType = z
     index: d.index,
     columns: d.columns,
     data: d.data,
+  }));
+
+export const marshalEmbeddingsV1ResponseEmbeddingElementSchema: z.ZodType = z
+  .object({
+    embedding: z.array(z.number()).optional(),
+    index: z.number().int().optional(),
+    object: z.string().optional(),
+  })
+  .transform(d => ({
+    embedding: d.embedding,
+    index: d.index,
+    object: d.object,
+  }));
+
+export const marshalExternalModelUsageElementSchema: z.ZodType = z
+  .object({
+    promptTokens: z.number().int().optional(),
+    completionTokens: z.number().int().optional(),
+    totalTokens: z.number().int().optional(),
+  })
+  .transform(d => ({
+    prompt_tokens: d.promptTokens,
+    completion_tokens: d.completionTokens,
+    total_tokens: d.totalTokens,
   }));
 
 export const marshalQueryEndpointRequestSchema: z.ZodType = z
@@ -322,8 +518,8 @@ export const marshalQueryEndpointRequestSchema: z.ZodType = z
     messages: z.array(z.lazy(() => marshalChatMessageSchema)).optional(),
     temperature: z.number().optional(),
     stop: z.array(z.string()).optional(),
-    maxTokens: z.number().optional(),
-    n: z.number().optional(),
+    maxTokens: z.number().int().optional(),
+    n: z.number().int().optional(),
     stream: z.boolean().optional(),
     extraParams: z.record(z.string(), z.string()).optional(),
     dataframeRecords: z.array(jsonValueSchema).optional(),
@@ -351,3 +547,69 @@ export const marshalQueryEndpointRequestSchema: z.ZodType = z
     client_request_id: d.clientRequestId,
     usage_context: d.usageContext,
   }));
+
+export const marshalV1ResponseChoiceElementSchema: z.ZodType = z
+  .object({
+    text: z.string().optional(),
+    message: z.lazy(() => marshalChatMessageSchema).optional(),
+    index: z.number().int().optional(),
+    finishReason: z.string().optional(),
+    logprobs: z.number().int().optional(),
+  })
+  .transform(d => ({
+    text: d.text,
+    message: d.message,
+    index: d.index,
+    finishReason: d.finishReason,
+    logprobs: d.logprobs,
+  }));
+
+/** Converts ChatMessage messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ChatMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ChatMessage): string =>
+    jsonBigint.stringify(marshalChatMessageSchema.parse(message)),
+};
+
+/** Converts DataframeSplitInput messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DataframeSplitInput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DataframeSplitInput): string =>
+    jsonBigint.stringify(marshalDataframeSplitInputSchema.parse(message)),
+};
+
+/** Converts EmbeddingsV1ResponseEmbeddingElement messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EmbeddingsV1ResponseEmbeddingElement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EmbeddingsV1ResponseEmbeddingElement): string =>
+    jsonBigint.stringify(
+      marshalEmbeddingsV1ResponseEmbeddingElementSchema.parse(message)
+    ),
+};
+
+/** Converts ExternalModelUsageElement messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalModelUsageElement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalModelUsageElement): string =>
+    jsonBigint.stringify(marshalExternalModelUsageElementSchema.parse(message)),
+};
+
+/** Converts QueryEndpointRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryEndpointRequest): string =>
+    jsonBigint.stringify(marshalQueryEndpointRequestSchema.parse(message)),
+};
+
+/** Converts V1ResponseChoiceElement messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const V1ResponseChoiceElement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: V1ResponseChoiceElement): string =>
+    jsonBigint.stringify(marshalV1ResponseChoiceElementSchema.parse(message)),
+};

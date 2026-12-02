@@ -13,9 +13,6 @@ export {
   ServiceErrorCode,
   TimeoutAction,
   StatementStatus_State,
-} from './model';
-
-export type {
   BaseChunkInfo,
   CancelStatementRequest,
   CancelStatementResponse,

@@ -6,9 +6,8 @@
 
 export {DomainsClient} from './client';
 
-export {DomainIcon_Name} from './model';
-
-export type {
+export {
+  DomainIcon_Name,
   CreateDomainRequest,
   DeleteDomainRequest,
   Domain,

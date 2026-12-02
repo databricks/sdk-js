@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -108,6 +109,7 @@ export class VectorSearchClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -125,7 +127,7 @@ export class VectorSearchClient {
     req: CreateEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints`;
     const body = marshalRequest(req, marshalCreateEndpointRequestSchema);
     let resp: Endpoint | undefined;
@@ -142,7 +144,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -170,7 +172,7 @@ export class VectorSearchClient {
     req: CreateVectorIndexRequest,
     options?: CallOptions
   ): Promise<VectorIndex> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/indexes`;
     const body = marshalRequest(req, marshalCreateVectorIndexRequestSchema);
     let resp: VectorIndex | undefined;
@@ -187,7 +189,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalVectorIndexSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -202,12 +204,16 @@ export class VectorSearchClient {
     req: DeleteDataVectorIndexRequest,
     options?: CallOptions
   ): Promise<DeleteDataVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}/delete-data`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/delete-data`;
     const params = new URLSearchParams();
     if (req.primaryKeys !== undefined) {
       flattenQueryParams('primary_keys', req.primaryKeys, params);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteDataVectorIndexResponse | undefined;
@@ -227,7 +233,7 @@ export class VectorSearchClient {
         unmarshalDeleteDataVectorIndexResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -239,8 +245,11 @@ export class VectorSearchClient {
     req: DeleteEndpointRequest,
     options?: CallOptions
   ): Promise<DeleteEndpointResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}`;
     let resp: DeleteEndpointResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -255,7 +264,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteEndpointResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -267,8 +276,11 @@ export class VectorSearchClient {
     req: DeleteVectorIndexRequest,
     options?: CallOptions
   ): Promise<DeleteVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}`;
     let resp: DeleteVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -283,7 +295,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteVectorIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -295,8 +307,11 @@ export class VectorSearchClient {
     req: GetEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}`;
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -311,7 +326,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -323,8 +338,11 @@ export class VectorSearchClient {
     req: GetVectorIndexRequest,
     options?: CallOptions
   ): Promise<VectorIndex> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.ensureRerankerCompatible !== undefined) {
       params.append(
@@ -332,6 +350,7 @@ export class VectorSearchClient {
         String(req.ensureRerankerCompatible)
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: VectorIndex | undefined;
@@ -348,7 +367,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalVectorIndexSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -360,12 +379,13 @@ export class VectorSearchClient {
     req: ListEndpointsRequest,
     options?: CallOptions
   ): Promise<ListEndpointResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListEndpointResponse | undefined;
@@ -382,7 +402,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalListEndpointResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -411,7 +431,7 @@ export class VectorSearchClient {
     req: ListVectorIndexRequest,
     options?: CallOptions
   ): Promise<ListVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/indexes`;
     const params = new URLSearchParams();
     if (req.endpointName !== undefined) {
@@ -420,6 +440,7 @@ export class VectorSearchClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListVectorIndexResponse | undefined;
@@ -436,7 +457,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalListVectorIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -468,8 +489,11 @@ export class VectorSearchClient {
     req: PatchEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}`;
     const body = marshalRequest(req, marshalPatchEndpointRequestSchema);
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -485,7 +509,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -497,8 +521,11 @@ export class VectorSearchClient {
     req: PatchEndpointBudgetPolicyRequest,
     options?: CallOptions
   ): Promise<PatchEndpointBudgetPolicyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}/budget-policy`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/budget-policy`;
     const body = marshalRequest(
       req,
       marshalPatchEndpointBudgetPolicyRequestSchema
@@ -520,7 +547,7 @@ export class VectorSearchClient {
         unmarshalPatchEndpointBudgetPolicyResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -535,8 +562,11 @@ export class VectorSearchClient {
     req: QueryVectorIndexRequest,
     options?: CallOptions
   ): Promise<QueryVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}/query`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/query`;
     const body = marshalRequest(req, marshalQueryVectorIndexRequestSchema);
     let resp: QueryVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -552,7 +582,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalQueryVectorIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -564,8 +594,11 @@ export class VectorSearchClient {
     req: QueryVectorIndexNextPageRequest,
     options?: CallOptions
   ): Promise<QueryVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}/query-next-page`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/query-next-page`;
     const body = marshalRequest(
       req,
       marshalQueryVectorIndexNextPageRequestSchema
@@ -584,7 +617,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalQueryVectorIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -599,8 +632,11 @@ export class VectorSearchClient {
     req: RetrieveUserVisibleMetricsRequest,
     options?: CallOptions
   ): Promise<RetrieveUserVisibleMetricsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}/metrics`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/metrics`;
     const body = marshalRequest(
       req,
       marshalRetrieveUserVisibleMetricsRequestSchema
@@ -622,7 +658,7 @@ export class VectorSearchClient {
         unmarshalRetrieveUserVisibleMetricsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -637,8 +673,11 @@ export class VectorSearchClient {
     req: ScanVectorIndexRequest,
     options?: CallOptions
   ): Promise<ScanVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}/scan`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/scan`;
     const body = marshalRequest(req, marshalScanVectorIndexRequestSchema);
     let resp: ScanVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -654,7 +693,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalScanVectorIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -666,8 +705,11 @@ export class VectorSearchClient {
     req: StartEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}/start`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/start`;
     const body = marshalRequest(req, marshalStartEndpointRequestSchema);
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -683,7 +725,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -698,8 +740,11 @@ export class VectorSearchClient {
     req: StopEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}/stop`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/stop`;
     const body = marshalRequest(req, marshalStopEndpointRequestSchema);
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -715,7 +760,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -730,8 +775,11 @@ export class VectorSearchClient {
     req: SyncVectorIndexRequest,
     options?: CallOptions
   ): Promise<SyncVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}/sync`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/sync`;
     const body = marshalRequest(req, marshalSyncVectorIndexRequestSchema);
     let resp: SyncVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -747,7 +795,7 @@ export class VectorSearchClient {
       });
       resp = parseResponse(respBody, unmarshalSyncVectorIndexResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -759,8 +807,11 @@ export class VectorSearchClient {
     req: UpdateEndpointCustomTagsRequest,
     options?: CallOptions
   ): Promise<UpdateEndpointCustomTagsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/endpoints/${req.name ?? ''}/tags`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/tags`;
     const body = marshalRequest(
       req,
       marshalUpdateEndpointCustomTagsRequestSchema
@@ -782,7 +833,7 @@ export class VectorSearchClient {
         unmarshalUpdateEndpointCustomTagsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -798,8 +849,11 @@ export class VectorSearchClient {
     req: UpsertDataVectorIndexRequest,
     options?: CallOptions
   ): Promise<UpsertDataVectorIndexResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/vector-search/indexes/${req.name ?? ''}/upsert-data`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/upsert-data`;
     const body = marshalRequest(req, marshalUpsertDataVectorIndexRequestSchema);
     let resp: UpsertDataVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -818,7 +872,7 @@ export class VectorSearchClient {
         unmarshalUpsertDataVectorIndexResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -1,7 +1,11 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
 import {Temporal} from '@js-temporal/polyfill';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 /** The state of an online table. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -262,13 +266,15 @@ export const unmarshalContinuousUpdateStatusSchema: z.ZodType<ContinuousUpdateSt
   z
     .object({
       last_processed_commit_version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       initial_pipeline_sync_progress: z
         .lazy(() => unmarshalPipelineProgressSchema)
         .nullish()
@@ -280,25 +286,66 @@ export const unmarshalContinuousUpdateStatusSchema: z.ZodType<ContinuousUpdateSt
       initialPipelineSyncProgress: d.initial_pipeline_sync_progress,
     }));
 
+export const unmarshalCreateOnlineTableRequestSchema: z.ZodType<CreateOnlineTableRequest> =
+  z
+    .object({
+      table: z
+        .lazy(() => unmarshalOnlineTableSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      table: d.table,
+    }));
+
+export const unmarshalDeleteOnlineTableRequestSchema: z.ZodType<DeleteOnlineTableRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalFailedStatusSchema: z.ZodType<FailedStatus> = z
   .object({
     last_processed_commit_version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     timestamp: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     lastProcessedCommitVersion: d.last_processed_commit_version,
     timestamp: d.timestamp,
   }));
 
+export const unmarshalGetOnlineTableRequestSchema: z.ZodType<GetOnlineTableRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalOnlineTableSchema: z.ZodType<OnlineTable> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     spec: z
       .lazy(() => unmarshalOnlineTableSpecSchema)
       .nullish()
@@ -307,8 +354,14 @@ export const unmarshalOnlineTableSchema: z.ZodType<OnlineTable> = z
       .lazy(() => unmarshalOnlineTableStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    table_serving_url: z.string().optional(),
-    unity_catalog_provisioning_state: z.string().optional(),
+    table_serving_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    unity_catalog_provisioning_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -322,15 +375,32 @@ export const unmarshalOnlineTableSpecSchema: z.ZodType<OnlineTableSpec> = z
   .object({
     run_continuously: z
       .lazy(() => unmarshalOnlineTableSpec_ContinuousSchedulingPolicySchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_triggered: z
       .lazy(() => unmarshalOnlineTableSpec_TriggeredSchedulingPolicySchema)
-      .optional(),
-    source_table_full_name: z.string().optional(),
-    primary_key_columns: z.array(z.string()).optional(),
-    timeseries_key: z.string().optional(),
-    perform_full_copy: z.boolean().optional(),
-    pipeline_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_table_full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    primary_key_columns: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    timeseries_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    perform_full_copy: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -365,18 +435,30 @@ export const unmarshalOnlineTableSpec_TriggeredSchedulingPolicySchema: z.ZodType
 
 export const unmarshalOnlineTableStatusSchema: z.ZodType<OnlineTableStatus> = z
   .object({
-    detailed_state: z.string().optional(),
-    message: z.string().optional(),
+    detailed_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     provisioning_status: z
       .lazy(() => unmarshalProvisioningStatusSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     continuous_update_status: z
       .lazy(() => unmarshalContinuousUpdateStatusSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     triggered_update_status: z
       .lazy(() => unmarshalTriggeredUpdateStatusSchema)
-      .optional(),
-    failed_status: z.lazy(() => unmarshalFailedStatusSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    failed_status: z
+      .lazy(() => unmarshalFailedStatusSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -415,19 +497,30 @@ export const unmarshalOnlineTableStatusSchema: z.ZodType<OnlineTableStatus> = z
 export const unmarshalPipelineProgressSchema: z.ZodType<PipelineProgress> = z
   .object({
     latest_version_currently_processing: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     synced_row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     total_row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    sync_progress_completion: z.number().optional(),
-    estimated_completion_time_seconds: z.number().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    sync_progress_completion: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    estimated_completion_time_seconds: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     latestVersionCurrentlyProcessing: d.latest_version_currently_processing,
@@ -436,6 +529,9 @@ export const unmarshalPipelineProgressSchema: z.ZodType<PipelineProgress> = z
     syncProgressCompletion: d.sync_progress_completion,
     estimatedCompletionTimeSeconds: d.estimated_completion_time_seconds,
   }));
+
+export const unmarshalProvisioningInfoSchema: z.ZodType<ProvisioningInfo> =
+  z.object({});
 
 export const unmarshalProvisioningStatusSchema: z.ZodType<ProvisioningStatus> =
   z
@@ -453,13 +549,15 @@ export const unmarshalTriggeredUpdateStatusSchema: z.ZodType<TriggeredUpdateStat
   z
     .object({
       last_processed_commit_version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       triggered_update_progress: z
         .lazy(() => unmarshalPipelineProgressSchema)
         .nullish()
@@ -488,6 +586,22 @@ export const marshalContinuousUpdateStatusSchema: z.ZodType = z
     initial_pipeline_sync_progress: d.initialPipelineSyncProgress,
   }));
 
+export const marshalCreateOnlineTableRequestSchema: z.ZodType = z
+  .object({
+    table: z.lazy(() => marshalOnlineTableSchema).optional(),
+  })
+  .transform(d => ({
+    table: d.table,
+  }));
+
+export const marshalDeleteOnlineTableRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalFailedStatusSchema: z.ZodType = z
   .object({
     lastProcessedCommitVersion: z.bigint().optional(),
@@ -499,6 +613,14 @@ export const marshalFailedStatusSchema: z.ZodType = z
   .transform(d => ({
     last_processed_commit_version: d.lastProcessedCommitVersion,
     timestamp: d.timestamp,
+  }));
+
+export const marshalGetOnlineTableRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
   }));
 
 export const marshalOnlineTableSchema: z.ZodType = z
@@ -625,6 +747,8 @@ export const marshalPipelineProgressSchema: z.ZodType = z
     estimated_completion_time_seconds: d.estimatedCompletionTimeSeconds,
   }));
 
+export const marshalProvisioningInfoSchema: z.ZodType = z.object({});
+
 export const marshalProvisioningStatusSchema: z.ZodType = z
   .object({
     initialPipelineSyncProgress: z
@@ -651,3 +775,119 @@ export const marshalTriggeredUpdateStatusSchema: z.ZodType = z
     timestamp: d.timestamp,
     triggered_update_progress: d.triggeredUpdateProgress,
   }));
+
+/** Converts ContinuousUpdateStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContinuousUpdateStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContinuousUpdateStatus): string =>
+    jsonBigint.stringify(marshalContinuousUpdateStatusSchema.parse(message)),
+};
+
+/** Converts CreateOnlineTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateOnlineTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateOnlineTableRequest): string =>
+    jsonBigint.stringify(marshalCreateOnlineTableRequestSchema.parse(message)),
+};
+
+/** Converts DeleteOnlineTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteOnlineTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteOnlineTableRequest): string =>
+    jsonBigint.stringify(marshalDeleteOnlineTableRequestSchema.parse(message)),
+};
+
+/** Converts FailedStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FailedStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FailedStatus): string =>
+    jsonBigint.stringify(marshalFailedStatusSchema.parse(message)),
+};
+
+/** Converts GetOnlineTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetOnlineTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetOnlineTableRequest): string =>
+    jsonBigint.stringify(marshalGetOnlineTableRequestSchema.parse(message)),
+};
+
+/** Converts OnlineTable messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OnlineTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OnlineTable): string =>
+    jsonBigint.stringify(marshalOnlineTableSchema.parse(message)),
+};
+
+/** Converts OnlineTableSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OnlineTableSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OnlineTableSpec): string =>
+    jsonBigint.stringify(marshalOnlineTableSpecSchema.parse(message)),
+};
+
+/** Converts OnlineTableSpec_ContinuousSchedulingPolicy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OnlineTableSpec_ContinuousSchedulingPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OnlineTableSpec_ContinuousSchedulingPolicy): string =>
+    jsonBigint.stringify(
+      marshalOnlineTableSpec_ContinuousSchedulingPolicySchema.parse(message)
+    ),
+};
+
+/** Converts OnlineTableSpec_TriggeredSchedulingPolicy messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OnlineTableSpec_TriggeredSchedulingPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OnlineTableSpec_TriggeredSchedulingPolicy): string =>
+    jsonBigint.stringify(
+      marshalOnlineTableSpec_TriggeredSchedulingPolicySchema.parse(message)
+    ),
+};
+
+/** Converts OnlineTableStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OnlineTableStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OnlineTableStatus): string =>
+    jsonBigint.stringify(marshalOnlineTableStatusSchema.parse(message)),
+};
+
+/** Converts PipelineProgress messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PipelineProgress = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PipelineProgress): string =>
+    jsonBigint.stringify(marshalPipelineProgressSchema.parse(message)),
+};
+
+/** Converts ProvisioningInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProvisioningInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProvisioningInfo): string =>
+    jsonBigint.stringify(marshalProvisioningInfoSchema.parse(message)),
+};
+
+/** Converts ProvisioningStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProvisioningStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProvisioningStatus): string =>
+    jsonBigint.stringify(marshalProvisioningStatusSchema.parse(message)),
+};
+
+/** Converts TriggeredUpdateStatus messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggeredUpdateStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggeredUpdateStatus): string =>
+    jsonBigint.stringify(marshalTriggeredUpdateStatusSchema.parse(message)),
+};

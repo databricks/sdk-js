@@ -1,6 +1,10 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that preserves int64 precision, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ColumnTypeName = {
@@ -1034,17 +1038,54 @@ export interface UpdateTableResponse {}
 
 export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
   .object({
-    name: z.string().optional(),
-    type_text: z.string().optional(),
-    type_name: z.string().optional(),
-    position: z.number().optional(),
-    type_precision: z.number().optional(),
-    type_scale: z.number().optional(),
-    type_interval_type: z.string().optional(),
-    type_json: z.string().optional(),
-    comment: z.string().optional(),
-    nullable: z.boolean().optional(),
-    partition_index: z.number().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    position: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_precision: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_scale: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_interval_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_json: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    nullable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    partition_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     mask: z
       .lazy(() => unmarshalColumnMaskSchema)
       .nullish()
@@ -1067,11 +1108,18 @@ export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
 
 export const unmarshalColumnMaskSchema: z.ZodType<ColumnMask> = z
   .object({
-    function_name: z.string().optional(),
-    using_column_names: z.array(z.string()).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    using_column_names: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     using_arguments: z
       .array(z.lazy(() => unmarshalPolicyFunctionArgumentSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
@@ -1082,23 +1130,256 @@ export const unmarshalColumnMaskSchema: z.ZodType<ColumnMask> = z
 export const unmarshalConnectionDependencySchema: z.ZodType<ConnectionDependency> =
   z
     .object({
-      connection_name: z.string().optional(),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       connectionName: d.connection_name,
     }));
 
+export const unmarshalCreateTableConstraintRequestSchema: z.ZodType<CreateTableConstraintRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      constraint: z
+        .lazy(() => unmarshalTableConstraintSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      constraint: d.constraint,
+    }));
+
+export const unmarshalCreateTableRequestSchema: z.ZodType<CreateTableRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_source_format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view_definition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view_dependencies: z
+        .lazy(() => unmarshalDependencyListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_constraints: z
+        .array(z.lazy(() => unmarshalTableConstraintSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      row_filter: z
+        .lazy(() => unmarshalRowFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_predictive_optimization: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_access_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_runtime_properties_kvpairs: z
+        .lazy(() => unmarshalDeltaRuntimePropertiesKvPairsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      deleted_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_predictive_optimization_flag: z
+        .lazy(() => unmarshalEffectivePredictiveOptimizationFlagSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      access_point: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      encryption_details: z
+        .lazy(() => unmarshalEncryptionDetailsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_kind_manifest: z
+        .lazy(() => unmarshalSecurableKindManifestSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      tableType: d.table_type,
+      dataSourceFormat: d.data_source_format,
+      storageLocation: d.storage_location,
+      viewDefinition: d.view_definition,
+      viewDependencies: d.view_dependencies,
+      sqlPath: d.sql_path,
+      owner: d.owner,
+      comment: d.comment,
+      storageCredentialName: d.storage_credential_name,
+      tableConstraints: d.table_constraints,
+      rowFilter: d.row_filter,
+      pipelineId: d.pipeline_id,
+      enablePredictiveOptimization: d.enable_predictive_optimization,
+      metastoreId: d.metastore_id,
+      fullName: d.full_name,
+      dataAccessConfigurationId: d.data_access_configuration_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      tableId: d.table_id,
+      deltaRuntimePropertiesKvpairs: d.delta_runtime_properties_kvpairs,
+      deletedAt: d.deleted_at,
+      effectivePredictiveOptimizationFlag:
+        d.effective_predictive_optimization_flag,
+      accessPoint: d.access_point,
+      browseOnly: d.browse_only,
+      encryptionDetails: d.encryption_details,
+      securableKindManifest: d.securable_kind_manifest,
+      columns: d.columns,
+      properties: d.properties,
+    }));
+
 export const unmarshalCredentialDependencySchema: z.ZodType<CredentialDependency> =
   z
     .object({
-      credential_name: z.string().optional(),
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       credentialName: d.credential_name,
     }));
 
+export const unmarshalDeleteTableConstraintRequestSchema: z.ZodType<DeleteTableConstraintRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      constraint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cascade: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      constraintName: d.constraint_name,
+      cascade: d.cascade,
+    }));
+
 export const unmarshalDeleteTableConstraintResponseSchema: z.ZodType<DeleteTableConstraintResponse> =
   z.object({});
+
+export const unmarshalDeleteTableRequestSchema: z.ZodType<DeleteTableRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+    }));
 
 export const unmarshalDeleteTableResponseSchema: z.ZodType<DeleteTableResponse> =
   z.object({});
@@ -1106,7 +1387,10 @@ export const unmarshalDeleteTableResponseSchema: z.ZodType<DeleteTableResponse> 
 export const unmarshalDeltaRuntimePropertiesKvPairsSchema: z.ZodType<DeltaRuntimePropertiesKvPairs> =
   z
     .object({
-      delta_runtime_properties: z.record(z.string(), z.string()).optional(),
+      delta_runtime_properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       deltaRuntimeProperties: d.delta_runtime_properties,
@@ -1114,10 +1398,22 @@ export const unmarshalDeltaRuntimePropertiesKvPairsSchema: z.ZodType<DeltaRuntim
 
 export const unmarshalDependencySchema: z.ZodType<Dependency> = z
   .object({
-    table: z.lazy(() => unmarshalTableDependencySchema).optional(),
-    function: z.lazy(() => unmarshalFunctionDependencySchema).optional(),
-    connection: z.lazy(() => unmarshalConnectionDependencySchema).optional(),
-    credential: z.lazy(() => unmarshalCredentialDependencySchema).optional(),
+    table: z
+      .lazy(() => unmarshalTableDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    function: z
+      .lazy(() => unmarshalFunctionDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    connection: z
+      .lazy(() => unmarshalConnectionDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    credential: z
+      .lazy(() => unmarshalCredentialDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1141,7 +1437,10 @@ export const unmarshalDependencySchema: z.ZodType<Dependency> = z
 
 export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
   .object({
-    dependencies: z.array(z.lazy(() => unmarshalDependencySchema)).optional(),
+    dependencies: z
+      .array(z.lazy(() => unmarshalDependencySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dependencies: d.dependencies,
@@ -1150,9 +1449,18 @@ export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
 export const unmarshalEffectivePredictiveOptimizationFlagSchema: z.ZodType<EffectivePredictiveOptimizationFlag> =
   z
     .object({
-      value: z.string().optional(),
-      inherited_from_type: z.string().optional(),
-      inherited_from_name: z.string().optional(),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      inherited_from_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      inherited_from_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       value: d.value,
@@ -1164,7 +1472,8 @@ export const unmarshalEncryptionDetailsSchema: z.ZodType<EncryptionDetails> = z
   .object({
     sse_encryption_details: z
       .lazy(() => unmarshalSseEncryptionDetailsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     encryptionDetailsType:
@@ -1179,11 +1488,26 @@ export const unmarshalEncryptionDetailsSchema: z.ZodType<EncryptionDetails> = z
 export const unmarshalForeignKeyConstraintSchema: z.ZodType<ForeignKeyConstraint> =
   z
     .object({
-      name: z.string().optional(),
-      child_columns: z.array(z.string()).optional(),
-      parent_table: z.string().optional(),
-      parent_columns: z.array(z.string()).optional(),
-      rely: z.boolean().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      child_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      rely: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1196,28 +1520,159 @@ export const unmarshalForeignKeyConstraintSchema: z.ZodType<ForeignKeyConstraint
 export const unmarshalFunctionDependencySchema: z.ZodType<FunctionDependency> =
   z
     .object({
-      function_full_name: z.string().optional(),
+      function_full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       functionFullName: d.function_full_name,
     }));
 
+export const unmarshalGetTableRequestSchema: z.ZodType<GetTableRequest> = z
+  .object({
+    full_name_arg: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_delta_metadata: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_browse: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_manifest_capabilities: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    fullNameArg: d.full_name_arg,
+    includeDeltaMetadata: d.include_delta_metadata,
+    includeBrowse: d.include_browse,
+    includeManifestCapabilities: d.include_manifest_capabilities,
+  }));
+
+export const unmarshalListTableSummariesRequestSchema: z.ZodType<ListTableSummariesRequest> =
+  z
+    .object({
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name_pattern: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_name_pattern: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_manifest_capabilities: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      catalogName: d.catalog_name,
+      schemaNamePattern: d.schema_name_pattern,
+      tableNamePattern: d.table_name_pattern,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+      includeManifestCapabilities: d.include_manifest_capabilities,
+    }));
+
 export const unmarshalListTableSummariesResponseSchema: z.ZodType<ListTableSummariesResponse> =
   z
     .object({
-      tables: z.array(z.lazy(() => unmarshalTableSummarySchema)).optional(),
-      next_page_token: z.string().optional(),
+      tables: z
+        .array(z.lazy(() => unmarshalTableSummarySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tables: d.tables,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListTablesRequestSchema: z.ZodType<ListTablesRequest> = z
+  .object({
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_results: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    omit_columns: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    omit_properties: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    omit_username: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_browse: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_manifest_capabilities: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    catalogName: d.catalog_name,
+    schemaName: d.schema_name,
+    maxResults: d.max_results,
+    pageToken: d.page_token,
+    omitColumns: d.omit_columns,
+    omitProperties: d.omit_properties,
+    omitUsername: d.omit_username,
+    includeBrowse: d.include_browse,
+    includeManifestCapabilities: d.include_manifest_capabilities,
+  }));
+
 export const unmarshalListTablesResponseSchema: z.ZodType<ListTablesResponse> =
   z
     .object({
-      tables: z.array(z.lazy(() => unmarshalTableInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      tables: z
+        .array(z.lazy(() => unmarshalTableInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tables: d.tables,
@@ -1227,7 +1682,10 @@ export const unmarshalListTablesResponseSchema: z.ZodType<ListTablesResponse> =
 export const unmarshalNamedTableConstraintSchema: z.ZodType<NamedTableConstraint> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1235,20 +1693,62 @@ export const unmarshalNamedTableConstraintSchema: z.ZodType<NamedTableConstraint
 
 export const unmarshalOptionSpecSchema: z.ZodType<OptionSpec> = z
   .object({
-    name: z.string().optional(),
-    type: z.string().optional(),
-    default_value: z.string().optional(),
-    allowed_values: z.array(z.string()).optional(),
-    hint: z.string().optional(),
-    description: z.string().optional(),
-    is_required: z.boolean().optional(),
-    is_secret: z.boolean().optional(),
-    is_hidden: z.boolean().optional(),
-    is_updatable: z.boolean().optional(),
-    oauth_stage: z.string().optional(),
-    is_loggable: z.boolean().optional(),
-    is_creatable: z.boolean().optional(),
-    is_copiable: z.boolean().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    allowed_values: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    hint: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_required: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_secret: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_hidden: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_updatable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    oauth_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_loggable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_creatable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_copiable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1270,8 +1770,14 @@ export const unmarshalOptionSpecSchema: z.ZodType<OptionSpec> = z
 export const unmarshalPolicyFunctionArgumentSchema: z.ZodType<PolicyFunctionArgument> =
   z
     .object({
-      column: z.string().optional(),
-      constant: z.string().optional(),
+      column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      constant: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d => [d.column, d.constant].filter(v => v !== undefined).length <= 1,
@@ -1289,10 +1795,22 @@ export const unmarshalPolicyFunctionArgumentSchema: z.ZodType<PolicyFunctionArgu
 export const unmarshalPrimaryKeyConstraintSchema: z.ZodType<PrimaryKeyConstraint> =
   z
     .object({
-      name: z.string().optional(),
-      child_columns: z.array(z.string()).optional(),
-      timeseries_columns: z.array(z.string()).optional(),
-      rely: z.boolean().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      child_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      timeseries_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      rely: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1303,11 +1821,18 @@ export const unmarshalPrimaryKeyConstraintSchema: z.ZodType<PrimaryKeyConstraint
 
 export const unmarshalRowFilterSchema: z.ZodType<RowFilter> = z
   .object({
-    function_name: z.string().optional(),
-    input_column_names: z.array(z.string()).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_column_names: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     input_arguments: z
       .array(z.lazy(() => unmarshalPolicyFunctionArgumentSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
@@ -1318,11 +1843,26 @@ export const unmarshalRowFilterSchema: z.ZodType<RowFilter> = z
 export const unmarshalSecurableKindManifestSchema: z.ZodType<SecurableKindManifest> =
   z
     .object({
-      securable_type: z.string().optional(),
-      securable_kind: z.string().optional(),
-      assignable_privileges: z.array(z.string()).optional(),
-      options: z.array(z.lazy(() => unmarshalOptionSpecSchema)).optional(),
-      capabilities: z.array(z.string()).optional(),
+      securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      assignable_privileges: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      options: z
+        .array(z.lazy(() => unmarshalOptionSpecSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      capabilities: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       securableType: d.securable_type,
@@ -1335,8 +1875,14 @@ export const unmarshalSecurableKindManifestSchema: z.ZodType<SecurableKindManife
 export const unmarshalSseEncryptionDetailsSchema: z.ZodType<SseEncryptionDetails> =
   z
     .object({
-      algorithm: z.string().optional(),
-      aws_kms_key_arn: z.string().optional(),
+      algorithm: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_kms_key_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       algorithm: d.algorithm,
@@ -1347,13 +1893,16 @@ export const unmarshalTableConstraintSchema: z.ZodType<TableConstraint> = z
   .object({
     primary_key_constraint: z
       .lazy(() => unmarshalPrimaryKeyConstraintSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     foreign_key_constraint: z
       .lazy(() => unmarshalForeignKeyConstraintSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     named_table_constraint: z
       .lazy(() => unmarshalNamedTableConstraintSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1386,16 +1935,34 @@ export const unmarshalTableConstraintSchema: z.ZodType<TableConstraint> = z
 
 export const unmarshalTableDependencySchema: z.ZodType<TableDependency> = z
   .object({
-    table_full_name: z.string().optional(),
+    table_full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tableFullName: d.table_full_name,
   }));
 
+export const unmarshalTableExistsRequestSchema: z.ZodType<TableExistsRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+    }));
+
 export const unmarshalTableExistsResponseSchema: z.ZodType<TableExistsResponse> =
   z
     .object({
-      table_exists: z.boolean().optional(),
+      table_exists: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tableExists: d.table_exists,
@@ -1403,58 +1970,125 @@ export const unmarshalTableExistsResponseSchema: z.ZodType<TableExistsResponse> 
 
 export const unmarshalTableInfoSchema: z.ZodType<TableInfo> = z
   .object({
-    name: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    table_type: z.string().optional(),
-    data_source_format: z.string().optional(),
-    storage_location: z.string().optional(),
-    view_definition: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_source_format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    view_definition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     view_dependencies: z
       .lazy(() => unmarshalDependencyListSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    sql_path: z.string().optional(),
-    owner: z.string().optional(),
-    comment: z.string().optional(),
-    storage_credential_name: z.string().optional(),
+    sql_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_credential_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     table_constraints: z
       .array(z.lazy(() => unmarshalTableConstraintSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     row_filter: z
       .lazy(() => unmarshalRowFilterSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    pipeline_id: z.string().optional(),
-    enable_predictive_optimization: z.string().optional(),
-    metastore_id: z.string().optional(),
-    full_name: z.string().optional(),
-    data_access_configuration_id: z.string().optional(),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_predictive_optimization: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_access_configuration_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    table_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     delta_runtime_properties_kvpairs: z
       .lazy(() => unmarshalDeltaRuntimePropertiesKvPairsSchema)
       .nullish()
       .transform(v => v ?? undefined),
     deleted_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_predictive_optimization_flag: z
       .lazy(() => unmarshalEffectivePredictiveOptimizationFlagSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    access_point: z.string().optional(),
-    browse_only: z.boolean().optional(),
+    access_point: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    browse_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     encryption_details: z
       .lazy(() => unmarshalEncryptionDetailsSchema)
       .nullish()
@@ -1463,8 +2097,14 @@ export const unmarshalTableInfoSchema: z.ZodType<TableInfo> = z
       .lazy(() => unmarshalSecurableKindManifestSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
-    properties: z.record(z.string(), z.string()).optional(),
+    columns: z
+      .array(z.lazy(() => unmarshalColumnInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    properties: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1505,8 +2145,14 @@ export const unmarshalTableInfoSchema: z.ZodType<TableInfo> = z
 
 export const unmarshalTableSummarySchema: z.ZodType<TableSummary> = z
   .object({
-    full_name: z.string().optional(),
-    table_type: z.string().optional(),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     securable_kind_manifest: z
       .lazy(() => unmarshalSecurableKindManifestSchema)
       .nullish()
@@ -1518,6 +2164,187 @@ export const unmarshalTableSummarySchema: z.ZodType<TableSummary> = z
     securableKindManifest: d.securable_kind_manifest,
   }));
 
+export const unmarshalUpdateTableRequestSchema: z.ZodType<UpdateTableRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_source_format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view_definition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view_dependencies: z
+        .lazy(() => unmarshalDependencyListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_constraints: z
+        .array(z.lazy(() => unmarshalTableConstraintSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      row_filter: z
+        .lazy(() => unmarshalRowFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_predictive_optimization: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_access_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_runtime_properties_kvpairs: z
+        .lazy(() => unmarshalDeltaRuntimePropertiesKvPairsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      deleted_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_predictive_optimization_flag: z
+        .lazy(() => unmarshalEffectivePredictiveOptimizationFlagSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      access_point: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      encryption_details: z
+        .lazy(() => unmarshalEncryptionDetailsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_kind_manifest: z
+        .lazy(() => unmarshalSecurableKindManifestSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      name: d.name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      tableType: d.table_type,
+      dataSourceFormat: d.data_source_format,
+      storageLocation: d.storage_location,
+      viewDefinition: d.view_definition,
+      viewDependencies: d.view_dependencies,
+      sqlPath: d.sql_path,
+      owner: d.owner,
+      comment: d.comment,
+      storageCredentialName: d.storage_credential_name,
+      tableConstraints: d.table_constraints,
+      rowFilter: d.row_filter,
+      pipelineId: d.pipeline_id,
+      enablePredictiveOptimization: d.enable_predictive_optimization,
+      metastoreId: d.metastore_id,
+      fullName: d.full_name,
+      dataAccessConfigurationId: d.data_access_configuration_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      tableId: d.table_id,
+      deltaRuntimePropertiesKvpairs: d.delta_runtime_properties_kvpairs,
+      deletedAt: d.deleted_at,
+      effectivePredictiveOptimizationFlag:
+        d.effective_predictive_optimization_flag,
+      accessPoint: d.access_point,
+      browseOnly: d.browse_only,
+      encryptionDetails: d.encryption_details,
+      securableKindManifest: d.securable_kind_manifest,
+      columns: d.columns,
+      properties: d.properties,
+    }));
+
 export const unmarshalUpdateTableResponseSchema: z.ZodType<UpdateTableResponse> =
   z.object({});
 
@@ -1526,14 +2353,14 @@ export const marshalColumnInfoSchema: z.ZodType = z
     name: z.string().optional(),
     typeText: z.string().optional(),
     typeName: z.string().optional(),
-    position: z.number().optional(),
-    typePrecision: z.number().optional(),
-    typeScale: z.number().optional(),
+    position: z.number().int().optional(),
+    typePrecision: z.number().int().optional(),
+    typeScale: z.number().int().optional(),
     typeIntervalType: z.string().optional(),
     typeJson: z.string().optional(),
     comment: z.string().optional(),
     nullable: z.boolean().optional(),
-    partitionIndex: z.number().optional(),
+    partitionIndex: z.number().int().optional(),
     mask: z.lazy(() => marshalColumnMaskSchema).optional(),
   })
   .transform(d => ({
@@ -1672,6 +2499,32 @@ export const marshalCredentialDependencySchema: z.ZodType = z
     credential_name: d.credentialName,
   }));
 
+export const marshalDeleteTableConstraintRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    constraintName: z.string().optional(),
+    cascade: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    constraint_name: d.constraintName,
+    cascade: d.cascade,
+  }));
+
+export const marshalDeleteTableConstraintResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalDeleteTableRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+  }));
+
+export const marshalDeleteTableResponseSchema: z.ZodType = z.object({});
+
 export const marshalDeltaRuntimePropertiesKvPairsSchema: z.ZodType = z
   .object({
     deltaRuntimeProperties: z.record(z.string(), z.string()).optional(),
@@ -1769,6 +2622,82 @@ export const marshalFunctionDependencySchema: z.ZodType = z
   })
   .transform(d => ({
     function_full_name: d.functionFullName,
+  }));
+
+export const marshalGetTableRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    includeDeltaMetadata: z.boolean().optional(),
+    includeBrowse: z.boolean().optional(),
+    includeManifestCapabilities: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    include_delta_metadata: d.includeDeltaMetadata,
+    include_browse: d.includeBrowse,
+    include_manifest_capabilities: d.includeManifestCapabilities,
+  }));
+
+export const marshalListTableSummariesRequestSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaNamePattern: z.string().optional(),
+    tableNamePattern: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    includeManifestCapabilities: z.boolean().optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name_pattern: d.schemaNamePattern,
+    table_name_pattern: d.tableNamePattern,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+    include_manifest_capabilities: d.includeManifestCapabilities,
+  }));
+
+export const marshalListTableSummariesResponseSchema: z.ZodType = z
+  .object({
+    tables: z.array(z.lazy(() => marshalTableSummarySchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    tables: d.tables,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListTablesRequestSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    omitColumns: z.boolean().optional(),
+    omitProperties: z.boolean().optional(),
+    omitUsername: z.boolean().optional(),
+    includeBrowse: z.boolean().optional(),
+    includeManifestCapabilities: z.boolean().optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+    omit_columns: d.omitColumns,
+    omit_properties: d.omitProperties,
+    omit_username: d.omitUsername,
+    include_browse: d.includeBrowse,
+    include_manifest_capabilities: d.includeManifestCapabilities,
+  }));
+
+export const marshalListTablesResponseSchema: z.ZodType = z
+  .object({
+    tables: z.array(z.lazy(() => marshalTableInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    tables: d.tables,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalNamedTableConstraintSchema: z.ZodType = z
@@ -1920,6 +2849,117 @@ export const marshalTableDependencySchema: z.ZodType = z
     table_full_name: d.tableFullName,
   }));
 
+export const marshalTableExistsRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+  }));
+
+export const marshalTableExistsResponseSchema: z.ZodType = z
+  .object({
+    tableExists: z.boolean().optional(),
+  })
+  .transform(d => ({
+    table_exists: d.tableExists,
+  }));
+
+export const marshalTableInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    tableType: z.string().optional(),
+    dataSourceFormat: z.string().optional(),
+    storageLocation: z.string().optional(),
+    viewDefinition: z.string().optional(),
+    viewDependencies: z.lazy(() => marshalDependencyListSchema).optional(),
+    sqlPath: z.string().optional(),
+    owner: z.string().optional(),
+    comment: z.string().optional(),
+    storageCredentialName: z.string().optional(),
+    tableConstraints: z
+      .array(z.lazy(() => marshalTableConstraintSchema))
+      .optional(),
+    rowFilter: z.lazy(() => marshalRowFilterSchema).optional(),
+    pipelineId: z.string().optional(),
+    enablePredictiveOptimization: z.string().optional(),
+    metastoreId: z.string().optional(),
+    fullName: z.string().optional(),
+    dataAccessConfigurationId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    tableId: z.string().optional(),
+    deltaRuntimePropertiesKvpairs: z
+      .lazy(() => marshalDeltaRuntimePropertiesKvPairsSchema)
+      .optional(),
+    deletedAt: z.bigint().optional(),
+    effectivePredictiveOptimizationFlag: z
+      .lazy(() => marshalEffectivePredictiveOptimizationFlagSchema)
+      .optional(),
+    accessPoint: z.string().optional(),
+    browseOnly: z.boolean().optional(),
+    encryptionDetails: z.lazy(() => marshalEncryptionDetailsSchema).optional(),
+    securableKindManifest: z
+      .lazy(() => marshalSecurableKindManifestSchema)
+      .optional(),
+    columns: z.array(z.lazy(() => marshalColumnInfoSchema)).optional(),
+    properties: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    table_type: d.tableType,
+    data_source_format: d.dataSourceFormat,
+    storage_location: d.storageLocation,
+    view_definition: d.viewDefinition,
+    view_dependencies: d.viewDependencies,
+    sql_path: d.sqlPath,
+    owner: d.owner,
+    comment: d.comment,
+    storage_credential_name: d.storageCredentialName,
+    table_constraints: d.tableConstraints,
+    row_filter: d.rowFilter,
+    pipeline_id: d.pipelineId,
+    enable_predictive_optimization: d.enablePredictiveOptimization,
+    metastore_id: d.metastoreId,
+    full_name: d.fullName,
+    data_access_configuration_id: d.dataAccessConfigurationId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    table_id: d.tableId,
+    delta_runtime_properties_kvpairs: d.deltaRuntimePropertiesKvpairs,
+    deleted_at: d.deletedAt,
+    effective_predictive_optimization_flag:
+      d.effectivePredictiveOptimizationFlag,
+    access_point: d.accessPoint,
+    browse_only: d.browseOnly,
+    encryption_details: d.encryptionDetails,
+    securable_kind_manifest: d.securableKindManifest,
+    columns: d.columns,
+    properties: d.properties,
+  }));
+
+export const marshalTableSummarySchema: z.ZodType = z
+  .object({
+    fullName: z.string().optional(),
+    tableType: z.string().optional(),
+    securableKindManifest: z
+      .lazy(() => marshalSecurableKindManifestSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    full_name: d.fullName,
+    table_type: d.tableType,
+    securable_kind_manifest: d.securableKindManifest,
+  }));
+
 export const marshalUpdateTableRequestSchema: z.ZodType = z
   .object({
     fullNameArg: z.string().optional(),
@@ -2002,3 +3042,313 @@ export const marshalUpdateTableRequestSchema: z.ZodType = z
     columns: d.columns,
     properties: d.properties,
   }));
+
+export const marshalUpdateTableResponseSchema: z.ZodType = z.object({});
+
+/** Converts ColumnInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnInfo): string =>
+    jsonBigint.stringify(marshalColumnInfoSchema.parse(message)),
+};
+
+/** Converts ColumnMask messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnMask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnMask): string =>
+    jsonBigint.stringify(marshalColumnMaskSchema.parse(message)),
+};
+
+/** Converts ConnectionDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConnectionDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConnectionDependency): string =>
+    jsonBigint.stringify(marshalConnectionDependencySchema.parse(message)),
+};
+
+/** Converts CreateTableConstraintRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateTableConstraintRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateTableConstraintRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateTableConstraintRequestSchema.parse(message)
+    ),
+};
+
+/** Converts CreateTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateTableRequest): string =>
+    jsonBigint.stringify(marshalCreateTableRequestSchema.parse(message)),
+};
+
+/** Converts CredentialDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CredentialDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CredentialDependency): string =>
+    jsonBigint.stringify(marshalCredentialDependencySchema.parse(message)),
+};
+
+/** Converts DeleteTableConstraintRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTableConstraintRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTableConstraintRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteTableConstraintRequestSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteTableConstraintResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTableConstraintResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTableConstraintResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteTableConstraintResponseSchema.parse(message)
+    ),
+};
+
+/** Converts DeleteTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTableRequest): string =>
+    jsonBigint.stringify(marshalDeleteTableRequestSchema.parse(message)),
+};
+
+/** Converts DeleteTableResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTableResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTableResponse): string =>
+    jsonBigint.stringify(marshalDeleteTableResponseSchema.parse(message)),
+};
+
+/** Converts DeltaRuntimePropertiesKvPairs messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeltaRuntimePropertiesKvPairs = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeltaRuntimePropertiesKvPairs): string =>
+    jsonBigint.stringify(
+      marshalDeltaRuntimePropertiesKvPairsSchema.parse(message)
+    ),
+};
+
+/** Converts Dependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dependency): string =>
+    jsonBigint.stringify(marshalDependencySchema.parse(message)),
+};
+
+/** Converts DependencyList messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DependencyList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DependencyList): string =>
+    jsonBigint.stringify(marshalDependencyListSchema.parse(message)),
+};
+
+/** Converts EffectivePredictiveOptimizationFlag messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EffectivePredictiveOptimizationFlag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EffectivePredictiveOptimizationFlag): string =>
+    jsonBigint.stringify(
+      marshalEffectivePredictiveOptimizationFlagSchema.parse(message)
+    ),
+};
+
+/** Converts EncryptionDetails messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EncryptionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EncryptionDetails): string =>
+    jsonBigint.stringify(marshalEncryptionDetailsSchema.parse(message)),
+};
+
+/** Converts ForeignKeyConstraint messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ForeignKeyConstraint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ForeignKeyConstraint): string =>
+    jsonBigint.stringify(marshalForeignKeyConstraintSchema.parse(message)),
+};
+
+/** Converts FunctionDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionDependency): string =>
+    jsonBigint.stringify(marshalFunctionDependencySchema.parse(message)),
+};
+
+/** Converts GetTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetTableRequest): string =>
+    jsonBigint.stringify(marshalGetTableRequestSchema.parse(message)),
+};
+
+/** Converts ListTableSummariesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTableSummariesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTableSummariesRequest): string =>
+    jsonBigint.stringify(marshalListTableSummariesRequestSchema.parse(message)),
+};
+
+/** Converts ListTableSummariesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTableSummariesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTableSummariesResponse): string =>
+    jsonBigint.stringify(
+      marshalListTableSummariesResponseSchema.parse(message)
+    ),
+};
+
+/** Converts ListTablesRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTablesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTablesRequest): string =>
+    jsonBigint.stringify(marshalListTablesRequestSchema.parse(message)),
+};
+
+/** Converts ListTablesResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTablesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTablesResponse): string =>
+    jsonBigint.stringify(marshalListTablesResponseSchema.parse(message)),
+};
+
+/** Converts NamedTableConstraint messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NamedTableConstraint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NamedTableConstraint): string =>
+    jsonBigint.stringify(marshalNamedTableConstraintSchema.parse(message)),
+};
+
+/** Converts OptionSpec messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OptionSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OptionSpec): string =>
+    jsonBigint.stringify(marshalOptionSpecSchema.parse(message)),
+};
+
+/** Converts PolicyFunctionArgument messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PolicyFunctionArgument = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PolicyFunctionArgument): string =>
+    jsonBigint.stringify(marshalPolicyFunctionArgumentSchema.parse(message)),
+};
+
+/** Converts PrimaryKeyConstraint messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrimaryKeyConstraint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrimaryKeyConstraint): string =>
+    jsonBigint.stringify(marshalPrimaryKeyConstraintSchema.parse(message)),
+};
+
+/** Converts RowFilter messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RowFilter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RowFilter): string =>
+    jsonBigint.stringify(marshalRowFilterSchema.parse(message)),
+};
+
+/** Converts SecurableKindManifest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SecurableKindManifest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SecurableKindManifest): string =>
+    jsonBigint.stringify(marshalSecurableKindManifestSchema.parse(message)),
+};
+
+/** Converts SseEncryptionDetails messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SseEncryptionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SseEncryptionDetails): string =>
+    jsonBigint.stringify(marshalSseEncryptionDetailsSchema.parse(message)),
+};
+
+/** Converts TableConstraint messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableConstraint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableConstraint): string =>
+    jsonBigint.stringify(marshalTableConstraintSchema.parse(message)),
+};
+
+/** Converts TableDependency messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableDependency): string =>
+    jsonBigint.stringify(marshalTableDependencySchema.parse(message)),
+};
+
+/** Converts TableExistsRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableExistsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableExistsRequest): string =>
+    jsonBigint.stringify(marshalTableExistsRequestSchema.parse(message)),
+};
+
+/** Converts TableExistsResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableExistsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableExistsResponse): string =>
+    jsonBigint.stringify(marshalTableExistsResponseSchema.parse(message)),
+};
+
+/** Converts TableInfo messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableInfo): string =>
+    jsonBigint.stringify(marshalTableInfoSchema.parse(message)),
+};
+
+/** Converts TableSummary messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableSummary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableSummary): string =>
+    jsonBigint.stringify(marshalTableSummarySchema.parse(message)),
+};
+
+/** Converts UpdateTableRequest messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateTableRequest): string =>
+    jsonBigint.stringify(marshalUpdateTableRequestSchema.parse(message)),
+};
+
+/** Converts UpdateTableResponse messages to the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateTableResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateTableResponse): string =>
+    jsonBigint.stringify(marshalUpdateTableResponseSchema.parse(message)),
+};
