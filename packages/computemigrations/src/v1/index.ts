@@ -10,9 +10,6 @@ export {
   Migration_AssetType,
   Migration_Initiator_Role,
   Migration_State,
-} from './model';
-
-export type {
   ApproveMigrationExecutionRequest,
   ApproveMigrationTranslationRequest,
   BakingConfig,

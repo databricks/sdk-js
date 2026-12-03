@@ -6,9 +6,9 @@
 
 export {KnowledgeClient} from './client';
 
-export {AssetType, State} from './model';
-
-export type {
+export {
+  AssetType,
+  State,
   AssetLink,
   CreateAssetLinkRequest,
   CreatePageRequest,

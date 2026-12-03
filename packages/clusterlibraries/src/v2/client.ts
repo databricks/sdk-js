@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -55,6 +55,7 @@ export class ClusterLibrariesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -76,7 +77,7 @@ export class ClusterLibrariesClient {
     _req: ListAllClusterLibraryStatusesRequest,
     options?: CallOptions
   ): Promise<ListAllClusterLibraryStatusesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/libraries/all-cluster-statuses`;
     let resp: ListAllClusterLibraryStatusesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -95,7 +96,7 @@ export class ClusterLibrariesClient {
         unmarshalListAllClusterLibraryStatusesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -115,12 +116,13 @@ export class ClusterLibrariesClient {
     req: ClusterStatusRequest,
     options?: CallOptions
   ): Promise<ClusterLibraryStatuses> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/libraries/cluster-status`;
     const params = new URLSearchParams();
     if (req.clusterId !== undefined) {
       params.append('cluster_id', req.clusterId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ClusterLibraryStatuses | undefined;
@@ -137,7 +139,7 @@ export class ClusterLibrariesClient {
       });
       resp = parseResponse(respBody, unmarshalClusterLibraryStatusesSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -152,7 +154,7 @@ export class ClusterLibrariesClient {
     req: InstallLibrariesRequest,
     options?: CallOptions
   ): Promise<InstallLibrariesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/libraries/install`;
     const body = marshalRequest(req, marshalInstallLibrariesRequestSchema);
     let resp: InstallLibrariesResponse | undefined;
@@ -169,7 +171,7 @@ export class ClusterLibrariesClient {
       });
       resp = parseResponse(respBody, unmarshalInstallLibrariesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -184,7 +186,7 @@ export class ClusterLibrariesClient {
     req: UninstallLibrariesRequest,
     options?: CallOptions
   ): Promise<UninstallLibrariesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/libraries/uninstall`;
     const body = marshalRequest(req, marshalUninstallLibrariesRequestSchema);
     let resp: UninstallLibrariesResponse | undefined;
@@ -201,7 +203,7 @@ export class ClusterLibrariesClient {
       });
       resp = parseResponse(respBody, unmarshalUninstallLibrariesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

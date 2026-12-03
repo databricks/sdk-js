@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -83,6 +84,7 @@ export class OAuthClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -114,7 +116,7 @@ export class OAuthClient {
     req: ExchangeTokenExchangeRequest,
     options?: CallOptions
   ): Promise<ExchangeTokenExchangeRequest_Response> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/credentials-manager/exchange-tokens/token`;
     const body = marshalRequest(req, marshalExchangeTokenExchangeRequestSchema);
     let resp: ExchangeTokenExchangeRequest_Response | undefined;
@@ -134,7 +136,7 @@ export class OAuthClient {
         unmarshalExchangeTokenExchangeRequest_ResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -150,8 +152,11 @@ export class OAuthClient {
     req: CreateCustomOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<CustomOAuthAppIntegrationSecret> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/custom-app-integrations`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/custom-app-integrations`;
     const body = marshalRequest(
       req,
       marshalCreateCustomOAuthAppIntegrationRequestSchema
@@ -170,7 +175,7 @@ export class OAuthClient {
         unmarshalCustomOAuthAppIntegrationSecretSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -186,8 +191,11 @@ export class OAuthClient {
     req: CreatePublishedOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<CreatePublishedOAuthAppIntegrationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/published-app-integrations`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-app-integrations`;
     const body = marshalRequest(
       req,
       marshalCreatePublishedOAuthAppIntegrationRequestSchema
@@ -206,7 +214,7 @@ export class OAuthClient {
         unmarshalCreatePublishedOAuthAppIntegrationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -221,8 +229,11 @@ export class OAuthClient {
     req: DeleteCustomOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<DeleteCustomOAuthAppIntegrationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/custom-app-integrations/${req.integrationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/custom-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     let resp: DeleteCustomOAuthAppIntegrationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -237,7 +248,7 @@ export class OAuthClient {
         unmarshalDeleteCustomOAuthAppIntegrationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -252,8 +263,11 @@ export class OAuthClient {
     req: DeletePublishedOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<DeletePublishedOAuthAppIntegrationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/published-app-integrations/${req.integrationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     let resp: DeletePublishedOAuthAppIntegrationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -268,7 +282,7 @@ export class OAuthClient {
         unmarshalDeletePublishedOAuthAppIntegrationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -280,8 +294,11 @@ export class OAuthClient {
     req: GetCustomOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<CustomOAuthAppIntegration> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/custom-app-integrations/${req.integrationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/custom-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     let resp: CustomOAuthAppIntegration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -293,7 +310,7 @@ export class OAuthClient {
       });
       resp = parseResponse(respBody, unmarshalCustomOAuthAppIntegrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -305,8 +322,11 @@ export class OAuthClient {
     req: GetPublishedOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<PublishedOAuthAppIntegration> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/published-app-integrations/${req.integrationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     let resp: PublishedOAuthAppIntegration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -321,7 +341,7 @@ export class OAuthClient {
         unmarshalPublishedOAuthAppIntegrationSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -333,8 +353,11 @@ export class OAuthClient {
     req: ListCustomOAuthAppIntegrationsRequest,
     options?: CallOptions
   ): Promise<ListCustomOAuthAppIntegrationsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/custom-app-integrations`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/custom-app-integrations`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -348,6 +371,7 @@ export class OAuthClient {
         String(req.includeCreatorUsername)
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCustomOAuthAppIntegrationsResponse | undefined;
@@ -364,7 +388,7 @@ export class OAuthClient {
         unmarshalListCustomOAuthAppIntegrationsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -393,8 +417,11 @@ export class OAuthClient {
     req: ListPublishedOAuthAppIntegrationsRequest,
     options?: CallOptions
   ): Promise<ListPublishedOAuthAppIntegrationsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/published-app-integrations`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-app-integrations`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -402,6 +429,7 @@ export class OAuthClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPublishedOAuthAppIntegrationsResponse | undefined;
@@ -418,7 +446,7 @@ export class OAuthClient {
         unmarshalListPublishedOAuthAppIntegrationsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -450,8 +478,11 @@ export class OAuthClient {
     req: ListPublishedOAuthAppsRequest,
     options?: CallOptions
   ): Promise<ListPublishedOAuthAppsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/published-apps`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-apps`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -459,6 +490,7 @@ export class OAuthClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPublishedOAuthAppsResponse | undefined;
@@ -475,7 +507,7 @@ export class OAuthClient {
         unmarshalListPublishedOAuthAppsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -507,8 +539,11 @@ export class OAuthClient {
     req: UpdateCustomOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<UpdateCustomOAuthAppIntegrationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/custom-app-integrations/${req.integrationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/custom-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     const body = marshalRequest(
       req,
       marshalUpdateCustomOAuthAppIntegrationRequestSchema
@@ -527,7 +562,7 @@ export class OAuthClient {
         unmarshalUpdateCustomOAuthAppIntegrationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -542,8 +577,11 @@ export class OAuthClient {
     req: UpdatePublishedOAuthAppIntegrationRequest,
     options?: CallOptions
   ): Promise<UpdatePublishedOAuthAppIntegrationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/oauth2/published-app-integrations/${req.integrationId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     const body = marshalRequest(
       req,
       marshalUpdatePublishedOAuthAppIntegrationRequestSchema
@@ -562,7 +600,7 @@ export class OAuthClient {
         unmarshalUpdatePublishedOAuthAppIntegrationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

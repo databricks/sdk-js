@@ -15,9 +15,6 @@ export {
   ProvisioningInfo_State,
   RateLimit_RateLimitKey,
   RateLimit_RateLimitRenewalPeriod,
-} from './model';
-
-export type {
   CreateMcpServiceRequest,
   CreateMcpServiceUserMappedCredentialRequest,
   CreateModelProviderServiceRequest,

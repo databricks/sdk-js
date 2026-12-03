@@ -1,7 +1,50 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
 import {Temporal} from '@js-temporal/polyfill';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * Type of a migration asset: the Classic asset being migrated, or an asset the migration agent
@@ -383,10 +426,62 @@ export interface ValidationReport {
   runUrl?: string | undefined;
 }
 
+export const unmarshalApproveMigrationExecutionRequestSchema: z.ZodType<ApproveMigrationExecutionRequest> =
+  z
+    .object({
+      migration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      additional_feedback: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migrationId: d.migration_id,
+      etag: d.etag,
+      additionalFeedback: d.additional_feedback,
+    }));
+
+export const unmarshalApproveMigrationTranslationRequestSchema: z.ZodType<ApproveMigrationTranslationRequest> =
+  z
+    .object({
+      migration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      additional_feedback: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migrationId: d.migration_id,
+      etag: d.etag,
+      additionalFeedback: d.additional_feedback,
+    }));
+
 export const unmarshalBakingConfigSchema: z.ZodType<BakingConfig> = z
   .object({
-    run_count: z.number().optional(),
-    time_window_hours: z.number().optional(),
+    run_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    time_window_hours: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     runCount: d.run_count,
@@ -395,19 +490,129 @@ export const unmarshalBakingConfigSchema: z.ZodType<BakingConfig> = z
 
 export const unmarshalBakingReportSchema: z.ZodType<BakingReport> = z
   .object({
-    total_runs: z.number().optional(),
-    successful_runs: z.number().optional(),
+    total_runs: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    successful_runs: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     totalRuns: d.total_runs,
     successfulRuns: d.successful_runs,
   }));
 
+export const unmarshalCancelMigrationRequestSchema: z.ZodType<CancelMigrationRequest> =
+  z
+    .object({
+      migration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cancellation_reason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migrationId: d.migration_id,
+      etag: d.etag,
+      cancellationReason: d.cancellation_reason,
+    }));
+
+export const unmarshalCreateMigrationRequestSchema: z.ZodType<CreateMigrationRequest> =
+  z
+    .object({
+      migration: z
+        .lazy(() => unmarshalMigrationSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migration: d.migration,
+      requestId: d.request_id,
+    }));
+
+export const unmarshalDeleteMigrationRequestSchema: z.ZodType<DeleteMigrationRequest> =
+  z
+    .object({
+      migration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migrationId: d.migration_id,
+      etag: d.etag,
+    }));
+
+export const unmarshalGetMigrationRequestSchema: z.ZodType<GetMigrationRequest> =
+  z
+    .object({
+      migration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migrationId: d.migration_id,
+    }));
+
+export const unmarshalListMigrationsRequestSchema: z.ZodType<ListMigrationsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      states: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      assetType: d.asset_type,
+      states: d.states,
+    }));
+
 export const unmarshalListMigrationsResponseSchema: z.ZodType<ListMigrationsResponse> =
   z
     .object({
-      migrations: z.array(z.lazy(() => unmarshalMigrationSchema)).optional(),
-      next_page_token: z.string().optional(),
+      migrations: z
+        .array(z.lazy(() => unmarshalMigrationSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       migrations: d.migrations,
@@ -416,10 +621,22 @@ export const unmarshalListMigrationsResponseSchema: z.ZodType<ListMigrationsResp
 
 export const unmarshalMigrationSchema: z.ZodType<Migration> = z
   .object({
-    migration_id: z.string().optional(),
-    asset_type: z.string().optional(),
-    asset_uri: z.string().optional(),
-    state: z.string().optional(),
+    migration_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    asset_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    asset_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     initiator: z
       .lazy(() => unmarshalMigration_InitiatorSchema)
       .nullish()
@@ -435,21 +652,32 @@ export const unmarshalMigrationSchema: z.ZodType<Migration> = z
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     baking_report: z
       .lazy(() => unmarshalBakingReportSchema)
       .nullish()
       .transform(v => v ?? undefined),
     state_history: z
       .array(z.lazy(() => unmarshalMigration_StateTransitionSchema))
-      .optional(),
-    etag: z.string().optional(),
-    auto_approve: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    auto_approve: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     migration_report: z
       .lazy(() => unmarshalMigrationReportSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    run_validation: z.boolean().optional(),
+    run_validation: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     migrationId: d.migration_id,
@@ -472,11 +700,15 @@ export const unmarshalMigrationSchema: z.ZodType<Migration> = z
 export const unmarshalMigration_InitiatorSchema: z.ZodType<Migration_Initiator> =
   z
     .object({
-      role: z.string().optional(),
+      role: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       user_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       role: d.role,
@@ -487,13 +719,23 @@ export const unmarshalMigration_InitiatorSchema: z.ZodType<Migration_Initiator> 
 export const unmarshalMigration_StateTransitionSchema: z.ZodType<Migration_StateTransition> =
   z
     .object({
-      state: z.string().optional(),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       transition_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      user_comment: z.string().optional(),
-      internal_comment: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      internal_comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       state: d.state,
@@ -504,9 +746,18 @@ export const unmarshalMigration_StateTransitionSchema: z.ZodType<Migration_State
 
 export const unmarshalMigrationAssetSchema: z.ZodType<MigrationAsset> = z
   .object({
-    asset_type: z.string().optional(),
-    uri: z.string().optional(),
-    id: z.string().optional(),
+    asset_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     assetType: d.asset_type,
@@ -522,26 +773,82 @@ export const unmarshalMigrationReportSchema: z.ZodType<MigrationReport> = z
       .transform(v => v ?? undefined),
     secondary_assets: z
       .array(z.lazy(() => unmarshalMigrationAssetSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     primaryAsset: d.primary_asset,
     secondaryAssets: d.secondary_assets,
   }));
 
+export const unmarshalRejectMigrationExecutionRequestSchema: z.ZodType<RejectMigrationExecutionRequest> =
+  z
+    .object({
+      migration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rejection_reason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migrationId: d.migration_id,
+      etag: d.etag,
+      rejectionReason: d.rejection_reason,
+    }));
+
+export const unmarshalRejectMigrationTranslationRequestSchema: z.ZodType<RejectMigrationTranslationRequest> =
+  z
+    .object({
+      migration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rejection_reason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      migrationId: d.migration_id,
+      etag: d.etag,
+      rejectionReason: d.rejection_reason,
+    }));
+
 export const unmarshalValidationReportSchema: z.ZodType<ValidationReport> = z
   .object({
-    passed: z.boolean().optional(),
+    passed: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     duration_ms: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    run_status: z.string().optional(),
-    run_url: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     passed: d.passed,
@@ -577,8 +884,8 @@ export const marshalApproveMigrationTranslationRequestSchema: z.ZodType = z
 
 export const marshalBakingConfigSchema: z.ZodType = z
   .object({
-    runCount: z.number().optional(),
-    timeWindowHours: z.number().optional(),
+    runCount: z.number().int().optional(),
+    timeWindowHours: z.number().int().optional(),
   })
   .transform(d => ({
     run_count: d.runCount,
@@ -587,8 +894,8 @@ export const marshalBakingConfigSchema: z.ZodType = z
 
 export const marshalBakingReportSchema: z.ZodType = z
   .object({
-    totalRuns: z.number().optional(),
-    successfulRuns: z.number().optional(),
+    totalRuns: z.number().int().optional(),
+    successfulRuns: z.number().int().optional(),
   })
   .transform(d => ({
     total_runs: d.totalRuns,
@@ -605,6 +912,58 @@ export const marshalCancelMigrationRequestSchema: z.ZodType = z
     migration_id: d.migrationId,
     etag: d.etag,
     cancellation_reason: d.cancellationReason,
+  }));
+
+export const marshalCreateMigrationRequestSchema: z.ZodType = z
+  .object({
+    migration: z.lazy(() => marshalMigrationSchema).optional(),
+    requestId: z.string().optional(),
+  })
+  .transform(d => ({
+    migration: d.migration,
+    request_id: d.requestId,
+  }));
+
+export const marshalDeleteMigrationRequestSchema: z.ZodType = z
+  .object({
+    migrationId: z.string().optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    migration_id: d.migrationId,
+    etag: d.etag,
+  }));
+
+export const marshalGetMigrationRequestSchema: z.ZodType = z
+  .object({
+    migrationId: z.string().optional(),
+  })
+  .transform(d => ({
+    migration_id: d.migrationId,
+  }));
+
+export const marshalListMigrationsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    assetType: z.string().optional(),
+    states: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    asset_type: d.assetType,
+    states: d.states,
+  }));
+
+export const marshalListMigrationsResponseSchema: z.ZodType = z
+  .object({
+    migrations: z.array(z.lazy(() => marshalMigrationSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    migrations: d.migrations,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalMigrationSchema: z.ZodType = z
@@ -741,3 +1100,209 @@ export const marshalValidationReportSchema: z.ZodType = z
     run_status: d.runStatus,
     run_url: d.runUrl,
   }));
+
+/** Converts ApproveMigrationExecutionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApproveMigrationExecutionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApproveMigrationExecutionRequest): string =>
+    jsonBigint.stringify(
+      marshalApproveMigrationExecutionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ApproveMigrationExecutionRequest =>
+    unmarshalApproveMigrationExecutionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ApproveMigrationTranslationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApproveMigrationTranslationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApproveMigrationTranslationRequest): string =>
+    jsonBigint.stringify(
+      marshalApproveMigrationTranslationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ApproveMigrationTranslationRequest =>
+    unmarshalApproveMigrationTranslationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts BakingConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BakingConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BakingConfig): string =>
+    jsonBigint.stringify(marshalBakingConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BakingConfig =>
+    unmarshalBakingConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts BakingReport messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BakingReport = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BakingReport): string =>
+    jsonBigint.stringify(marshalBakingReportSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BakingReport =>
+    unmarshalBakingReportSchema.parse(parseJson(json)),
+};
+
+/** Converts CancelMigrationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelMigrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelMigrationRequest): string =>
+    jsonBigint.stringify(marshalCancelMigrationRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CancelMigrationRequest =>
+    unmarshalCancelMigrationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateMigrationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateMigrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateMigrationRequest): string =>
+    jsonBigint.stringify(marshalCreateMigrationRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateMigrationRequest =>
+    unmarshalCreateMigrationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteMigrationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMigrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMigrationRequest): string =>
+    jsonBigint.stringify(marshalDeleteMigrationRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteMigrationRequest =>
+    unmarshalDeleteMigrationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetMigrationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMigrationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMigrationRequest): string =>
+    jsonBigint.stringify(marshalGetMigrationRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetMigrationRequest =>
+    unmarshalGetMigrationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListMigrationsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMigrationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMigrationsRequest): string =>
+    jsonBigint.stringify(marshalListMigrationsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListMigrationsRequest =>
+    unmarshalListMigrationsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListMigrationsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMigrationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMigrationsResponse): string =>
+    jsonBigint.stringify(marshalListMigrationsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListMigrationsResponse =>
+    unmarshalListMigrationsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Migration messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Migration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Migration): string =>
+    jsonBigint.stringify(marshalMigrationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Migration =>
+    unmarshalMigrationSchema.parse(parseJson(json)),
+};
+
+/** Converts Migration_Initiator messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Migration_Initiator = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Migration_Initiator): string =>
+    jsonBigint.stringify(marshalMigration_InitiatorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Migration_Initiator =>
+    unmarshalMigration_InitiatorSchema.parse(parseJson(json)),
+};
+
+/** Converts Migration_StateTransition messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Migration_StateTransition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Migration_StateTransition): string =>
+    jsonBigint.stringify(marshalMigration_StateTransitionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Migration_StateTransition =>
+    unmarshalMigration_StateTransitionSchema.parse(parseJson(json)),
+};
+
+/** Converts MigrationAsset messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MigrationAsset = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MigrationAsset): string =>
+    jsonBigint.stringify(marshalMigrationAssetSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MigrationAsset =>
+    unmarshalMigrationAssetSchema.parse(parseJson(json)),
+};
+
+/** Converts MigrationReport messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MigrationReport = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MigrationReport): string =>
+    jsonBigint.stringify(marshalMigrationReportSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MigrationReport =>
+    unmarshalMigrationReportSchema.parse(parseJson(json)),
+};
+
+/** Converts RejectMigrationExecutionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RejectMigrationExecutionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RejectMigrationExecutionRequest): string =>
+    jsonBigint.stringify(
+      marshalRejectMigrationExecutionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RejectMigrationExecutionRequest =>
+    unmarshalRejectMigrationExecutionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RejectMigrationTranslationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RejectMigrationTranslationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RejectMigrationTranslationRequest): string =>
+    jsonBigint.stringify(
+      marshalRejectMigrationTranslationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RejectMigrationTranslationRequest =>
+    unmarshalRejectMigrationTranslationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ValidationReport messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ValidationReport = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ValidationReport): string =>
+    jsonBigint.stringify(marshalValidationReportSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ValidationReport =>
+    unmarshalValidationReportSchema.parse(parseJson(json)),
+};

@@ -11,9 +11,11 @@ export {
   ExecuteWaiter,
 } from './client';
 
-export {CommandStatus, ContextStatus, Language, ResultType} from './model';
-
-export type {
+export {
+  CommandStatus,
+  ContextStatus,
+  Language,
+  ResultType,
   CancelCommandRequest,
   CancelResponse,
   CreateContextRequest,

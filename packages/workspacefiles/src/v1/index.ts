@@ -6,9 +6,10 @@
 
 export {WorkspaceFilesClient} from './client';
 
-export {ExportFormat, Language, ObjectType} from './model';
-
-export type {
+export {
+  ExportFormat,
+  Language,
+  ObjectType,
   DeleteRequest,
   DeleteResponse,
   DirectoryInfo,

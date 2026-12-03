@@ -22,9 +22,6 @@ export {
   TerminationType,
   WarehouseType,
   EndpointHealth_Status,
-} from './model';
-
-export type {
   Channel,
   CreateDefaultWarehouseOverrideRequest,
   CreateWarehouseRequest,

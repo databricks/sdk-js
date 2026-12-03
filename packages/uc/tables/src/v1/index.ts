@@ -15,9 +15,6 @@ export {
   TableType,
   OptionSpec_OauthStage,
   OptionSpec_OptionType,
-} from './model';
-
-export type {
   ColumnInfo,
   ColumnMask,
   ConnectionDependency,

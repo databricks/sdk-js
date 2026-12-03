@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -42,6 +42,7 @@ export class QueryHistoryClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -65,7 +66,7 @@ export class QueryHistoryClient {
     req: ListQueriesRequest,
     options?: CallOptions
   ): Promise<ListQueriesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/history/queries`;
     const params = new URLSearchParams();
     if (req.filterBy !== undefined) {
@@ -84,6 +85,7 @@ export class QueryHistoryClient {
     if (req.includeMetrics !== undefined) {
       params.append('include_metrics', String(req.includeMetrics));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListQueriesResponse | undefined;
@@ -100,7 +102,7 @@ export class QueryHistoryClient {
       });
       resp = parseResponse(respBody, unmarshalListQueriesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

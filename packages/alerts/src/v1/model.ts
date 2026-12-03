@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const AlertOperator = {
@@ -379,33 +422,70 @@ export interface UpdateAlertRequestAlert {
 
 export const unmarshalAlertSchema: z.ZodType<Alert> = z
   .object({
-    id: z.string().optional(),
-    display_name: z.string().optional(),
-    query_id: z.string().optional(),
-    state: z.string().optional(),
-    seconds_to_retrigger: z.number().optional(),
-    lifecycle_state: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    seconds_to_retrigger: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lifecycle_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     trigger_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    custom_body: z.string().optional(),
-    custom_subject: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_body: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_subject: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     condition: z
       .lazy(() => unmarshalAlertConditionSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    owner_user_name: z.string().optional(),
-    parent_path: z.string().optional(),
+    owner_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    notify_on_ok: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    notify_on_ok: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -427,7 +507,10 @@ export const unmarshalAlertSchema: z.ZodType<Alert> = z
 
 export const unmarshalAlertConditionSchema: z.ZodType<AlertCondition> = z
   .object({
-    op: z.string().optional(),
+    op: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     operand: z
       .lazy(() => unmarshalAlertOperandSchema)
       .nullish()
@@ -436,7 +519,10 @@ export const unmarshalAlertConditionSchema: z.ZodType<AlertCondition> = z
       .lazy(() => unmarshalAlertOperandSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    empty_result_state: z.string().optional(),
+    empty_result_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     op: d.op,
@@ -447,8 +533,14 @@ export const unmarshalAlertConditionSchema: z.ZodType<AlertCondition> = z
 
 export const unmarshalAlertOperandSchema: z.ZodType<AlertOperand> = z
   .object({
-    value: z.lazy(() => unmarshalAlertOperandValueSchema).optional(),
-    column: z.lazy(() => unmarshalAlertOperandColumnSchema).optional(),
+    value: z
+      .lazy(() => unmarshalAlertOperandValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    column: z
+      .lazy(() => unmarshalAlertOperandColumnSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.value, d.column].filter(v => v !== undefined).length <= 1, {
     message: 'AlertOperand.Operand: multiple oneof members set',
@@ -465,7 +557,10 @@ export const unmarshalAlertOperandSchema: z.ZodType<AlertOperand> = z
 export const unmarshalAlertOperandColumnSchema: z.ZodType<AlertOperandColumn> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -473,9 +568,19 @@ export const unmarshalAlertOperandColumnSchema: z.ZodType<AlertOperandColumn> =
 
 export const unmarshalAlertOperandValueSchema: z.ZodType<AlertOperandValue> = z
   .object({
-    string_value: z.string().optional(),
-    double_value: z.number().optional(),
-    bool_value: z.boolean().optional(),
+    string_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    double_value: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    bool_value: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -495,15 +600,112 @@ export const unmarshalAlertOperandValueSchema: z.ZodType<AlertOperandValue> = z
             : undefined,
   }));
 
+export const unmarshalCreateAlertRequestSchema: z.ZodType<CreateAlertRequest> =
+  z
+    .object({
+      alert: z
+        .lazy(() => unmarshalCreateAlertRequestAlertSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      auto_resolve_display_name: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      alert: d.alert,
+      autoResolveDisplayName: d.auto_resolve_display_name,
+    }));
+
+export const unmarshalCreateAlertRequestAlertSchema: z.ZodType<CreateAlertRequestAlert> =
+  z
+    .object({
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      seconds_to_retrigger: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_body: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_subject: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      condition: z
+        .lazy(() => unmarshalAlertConditionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notify_on_ok: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      displayName: d.display_name,
+      queryId: d.query_id,
+      secondsToRetrigger: d.seconds_to_retrigger,
+      customBody: d.custom_body,
+      customSubject: d.custom_subject,
+      condition: d.condition,
+      parentPath: d.parent_path,
+      notifyOnOk: d.notify_on_ok,
+    }));
+
 export const unmarshalEmptySchema: z.ZodType<Empty> = z.object({});
+
+export const unmarshalGetAlertRequestSchema: z.ZodType<GetAlertRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const unmarshalListAlertsRequestSchema: z.ZodType<ListAlertsRequest> = z
+  .object({
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pageToken: d.page_token,
+    pageSize: d.page_size,
+  }));
 
 export const unmarshalListAlertsResponseSchema: z.ZodType<ListAlertsResponse> =
   z
     .object({
       results: z
         .array(z.lazy(() => unmarshalListAlertsResponseAlertSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       results: d.results,
@@ -513,32 +715,66 @@ export const unmarshalListAlertsResponseSchema: z.ZodType<ListAlertsResponse> =
 export const unmarshalListAlertsResponseAlertSchema: z.ZodType<ListAlertsResponseAlert> =
   z
     .object({
-      id: z.string().optional(),
-      display_name: z.string().optional(),
-      query_id: z.string().optional(),
-      state: z.string().optional(),
-      seconds_to_retrigger: z.number().optional(),
-      lifecycle_state: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      seconds_to_retrigger: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      lifecycle_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       trigger_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      custom_body: z.string().optional(),
-      custom_subject: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_body: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_subject: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       condition: z
         .lazy(() => unmarshalAlertConditionSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      owner_user_name: z.string().optional(),
+      owner_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      notify_on_ok: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      notify_on_ok: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -556,6 +792,143 @@ export const unmarshalListAlertsResponseAlertSchema: z.ZodType<ListAlertsRespons
       updateTime: d.update_time,
       notifyOnOk: d.notify_on_ok,
     }));
+
+export const unmarshalTrashAlertRequestSchema: z.ZodType<TrashAlertRequest> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const unmarshalUpdateAlertRequestSchema: z.ZodType<UpdateAlertRequest> =
+  z
+    .object({
+      alert: z
+        .lazy(() => unmarshalUpdateAlertRequestAlertSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<UpdateAlertRequestAlert>(
+            s,
+            updateAlertRequestAlertFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      auto_resolve_display_name: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      alert: d.alert,
+      updateMask: d.update_mask,
+      id: d.id,
+      autoResolveDisplayName: d.auto_resolve_display_name,
+    }));
+
+export const unmarshalUpdateAlertRequestAlertSchema: z.ZodType<UpdateAlertRequestAlert> =
+  z
+    .object({
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      seconds_to_retrigger: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_body: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_subject: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      condition: z
+        .lazy(() => unmarshalAlertConditionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notify_on_ok: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      displayName: d.display_name,
+      queryId: d.query_id,
+      secondsToRetrigger: d.seconds_to_retrigger,
+      customBody: d.custom_body,
+      customSubject: d.custom_subject,
+      condition: d.condition,
+      ownerUserName: d.owner_user_name,
+      notifyOnOk: d.notify_on_ok,
+    }));
+
+export const marshalAlertSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    displayName: z.string().optional(),
+    queryId: z.string().optional(),
+    state: z.string().optional(),
+    secondsToRetrigger: z.number().int().optional(),
+    lifecycleState: z.string().optional(),
+    triggerTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    customBody: z.string().optional(),
+    customSubject: z.string().optional(),
+    condition: z.lazy(() => marshalAlertConditionSchema).optional(),
+    ownerUserName: z.string().optional(),
+    parentPath: z.string().optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    updateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    notifyOnOk: z.boolean().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    display_name: d.displayName,
+    query_id: d.queryId,
+    state: d.state,
+    seconds_to_retrigger: d.secondsToRetrigger,
+    lifecycle_state: d.lifecycleState,
+    trigger_time: d.triggerTime,
+    custom_body: d.customBody,
+    custom_subject: d.customSubject,
+    condition: d.condition,
+    owner_user_name: d.ownerUserName,
+    parent_path: d.parentPath,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    notify_on_ok: d.notifyOnOk,
+  }));
 
 export const marshalAlertConditionSchema: z.ZodType = z
   .object({
@@ -635,7 +1008,7 @@ export const marshalCreateAlertRequestAlertSchema: z.ZodType = z
   .object({
     displayName: z.string().optional(),
     queryId: z.string().optional(),
-    secondsToRetrigger: z.number().optional(),
+    secondsToRetrigger: z.number().int().optional(),
     customBody: z.string().optional(),
     customSubject: z.string().optional(),
     condition: z.lazy(() => marshalAlertConditionSchema).optional(),
@@ -651,6 +1024,89 @@ export const marshalCreateAlertRequestAlertSchema: z.ZodType = z
     condition: d.condition,
     parent_path: d.parentPath,
     notify_on_ok: d.notifyOnOk,
+  }));
+
+export const marshalEmptySchema: z.ZodType = z.object({});
+
+export const marshalGetAlertRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalListAlertsRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListAlertsResponseSchema: z.ZodType = z
+  .object({
+    results: z
+      .array(z.lazy(() => marshalListAlertsResponseAlertSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    results: d.results,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListAlertsResponseAlertSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    displayName: z.string().optional(),
+    queryId: z.string().optional(),
+    state: z.string().optional(),
+    secondsToRetrigger: z.number().int().optional(),
+    lifecycleState: z.string().optional(),
+    triggerTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    customBody: z.string().optional(),
+    customSubject: z.string().optional(),
+    condition: z.lazy(() => marshalAlertConditionSchema).optional(),
+    ownerUserName: z.string().optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    updateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    notifyOnOk: z.boolean().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    display_name: d.displayName,
+    query_id: d.queryId,
+    state: d.state,
+    seconds_to_retrigger: d.secondsToRetrigger,
+    lifecycle_state: d.lifecycleState,
+    trigger_time: d.triggerTime,
+    custom_body: d.customBody,
+    custom_subject: d.customSubject,
+    condition: d.condition,
+    owner_user_name: d.ownerUserName,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    notify_on_ok: d.notifyOnOk,
+  }));
+
+export const marshalTrashAlertRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
   }));
 
 export const marshalUpdateAlertRequestSchema: z.ZodType = z
@@ -674,7 +1130,7 @@ export const marshalUpdateAlertRequestAlertSchema: z.ZodType = z
   .object({
     displayName: z.string().optional(),
     queryId: z.string().optional(),
-    secondsToRetrigger: z.number().optional(),
+    secondsToRetrigger: z.number().int().optional(),
     customBody: z.string().optional(),
     customSubject: z.string().optional(),
     condition: z.lazy(() => marshalAlertConditionSchema).optional(),
@@ -733,3 +1189,197 @@ export function updateAlertRequestAlertFieldMask(
     updateAlertRequestAlertFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts Alert messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Alert = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Alert): string =>
+    jsonBigint.stringify(marshalAlertSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Alert =>
+    unmarshalAlertSchema.parse(parseJson(json)),
+};
+
+/** Converts AlertCondition messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertCondition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertCondition): string =>
+    jsonBigint.stringify(marshalAlertConditionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AlertCondition =>
+    unmarshalAlertConditionSchema.parse(parseJson(json)),
+};
+
+/** Converts AlertOperand messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertOperand = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertOperand): string =>
+    jsonBigint.stringify(marshalAlertOperandSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AlertOperand =>
+    unmarshalAlertOperandSchema.parse(parseJson(json)),
+};
+
+/** Converts AlertOperandColumn messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertOperandColumn = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertOperandColumn): string =>
+    jsonBigint.stringify(marshalAlertOperandColumnSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AlertOperandColumn =>
+    unmarshalAlertOperandColumnSchema.parse(parseJson(json)),
+};
+
+/** Converts AlertOperandValue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertOperandValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertOperandValue): string =>
+    jsonBigint.stringify(marshalAlertOperandValueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AlertOperandValue =>
+    unmarshalAlertOperandValueSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAlertRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAlertRequest): string =>
+    jsonBigint.stringify(marshalCreateAlertRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAlertRequest =>
+    unmarshalCreateAlertRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAlertRequestAlert messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAlertRequestAlert = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAlertRequestAlert): string =>
+    jsonBigint.stringify(marshalCreateAlertRequestAlertSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAlertRequestAlert =>
+    unmarshalCreateAlertRequestAlertSchema.parse(parseJson(json)),
+};
+
+/** Converts Empty messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Empty = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Empty): string =>
+    jsonBigint.stringify(marshalEmptySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Empty =>
+    unmarshalEmptySchema.parse(parseJson(json)),
+};
+
+/** Converts GetAlertRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAlertRequest): string =>
+    jsonBigint.stringify(marshalGetAlertRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAlertRequest =>
+    unmarshalGetAlertRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAlertsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAlertsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAlertsRequest): string =>
+    jsonBigint.stringify(marshalListAlertsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAlertsRequest =>
+    unmarshalListAlertsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAlertsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAlertsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAlertsResponse): string =>
+    jsonBigint.stringify(marshalListAlertsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAlertsResponse =>
+    unmarshalListAlertsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAlertsResponseAlert messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAlertsResponseAlert = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAlertsResponseAlert): string =>
+    jsonBigint.stringify(marshalListAlertsResponseAlertSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAlertsResponseAlert =>
+    unmarshalListAlertsResponseAlertSchema.parse(parseJson(json)),
+};
+
+/** Converts TrashAlertRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TrashAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TrashAlertRequest): string =>
+    jsonBigint.stringify(marshalTrashAlertRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TrashAlertRequest =>
+    unmarshalTrashAlertRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAlertRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAlertRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAlertRequest): string =>
+    jsonBigint.stringify(marshalUpdateAlertRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAlertRequest =>
+    unmarshalUpdateAlertRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAlertRequestAlert messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAlertRequestAlert = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAlertRequestAlert): string =>
+    jsonBigint.stringify(marshalUpdateAlertRequestAlertSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAlertRequestAlert =>
+    unmarshalUpdateAlertRequestAlertSchema.parse(parseJson(json)),
+};

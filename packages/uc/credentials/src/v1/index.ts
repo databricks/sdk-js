@@ -14,9 +14,6 @@ export {
   ValidateCredentialRequest_Result,
   ValidateStorageCredentialRequest_FileOperation,
   ValidateStorageCredentialRequest_Result,
-} from './model';
-
-export type {
   AccountsCreateStorageCredentialRequest,
   AccountsCreateStorageCredentialResponse,
   AccountsDeleteStorageCredentialRequest,

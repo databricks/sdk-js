@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const CatalogIsolationMode = {
@@ -485,9 +528,18 @@ export interface UpdateCatalogRequest {
 export const unmarshalAzureEncryptionSettingsSchema: z.ZodType<AzureEncryptionSettings> =
   z
     .object({
-      azure_tenant_id: z.string().optional(),
-      azure_cmk_access_connector_id: z.string().optional(),
-      azure_cmk_managed_identity_id: z.string().optional(),
+      azure_tenant_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_cmk_access_connector_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_cmk_managed_identity_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       azureTenantId: d.azure_tenant_id,
@@ -497,49 +549,109 @@ export const unmarshalAzureEncryptionSettingsSchema: z.ZodType<AzureEncryptionSe
 
 export const unmarshalCatalogInfoSchema: z.ZodType<CatalogInfo> = z
   .object({
-    name: z.string().optional(),
-    owner: z.string().optional(),
-    comment: z.string().optional(),
-    storage_root: z.string().optional(),
-    enable_predictive_optimization: z.string().optional(),
-    catalog_type: z.string().optional(),
-    provider_name: z.string().optional(),
-    share_name: z.string().optional(),
-    connection_name: z.string().optional(),
-    metastore_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_root: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_predictive_optimization: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    provider_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    connection_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    storage_location: z.string().optional(),
-    isolation_mode: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    isolation_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_predictive_optimization_flag: z
       .lazy(() => unmarshalEffectivePredictiveOptimizationFlagSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    browse_only: z.boolean().optional(),
+    browse_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     provisioning_info: z
       .lazy(() => unmarshalProvisioningInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    full_name: z.string().optional(),
-    securable_type: z.string().optional(),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     custom_max_retention_hours: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     managed_encryption_settings: z
       .lazy(() => unmarshalEncryptionSettingsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    properties: z.record(z.string(), z.string()).optional(),
-    options: z.record(z.string(), z.string()).optional(),
+    properties: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    options: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -570,15 +682,177 @@ export const unmarshalCatalogInfoSchema: z.ZodType<CatalogInfo> = z
     options: d.options,
   }));
 
+export const unmarshalCreateCatalogRequestSchema: z.ZodType<CreateCatalogRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_predictive_optimization: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provider_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_predictive_optimization_flag: z
+        .lazy(() => unmarshalEffectivePredictiveOptimizationFlagSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provisioning_info: z
+        .lazy(() => unmarshalProvisioningInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_max_retention_hours: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      managed_encryption_settings: z
+        .lazy(() => unmarshalEncryptionSettingsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      owner: d.owner,
+      comment: d.comment,
+      storageRoot: d.storage_root,
+      enablePredictiveOptimization: d.enable_predictive_optimization,
+      catalogType: d.catalog_type,
+      providerName: d.provider_name,
+      shareName: d.share_name,
+      connectionName: d.connection_name,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageLocation: d.storage_location,
+      isolationMode: d.isolation_mode,
+      effectivePredictiveOptimizationFlag:
+        d.effective_predictive_optimization_flag,
+      browseOnly: d.browse_only,
+      provisioningInfo: d.provisioning_info,
+      fullName: d.full_name,
+      securableType: d.securable_type,
+      customMaxRetentionHours: d.custom_max_retention_hours,
+      managedEncryptionSettings: d.managed_encryption_settings,
+      properties: d.properties,
+      options: d.options,
+    }));
+
+export const unmarshalDeleteCatalogRequestSchema: z.ZodType<DeleteCatalogRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      force: d.force,
+    }));
+
 export const unmarshalDeleteCatalogResponseSchema: z.ZodType<DeleteCatalogResponse> =
   z.object({});
 
 export const unmarshalEffectivePredictiveOptimizationFlagSchema: z.ZodType<EffectivePredictiveOptimizationFlag> =
   z
     .object({
-      value: z.string().optional(),
-      inherited_from_type: z.string().optional(),
-      inherited_from_name: z.string().optional(),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      inherited_from_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      inherited_from_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       value: d.value,
@@ -589,8 +863,14 @@ export const unmarshalEffectivePredictiveOptimizationFlagSchema: z.ZodType<Effec
 export const unmarshalEncryptionSettingsSchema: z.ZodType<EncryptionSettings> =
   z
     .object({
-      customer_managed_key_id: z.string().optional(),
-      azure_key_vault_key_id: z.string().optional(),
+      customer_managed_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_key_vault_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_encryption_settings: z
         .lazy(() => unmarshalAzureEncryptionSettingsSchema)
         .nullish()
@@ -602,11 +882,61 @@ export const unmarshalEncryptionSettingsSchema: z.ZodType<EncryptionSettings> =
       azureEncryptionSettings: d.azure_encryption_settings,
     }));
 
+export const unmarshalGetCatalogRequestSchema: z.ZodType<GetCatalogRequest> = z
+  .object({
+    name_arg: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_browse: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    nameArg: d.name_arg,
+    includeBrowse: d.include_browse,
+  }));
+
+export const unmarshalListCatalogsRequestSchema: z.ZodType<ListCatalogsRequest> =
+  z
+    .object({
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_unbound: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      includeBrowse: d.include_browse,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+      includeUnbound: d.include_unbound,
+    }));
+
 export const unmarshalListCatalogsResponseSchema: z.ZodType<ListCatalogsResponse> =
   z
     .object({
-      catalogs: z.array(z.lazy(() => unmarshalCatalogInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      catalogs: z
+        .array(z.lazy(() => unmarshalCatalogInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       catalogs: d.catalogs,
@@ -615,11 +945,160 @@ export const unmarshalListCatalogsResponseSchema: z.ZodType<ListCatalogsResponse
 
 export const unmarshalProvisioningInfoSchema: z.ZodType<ProvisioningInfo> = z
   .object({
-    state: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
   }));
+
+export const unmarshalUpdateCatalogRequestSchema: z.ZodType<UpdateCatalogRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_predictive_optimization: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provider_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_predictive_optimization_flag: z
+        .lazy(() => unmarshalEffectivePredictiveOptimizationFlagSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      provisioning_info: z
+        .lazy(() => unmarshalProvisioningInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_max_retention_hours: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      managed_encryption_settings: z
+        .lazy(() => unmarshalEncryptionSettingsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      newName: d.new_name,
+      name: d.name,
+      owner: d.owner,
+      comment: d.comment,
+      storageRoot: d.storage_root,
+      enablePredictiveOptimization: d.enable_predictive_optimization,
+      catalogType: d.catalog_type,
+      providerName: d.provider_name,
+      shareName: d.share_name,
+      connectionName: d.connection_name,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageLocation: d.storage_location,
+      isolationMode: d.isolation_mode,
+      effectivePredictiveOptimizationFlag:
+        d.effective_predictive_optimization_flag,
+      browseOnly: d.browse_only,
+      provisioningInfo: d.provisioning_info,
+      fullName: d.full_name,
+      securableType: d.securable_type,
+      customMaxRetentionHours: d.custom_max_retention_hours,
+      managedEncryptionSettings: d.managed_encryption_settings,
+      properties: d.properties,
+      options: d.options,
+    }));
 
 export const marshalAzureEncryptionSettingsSchema: z.ZodType = z
   .object({
@@ -631,6 +1110,67 @@ export const marshalAzureEncryptionSettingsSchema: z.ZodType = z
     azure_tenant_id: d.azureTenantId,
     azure_cmk_access_connector_id: d.azureCmkAccessConnectorId,
     azure_cmk_managed_identity_id: d.azureCmkManagedIdentityId,
+  }));
+
+export const marshalCatalogInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    owner: z.string().optional(),
+    comment: z.string().optional(),
+    storageRoot: z.string().optional(),
+    enablePredictiveOptimization: z.string().optional(),
+    catalogType: z.string().optional(),
+    providerName: z.string().optional(),
+    shareName: z.string().optional(),
+    connectionName: z.string().optional(),
+    metastoreId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    storageLocation: z.string().optional(),
+    isolationMode: z.string().optional(),
+    effectivePredictiveOptimizationFlag: z
+      .lazy(() => marshalEffectivePredictiveOptimizationFlagSchema)
+      .optional(),
+    browseOnly: z.boolean().optional(),
+    provisioningInfo: z.lazy(() => marshalProvisioningInfoSchema).optional(),
+    fullName: z.string().optional(),
+    securableType: z.string().optional(),
+    customMaxRetentionHours: z.bigint().optional(),
+    managedEncryptionSettings: z
+      .lazy(() => marshalEncryptionSettingsSchema)
+      .optional(),
+    properties: z.record(z.string(), z.string()).optional(),
+    options: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    owner: d.owner,
+    comment: d.comment,
+    storage_root: d.storageRoot,
+    enable_predictive_optimization: d.enablePredictiveOptimization,
+    catalog_type: d.catalogType,
+    provider_name: d.providerName,
+    share_name: d.shareName,
+    connection_name: d.connectionName,
+    metastore_id: d.metastoreId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    storage_location: d.storageLocation,
+    isolation_mode: d.isolationMode,
+    effective_predictive_optimization_flag:
+      d.effectivePredictiveOptimizationFlag,
+    browse_only: d.browseOnly,
+    provisioning_info: d.provisioningInfo,
+    full_name: d.fullName,
+    securable_type: d.securableType,
+    custom_max_retention_hours: d.customMaxRetentionHours,
+    managed_encryption_settings: d.managedEncryptionSettings,
+    properties: d.properties,
+    options: d.options,
   }));
 
 export const marshalCreateCatalogRequestSchema: z.ZodType = z
@@ -694,6 +1234,18 @@ export const marshalCreateCatalogRequestSchema: z.ZodType = z
     options: d.options,
   }));
 
+export const marshalDeleteCatalogRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+    force: d.force,
+  }));
+
+export const marshalDeleteCatalogResponseSchema: z.ZodType = z.object({});
+
 export const marshalEffectivePredictiveOptimizationFlagSchema: z.ZodType = z
   .object({
     value: z.string().optional(),
@@ -718,6 +1270,40 @@ export const marshalEncryptionSettingsSchema: z.ZodType = z
     customer_managed_key_id: d.customerManagedKeyId,
     azure_key_vault_key_id: d.azureKeyVaultKeyId,
     azure_encryption_settings: d.azureEncryptionSettings,
+  }));
+
+export const marshalGetCatalogRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+    include_browse: d.includeBrowse,
+  }));
+
+export const marshalListCatalogsRequestSchema: z.ZodType = z
+  .object({
+    includeBrowse: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    includeUnbound: z.boolean().optional(),
+  })
+  .transform(d => ({
+    include_browse: d.includeBrowse,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+    include_unbound: d.includeUnbound,
+  }));
+
+export const marshalListCatalogsResponseSchema: z.ZodType = z
+  .object({
+    catalogs: z.array(z.lazy(() => marshalCatalogInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    catalogs: d.catalogs,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalProvisioningInfoSchema: z.ZodType = z
@@ -792,3 +1378,137 @@ export const marshalUpdateCatalogRequestSchema: z.ZodType = z
     properties: d.properties,
     options: d.options,
   }));
+
+/** Converts AzureEncryptionSettings messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureEncryptionSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureEncryptionSettings): string =>
+    jsonBigint.stringify(marshalAzureEncryptionSettingsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureEncryptionSettings =>
+    unmarshalAzureEncryptionSettingsSchema.parse(parseJson(json)),
+};
+
+/** Converts CatalogInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CatalogInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CatalogInfo): string =>
+    jsonBigint.stringify(marshalCatalogInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CatalogInfo =>
+    unmarshalCatalogInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCatalogRequest): string =>
+    jsonBigint.stringify(marshalCreateCatalogRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCatalogRequest =>
+    unmarshalCreateCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCatalogRequest): string =>
+    jsonBigint.stringify(marshalDeleteCatalogRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCatalogRequest =>
+    unmarshalDeleteCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCatalogResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCatalogResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCatalogResponse): string =>
+    jsonBigint.stringify(marshalDeleteCatalogResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCatalogResponse =>
+    unmarshalDeleteCatalogResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts EffectivePredictiveOptimizationFlag messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EffectivePredictiveOptimizationFlag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EffectivePredictiveOptimizationFlag): string =>
+    jsonBigint.stringify(
+      marshalEffectivePredictiveOptimizationFlagSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EffectivePredictiveOptimizationFlag =>
+    unmarshalEffectivePredictiveOptimizationFlagSchema.parse(parseJson(json)),
+};
+
+/** Converts EncryptionSettings messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EncryptionSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EncryptionSettings): string =>
+    jsonBigint.stringify(marshalEncryptionSettingsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EncryptionSettings =>
+    unmarshalEncryptionSettingsSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCatalogRequest): string =>
+    jsonBigint.stringify(marshalGetCatalogRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCatalogRequest =>
+    unmarshalGetCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCatalogsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCatalogsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCatalogsRequest): string =>
+    jsonBigint.stringify(marshalListCatalogsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCatalogsRequest =>
+    unmarshalListCatalogsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCatalogsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCatalogsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCatalogsResponse): string =>
+    jsonBigint.stringify(marshalListCatalogsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCatalogsResponse =>
+    unmarshalListCatalogsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ProvisioningInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProvisioningInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProvisioningInfo): string =>
+    jsonBigint.stringify(marshalProvisioningInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ProvisioningInfo =>
+    unmarshalProvisioningInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCatalogRequest): string =>
+    jsonBigint.stringify(marshalUpdateCatalogRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCatalogRequest =>
+    unmarshalUpdateCatalogRequestSchema.parse(parseJson(json)),
+};

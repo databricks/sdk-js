@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -80,6 +80,7 @@ export class SecretsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -122,7 +123,7 @@ export class SecretsClient {
     req: CreateScopeRequest,
     options?: CallOptions
   ): Promise<CreateScopeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/scopes/create`;
     const body = marshalRequest(req, marshalCreateScopeRequestSchema);
     let resp: CreateScopeResponse | undefined;
@@ -139,7 +140,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalCreateScopeResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -159,7 +160,7 @@ export class SecretsClient {
     req: DeleteAclRequest,
     options?: CallOptions
   ): Promise<DeleteAclResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/acls/delete`;
     const body = marshalRequest(req, marshalDeleteAclRequestSchema);
     let resp: DeleteAclResponse | undefined;
@@ -176,7 +177,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteAclResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -193,7 +194,7 @@ export class SecretsClient {
     req: DeleteScopeRequest,
     options?: CallOptions
   ): Promise<DeleteScopeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/scopes/delete`;
     const body = marshalRequest(req, marshalDeleteScopeRequestSchema);
     let resp: DeleteScopeResponse | undefined;
@@ -210,7 +211,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteScopeResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -229,7 +230,7 @@ export class SecretsClient {
     req: DeleteSecretRequest,
     options?: CallOptions
   ): Promise<DeleteSecretResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/delete`;
     const body = marshalRequest(req, marshalDeleteSecretRequestSchema);
     let resp: DeleteSecretResponse | undefined;
@@ -246,7 +247,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteSecretResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -263,7 +264,7 @@ export class SecretsClient {
    * Throws ``INVALID_PARAMETER_VALUE`` if the permission or principal is invalid.
    */
   async getAcl(req: GetAclRequest, options?: CallOptions): Promise<AclItem> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/acls/get`;
     const params = new URLSearchParams();
     if (req.scope !== undefined) {
@@ -272,6 +273,7 @@ export class SecretsClient {
     if (req.principal !== undefined) {
       params.append('principal', req.principal);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: AclItem | undefined;
@@ -288,7 +290,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalAclItemSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -314,7 +316,7 @@ export class SecretsClient {
     req: GetSecretRequest,
     options?: CallOptions
   ): Promise<GetSecretResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/get`;
     const params = new URLSearchParams();
     if (req.scope !== undefined) {
@@ -323,6 +325,7 @@ export class SecretsClient {
     if (req.key !== undefined) {
       params.append('key', req.key);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetSecretResponse | undefined;
@@ -339,7 +342,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalGetSecretResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -358,12 +361,13 @@ export class SecretsClient {
     req: ListAclsRequest,
     options?: CallOptions
   ): Promise<ListAclsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/acls/list`;
     const params = new URLSearchParams();
     if (req.scope !== undefined) {
       params.append('scope', req.scope);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAclsResponse | undefined;
@@ -380,7 +384,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalListAclsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -396,7 +400,7 @@ export class SecretsClient {
     _req: ListScopesRequest,
     options?: CallOptions
   ): Promise<ListScopesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/scopes/list`;
     let resp: ListScopesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -412,7 +416,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalListScopesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -431,12 +435,13 @@ export class SecretsClient {
     req: ListSecretsRequest,
     options?: CallOptions
   ): Promise<ListSecretsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/list`;
     const params = new URLSearchParams();
     if (req.scope !== undefined) {
       params.append('scope', req.scope);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSecretsResponse | undefined;
@@ -453,7 +458,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalListSecretsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -479,7 +484,7 @@ export class SecretsClient {
     req: PutAclRequest,
     options?: CallOptions
   ): Promise<PutAclResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/acls/put`;
     const body = marshalRequest(req, marshalPutAclRequestSchema);
     let resp: PutAclResponse | undefined;
@@ -496,7 +501,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalPutAclResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -528,7 +533,7 @@ export class SecretsClient {
     req: PutSecretRequest,
     options?: CallOptions
   ): Promise<PutSecretResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/secrets/put`;
     const body = marshalRequest(req, marshalPutSecretRequestSchema);
     let resp: PutSecretResponse | undefined;
@@ -545,7 +550,7 @@ export class SecretsClient {
       });
       resp = parseResponse(respBody, unmarshalPutSecretResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

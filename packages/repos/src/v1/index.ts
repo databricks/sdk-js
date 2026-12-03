@@ -6,7 +6,7 @@
 
 export {ReposClient} from './client';
 
-export type {
+export {
   CreateRepoRequest,
   CreateRepoResponse,
   DeleteRepoRequest,

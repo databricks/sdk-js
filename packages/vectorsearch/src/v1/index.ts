@@ -17,9 +17,6 @@ export {
   EndpointScalingInfo_ScalingDelayReason,
   EndpointScalingInfo_ScalingPhase,
   EndpointStatus_State,
-} from './model';
-
-export type {
   ColumnInfo,
   CreateEndpointRequest,
   CreateVectorIndexRequest,

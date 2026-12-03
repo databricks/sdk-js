@@ -8,13 +8,15 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   encodeMultiSegmentPath,
   executeCall,
+  executeStreamingRequestCall,
   executeHttpCall,
   sendAndCheckError,
+  executeStreamingResponseCall,
   marshalRequest,
   parseResponse,
 } from './utils';
@@ -104,6 +106,7 @@ export class FilesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -126,7 +129,7 @@ export class FilesClient {
     req: AddBlockRequest,
     options?: CallOptions
   ): Promise<AddBlockResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/add-block`;
     const body = marshalRequest(req, marshalAddBlockRequestSchema);
     let resp: AddBlockResponse | undefined;
@@ -143,7 +146,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalAddBlockResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -158,7 +161,7 @@ export class FilesClient {
     req: CloseRequest,
     options?: CallOptions
   ): Promise<CloseResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/close`;
     const body = marshalRequest(req, marshalCloseRequestSchema);
     let resp: CloseResponse | undefined;
@@ -175,7 +178,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalCloseResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -197,7 +200,7 @@ export class FilesClient {
     req: CreateRequest,
     options?: CallOptions
   ): Promise<CreateResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/create`;
     const body = marshalRequest(req, marshalCreateRequestSchema);
     let resp: CreateResponse | undefined;
@@ -214,7 +217,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -241,7 +244,7 @@ export class FilesClient {
     req: DeleteRequest,
     options?: CallOptions
   ): Promise<DeleteResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/delete`;
     const body = marshalRequest(req, marshalDeleteRequestSchema);
     let resp: DeleteResponse | undefined;
@@ -258,7 +261,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -273,12 +276,13 @@ export class FilesClient {
     req: GetStatusRequest,
     options?: CallOptions
   ): Promise<GetStatusResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/get-status`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
       params.append('path', req.path);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetStatusResponse | undefined;
@@ -295,7 +299,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalGetStatusResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -317,12 +321,13 @@ export class FilesClient {
     req: ListStatusRequest,
     options?: CallOptions
   ): Promise<ListStatusResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/list`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
       params.append('path', req.path);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListStatusResponse | undefined;
@@ -339,7 +344,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalListStatusResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -355,7 +360,7 @@ export class FilesClient {
     req: MkDirsRequest,
     options?: CallOptions
   ): Promise<MkDirsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/mkdirs`;
     const body = marshalRequest(req, marshalMkDirsRequestSchema);
     let resp: MkDirsResponse | undefined;
@@ -372,7 +377,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalMkDirsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -386,7 +391,7 @@ export class FilesClient {
    * If the given source path is a directory, this call always recursively moves all files.
    */
   async move(req: MoveRequest, options?: CallOptions): Promise<MoveResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/move`;
     const body = marshalRequest(req, marshalMoveRequestSchema);
     let resp: MoveResponse | undefined;
@@ -403,7 +408,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalMoveResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -423,7 +428,7 @@ export class FilesClient {
    * :method:dbfs/addBlock, :method:dbfs/close.
    */
   async put(req: PutRequest, options?: CallOptions): Promise<PutResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/put`;
     const body = marshalRequest(req, marshalPutRequestSchema);
     let resp: PutResponse | undefined;
@@ -440,7 +445,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalPutResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -456,7 +461,7 @@ export class FilesClient {
    * If `offset + length` exceeds the number of bytes in a file, it reads the contents until the end of file.
    */
   async read(req: ReadRequest, options?: CallOptions): Promise<ReadResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/dbfs/read`;
     const params = new URLSearchParams();
     if (req.path !== undefined) {
@@ -468,6 +473,7 @@ export class FilesClient {
     if (req.length !== undefined) {
       params.append('length', String(req.length));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ReadResponse | undefined;
@@ -484,7 +490,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalReadResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -495,14 +501,17 @@ export class FilesClient {
    * Creates an empty directory. If necessary, also creates any parent directories of the
    * new, empty directory (like the shell command `mkdir -p`). If called on an existing
    * directory, returns a success response; this method is idempotent (it will succeed if the directory already
-   * exists).
+   * exists). If the path itself is an existing file, returns 409 RESOURCE_CONFLICT.
    */
   async createDirectory(
     req: CreateDirectoryRequest,
     options?: CallOptions
   ): Promise<CreateDirectoryResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath ?? '')}`;
+    if (req.directoryPath === undefined) {
+      throw new Error('path parameter "directory_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath)}`;
     let resp: CreateDirectoryResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -517,7 +526,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateDirectoryResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -534,8 +543,11 @@ export class FilesClient {
     req: DeleteDirectoryRequest,
     options?: CallOptions
   ): Promise<DeleteDirectoryResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath ?? '')}`;
+    if (req.directoryPath === undefined) {
+      throw new Error('path parameter "directory_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath)}`;
     let resp: DeleteDirectoryResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -550,7 +562,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteDirectoryResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -562,8 +574,11 @@ export class FilesClient {
     req: DeleteFileRequest,
     options?: CallOptions
   ): Promise<DeleteFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath ?? '')}`;
+    if (req.filePath === undefined) {
+      throw new Error('path parameter "file_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath)}`;
     let resp: DeleteFileResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -578,7 +593,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteFileResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -594,8 +609,11 @@ export class FilesClient {
     req: DownloadFileRequest,
     options?: CallOptions
   ): Promise<DownloadFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath ?? '')}`;
+    if (req.filePath === undefined) {
+      throw new Error('path parameter "file_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath)}`;
     let resp: DownloadFileResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({Accept: 'application/octet-stream'});
@@ -625,7 +643,7 @@ export class FilesClient {
         contents: httpResp.body ?? undefined,
       };
     };
-    await executeCall(call, options);
+    await executeStreamingResponseCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -646,8 +664,11 @@ export class FilesClient {
     req: GetDirectoryMetadataRequest,
     options?: CallOptions
   ): Promise<GetDirectoryMetadataResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath ?? '')}`;
+    if (req.directoryPath === undefined) {
+      throw new Error('path parameter "directory_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath)}`;
     let resp: GetDirectoryMetadataResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -665,7 +686,7 @@ export class FilesClient {
         unmarshalGetDirectoryMetadataResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -680,8 +701,11 @@ export class FilesClient {
     req: GetFileMetadataRequest,
     options?: CallOptions
   ): Promise<GetFileMetadataResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath ?? '')}`;
+    if (req.filePath === undefined) {
+      throw new Error('path parameter "file_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath)}`;
     let resp: GetFileMetadataResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -702,7 +726,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalGetFileMetadataResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -717,8 +741,11 @@ export class FilesClient {
     req: ListDirectoryContentsRequest,
     options?: CallOptions
   ): Promise<ListDirectoryResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath ?? '')}`;
+    if (req.directoryPath === undefined) {
+      throw new Error('path parameter "directory_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/directories${encodeMultiSegmentPath(req.directoryPath)}`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -726,6 +753,7 @@ export class FilesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDirectoryResponse | undefined;
@@ -742,7 +770,7 @@ export class FilesClient {
       });
       resp = parseResponse(respBody, unmarshalListDirectoryResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -776,30 +804,47 @@ export class FilesClient {
     req: UploadFileRequest,
     options?: CallOptions
   ): Promise<UploadFileResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath ?? '')}`;
+    if (req.filePath === undefined) {
+      throw new Error('path parameter "file_path" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/fs/files${encodeMultiSegmentPath(req.filePath)}`;
     const params = new URLSearchParams();
     if (req.overwrite !== undefined) {
       params.append('overwrite', String(req.overwrite));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const headers = new Headers({'Content-Type': 'application/octet-stream'});
-    if (workspaceId !== undefined && workspaceId !== '') {
-      headers.set('X-Databricks-Workspace-Id', workspaceId);
+    if (options?.retrier !== undefined) {
+      throw new Error(
+        'retries are unsupported for client-side streaming methods'
+      );
     }
-    const httpReq = buildHttpRequest(
-      'PUT',
-      fullUrl,
-      headers,
-      options?.signal,
-      req.contents
-    );
-    const respBody = await executeHttpCall({
-      request: httpReq,
-      httpClient,
-      logger: this.logger,
-    });
-    return parseResponse(respBody, unmarshalUploadFileResponseSchema);
+    let resp: UploadFileResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/octet-stream'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest(
+        'PUT',
+        fullUrl,
+        headers,
+        callSignal,
+        req.contents
+      );
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalUploadFileResponseSchema);
+    };
+    await executeStreamingRequestCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
   }
 }

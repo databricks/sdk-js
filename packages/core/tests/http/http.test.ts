@@ -1,3 +1,5 @@
+import type {UnderlyingByteSource, UnderlyingSource} from 'node:stream/web';
+
 import {describe, expect, it, vi} from 'vitest';
 
 import type {HttpRequest} from '../../src/http';
@@ -12,6 +14,33 @@ function streamFrom(text: string): ReadableStream<Uint8Array> {
       controller.close();
     },
   });
+}
+
+// Helper to build a ReadableStream whose chunks are views of one buffer.
+function streamOfSharedChunks(text: string): ReadableStream<Uint8Array> {
+  const data = new TextEncoder().encode(text);
+  const middle = Math.floor(data.length / 2);
+  return new ReadableStream<Uint8Array>({
+    start(controller): void {
+      controller.enqueue(data.subarray(0, middle));
+      controller.enqueue(data.subarray(middle));
+      controller.close();
+    },
+  });
+}
+
+// Stands in for ReadableStream in a runtime without byte streams, such as
+// Safari before 26.4, whose constructor rejects type: 'bytes'.
+class ReadableStreamWithoutBytes<R> extends ReadableStream<R> {
+  constructor(
+    source?: UnderlyingSource<R> | UnderlyingByteSource,
+    strategy?: QueuingStrategy<R>
+  ) {
+    if (source?.type === 'bytes') {
+      throw new TypeError('ReadableByteStreamController is not implemented');
+    }
+    super(source, strategy);
+  }
 }
 
 describe('newFetchHttpClient', () => {
@@ -178,6 +207,13 @@ describe('newFetchHttpClient', () => {
       wantBody: '',
     },
     {
+      desc: 'maps a body whose chunks share one buffer',
+      fetchResponse: new Response(streamOfSharedChunks('shared chunks')),
+      wantStatus: 200,
+      wantHeader: undefined,
+      wantBody: 'shared chunks',
+    },
+    {
       desc: 'maps 404 error',
       fetchResponse: new Response('not found', {status: 404}),
       wantStatus: 404,
@@ -208,6 +244,61 @@ describe('newFetchHttpClient', () => {
 
       const text = await new Response(response.body).text();
       expect(text).toBe(tc.wantBody);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('returns a body that a BYOB reader can read', async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response('hello', {status: 200}));
+    vi.stubGlobal('fetch', mockFetch);
+
+    try {
+      const client = newFetchHttpClient();
+      const response = await client.send({
+        url: 'https://example.com/api',
+        method: 'GET',
+        headers: new Headers(),
+      });
+      if (response.body === null) {
+        expect.fail('expected a response body');
+      }
+
+      const reader = response.body.getReader({mode: 'byob'});
+      const decoder = new TextDecoder();
+      let text = '';
+      for (
+        let r = await reader.read(new Uint8Array(2));
+        !r.done;
+        r = await reader.read(new Uint8Array(2))
+      ) {
+        text += decoder.decode(r.value, {stream: true});
+      }
+      expect(text + decoder.decode()).toBe('hello');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('returns the fetch body as is when the runtime has no byte streams', async () => {
+    const fetchResponse = new Response('hello', {status: 200});
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(fetchResponse);
+    vi.stubGlobal('fetch', mockFetch);
+    vi.stubGlobal('ReadableStream', ReadableStreamWithoutBytes);
+
+    try {
+      const client = newFetchHttpClient();
+      const response = await client.send({
+        url: 'https://example.com/api',
+        method: 'GET',
+        headers: new Headers(),
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toBe(fetchResponse.body);
+      expect(await fetchResponse.text()).toBe('hello');
     } finally {
       vi.unstubAllGlobals();
     }

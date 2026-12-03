@@ -6,9 +6,8 @@
 
 export {DataClassificationClient} from './client';
 
-export {AutoTaggingConfig_AutoTaggingMode} from './model';
-
-export type {
+export {
+  AutoTaggingConfig_AutoTaggingMode,
   AutoTaggingConfig,
   CatalogConfig,
   CatalogConfig_SchemaNames,

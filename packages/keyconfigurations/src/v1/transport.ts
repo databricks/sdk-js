@@ -12,6 +12,7 @@ import {newFetchHttpClient} from '@databricks/sdk-core/http';
 import type {Profile} from '@databricks/sdk-core/profiles';
 import {resolve} from '@databricks/sdk-core/profiles';
 import type {ClientOptions} from '@databricks/sdk-options/client';
+import {ClientOptionsError} from '@databricks/sdk-options/client';
 
 /**
  * The configuration a client needs to issue requests, resolved from
@@ -23,7 +24,7 @@ export interface ResolvedClientConfig {
 
   /**
    * Default account ID for account-level paths that contain an account_id
-   * segment. A request's own accountId still wins.
+   * segment. A request's own accountId still wins, and an empty one throws.
    */
   accountId?: string;
 
@@ -32,8 +33,31 @@ export interface ResolvedClientConfig {
    */
   workspaceId?: string;
 
-  /** HTTP client with authentication, and any configured timeout, applied. */
+  /** HTTP client with authentication applied. */
   httpClient: HttpClient;
+
+  /**
+   * Timeout, in milliseconds, that the client sets. A call that sets no
+   * timeout of its own takes it as its deadline.
+   */
+  timeout?: number;
+}
+
+/**
+ * Throws a {@link ClientOptionsError} if host, accountId, or workspaceId is
+ * empty. No host, account, or workspace is empty, so the value is a mistake,
+ * while an unset option is resolved from the profile.
+ */
+export function checkClientOptions(options: ClientOptions): void {
+  if (options.host === '') {
+    throw new ClientOptionsError('EMPTY_HOST', 'empty host');
+  }
+  if (options.accountId === '') {
+    throw new ClientOptionsError('EMPTY_ACCOUNT_ID', 'empty accountId');
+  }
+  if (options.workspaceId === '') {
+    throw new ClientOptionsError('EMPTY_WORKSPACE_ID', 'empty workspaceId');
+  }
 }
 
 /**
@@ -59,20 +83,17 @@ export async function resolveClientConfig(
   }
 
   // The provided httpClient (or the default fetch client) is the base wire;
-  // authentication and the optional timeout are layered on top of it. The
-  // default credential chain reuses the profile resolved above so that the
-  // same profileOptions govern host and authentication alike.
+  // authentication is layered on top of it. The default credential chain
+  // reuses the profile resolved above so that the same profileOptions govern
+  // host and authentication alike.
   const base = options.httpClient ?? newFetchHttpClient();
   const credentials =
     options.credentials ?? defaultCredentials({profile: {...profile, host}});
-  let httpClient: HttpClient = new AuthHttpClient(
+  const httpClient: HttpClient = new AuthHttpClient(
     base,
     credentials,
     clientInfo
   );
-  if (options.timeout !== undefined) {
-    httpClient = new TimeoutHttpClient(httpClient, options.timeout);
-  }
 
   const accountId = options.accountId ?? profile.accountId;
   const workspaceId = options.workspaceId ?? profile.workspaceId;
@@ -82,6 +103,7 @@ export async function resolveClientConfig(
     httpClient,
     ...(accountId !== undefined && {accountId}),
     ...(workspaceId !== undefined && {workspaceId}),
+    ...(options.timeout !== undefined && {timeout: options.timeout}),
   };
 }
 
@@ -108,7 +130,10 @@ class AuthHttpClient implements HttpClient {
   ) {}
 
   async send(request: HttpRequest): Promise<HttpResponse> {
-    const authHeaders = await this.credentials.authHeaders();
+    const authHeaders = await untilAborted(
+      () => this.credentials.authHeaders(),
+      request.signal
+    );
     // Do not modify the original request.
     const headers = new Headers(request.headers);
     for (const h of authHeaders) {
@@ -121,23 +146,39 @@ class AuthHttpClient implements HttpClient {
       value: this.credentials.name(),
     });
     headers.set('User-Agent', info.toString());
+    // The signal can abort after the credentials arrive, and no request goes
+    // out after the call's deadline.
+    request.signal?.throwIfAborted();
     return this.base.send({...request, headers});
   }
 }
 
-/** Wraps an HttpClient and applies a default timeout to requests. */
-class TimeoutHttpClient implements HttpClient {
-  constructor(
-    private readonly base: HttpClient,
-    private readonly timeout: number
-  ) {}
-
-  async send(request: HttpRequest): Promise<HttpResponse> {
-    const timeoutSignal = AbortSignal.timeout(this.timeout);
-    const signal =
-      request.signal !== undefined
-        ? AbortSignal.any([request.signal, timeoutSignal])
-        : timeoutSignal;
-    return this.base.send({...request, signal});
+/**
+ * Runs wait, and rejects with the reason of signal once it aborts. Credentials
+ * take no signal, and getting them counts against the call's deadline.
+ */
+async function untilAborted<T>(
+  wait: () => Promise<T>,
+  signal: AbortSignal | undefined
+): Promise<T> {
+  if (signal === undefined) {
+    return wait();
+  }
+  signal.throwIfAborted();
+  let onAbort = (): void => undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = (): void => {
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new Error(String(signal.reason))
+      );
+    };
+  });
+  signal.addEventListener('abort', onAbort, {once: true});
+  try {
+    return await Promise.race([wait(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
   }
 }

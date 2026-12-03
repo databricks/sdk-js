@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * Controls which fields are populated on each McpService in the response.
@@ -302,8 +345,9 @@ export interface CreateSkillRequest {
   skillId?: string | undefined;
   /**
    * The skill to create. `comment` is the only accepted client input and may be
-   * omitted. Do not set `name`; the server derives it from `parent` and
-   * `skill_id`.
+   * omitted. CreateSkill rejects `owner`; use UpdateSkill with `owner` in the
+   * `update_mask` to transfer ownership. Do not set `name`; the server derives it
+   * from `parent` and `skill_id`.
    */
   skill?: Skill | undefined;
 }
@@ -472,6 +516,12 @@ export interface InferenceTableConfig {
    */
   tableNamePrefix?: string | undefined;
   /**
+   * Whether payload logging is disabled. Logging is enabled by default. Set
+   * this to `true` to pause logging without deleting the inference table or its
+   * configuration. `parent` remains required when logging is disabled.
+   */
+  disabled?: boolean | undefined;
+  /**
    * Resource name of the Unity Catalog table that receives the payload logs.
    * Format: `tables/{catalog}.{schema}.{table}`.
    */
@@ -599,7 +649,6 @@ export interface ListSkillsRequest {
   /**
    * Name of the parent schema. Format: `schemas/{catalog}.{schema}`.
    * Each `{...}` component is capped at 255 characters individually.
-   *
    * Required: skill listing is schema-scoped, so `parent` must be set; an unset
    * or empty `parent` is rejected with INVALID_PARAMETER_VALUE.
    */
@@ -736,10 +785,20 @@ export interface McpServiceConfig_SourceConnection {
    */
   isDeleted?: boolean | undefined;
   /**
-   * Options needed to build the U2M authorize request, returned as a flat map. When set, it
-   * includes: `authorization_endpoint` (OAuth authorize URL), `token_endpoint` (token-exchange
-   * URL), `oauth_scope` (space-separated scopes to request), `client_id` (OAuth client id), and
-   * `oauth_provider` (the OAuth provider).
+   * Read-only, non-secret connection options returned as a flat map. May include
+   * `authorization_endpoint` (OAuth authorize URL), `token_endpoint` (token-exchange
+   * URL), `oauth_scope` (space-separated scopes), `client_id` (OAuth client ID), and
+   * `oauth_provider` (the OAuth provider) for the U2M authorize request.
+   * Enterprise-managed authorization (EMA) also uses these keys:
+   * - `ema_enabled`: saved enablement, as the string `"true"` or `"false"`.
+   * - `aud_tenant`: configured enterprise audience.
+   * - `idp_connection_id`: UUID of the identity provider bound to a live backing connection.
+   * - `idp_connection_name`: current public name of that IdP; omitted if the IdP is
+   * deleted or its name cannot be resolved, even when its UUID remains.
+   * - `ema_supported`: `"true"` when a non-browse GetMcpService reports EMA as available;
+   * omitted from other responses and when EMA is unavailable.
+   * Unset or inapplicable keys are omitted. Configure EMA through the UC Connection API;
+   * these options are read-only on MCP services.
    */
   options?: Record<string, string> | undefined;
 }
@@ -1939,9 +1998,10 @@ export interface UpdateModelProviderServiceRequest {
    */
   modelProviderService?: ModelProviderService | undefined;
   /**
-   * Fields to update. Use `config` to replace the entire configuration. The
-   * replacement must include every required field; any optional field you omit
-   * is cleared. To preserve sibling fields, use one or more granular paths:
+   * Fields to update. Use `config` to replace the configuration's supported
+   * fields. The replacement must include every required field. Omitted optional
+   * fields in the published schema are cleared, except for the authentication
+   * binding described below. To preserve sibling fields, use granular paths:
    * `comment`; `config.provider` to replace the active provider-specific value
    * (for example, `config.openai`; the mask path remains `config.provider`);
    * `config.allow_all_targets`, `config.targets`, `config.forward_headers`,
@@ -1976,9 +2036,10 @@ export interface UpdateModelServiceRequest {
    */
   modelService?: ModelService | undefined;
   /**
-   * Fields to update. Use `config` to replace the entire configuration. The
-   * replacement must include every required field; any optional field you omit
-   * is cleared. To preserve sibling fields, use one or more granular paths:
+   * Fields to update. Use `config` to replace the configuration's supported
+   * fields. The replacement must include every required field. Omitted optional
+   * fields in the published schema are cleared. To preserve sibling fields, use
+   * one or more granular paths:
    * `comment`, `config.routing.destinations`,
    * `config.routing.fallback.destinations`,
    * `config.rate_limits`, or `config.inference_table`. Intermediate paths such
@@ -2019,33 +2080,372 @@ export interface UpdateSkillRequest {
   etag?: Uint8Array | undefined;
 }
 
+export const unmarshalCreateMcpServiceRequestSchema: z.ZodType<CreateMcpServiceRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mcp_service_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mcp_service: z
+        .lazy(() => unmarshalMcpServiceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      mcpServiceId: d.mcp_service_id,
+      mcpService: d.mcp_service,
+    }));
+
+export const unmarshalCreateMcpServiceUserMappedCredentialRequestSchema: z.ZodType<CreateMcpServiceUserMappedCredentialRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      login: z
+        .lazy(() => unmarshalMcpServiceUserMappedCredentialLoginSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      login: d.login,
+    }));
+
+export const unmarshalCreateModelProviderServiceRequestSchema: z.ZodType<CreateModelProviderServiceRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_provider_service_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_provider_service: z
+        .lazy(() => unmarshalModelProviderServiceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      modelProviderServiceId: d.model_provider_service_id,
+      modelProviderService: d.model_provider_service,
+    }));
+
+export const unmarshalCreateModelServiceRequestSchema: z.ZodType<CreateModelServiceRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_service_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_service: z
+        .lazy(() => unmarshalModelServiceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      modelServiceId: d.model_service_id,
+      modelService: d.model_service,
+    }));
+
+export const unmarshalCreateSkillRequestSchema: z.ZodType<CreateSkillRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      skill_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      skill: z
+        .lazy(() => unmarshalSkillSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      skillId: d.skill_id,
+      skill: d.skill,
+    }));
+
+export const unmarshalDeleteMcpServiceRequestSchema: z.ZodType<DeleteMcpServiceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      etag: d.etag,
+    }));
+
+export const unmarshalDeleteMcpServiceUserMappedCredentialRequestSchema: z.ZodType<DeleteMcpServiceUserMappedCredentialRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalDeleteMcpServiceUserMappedCredentialResponseSchema: z.ZodType<DeleteMcpServiceUserMappedCredentialResponse> =
   z.object({});
+
+export const unmarshalDeleteModelProviderServiceRequestSchema: z.ZodType<DeleteModelProviderServiceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      etag: d.etag,
+    }));
+
+export const unmarshalDeleteModelServiceRequestSchema: z.ZodType<DeleteModelServiceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      etag: d.etag,
+    }));
+
+export const unmarshalDeleteSkillRequestSchema: z.ZodType<DeleteSkillRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      etag: d.etag,
+    }));
+
+export const unmarshalFinalizeSkillRequestSchema: z.ZodType<FinalizeSkillRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetMcpServiceRequestSchema: z.ZodType<GetMcpServiceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetMcpServiceUserMappedCredentialRequestSchema: z.ZodType<GetMcpServiceUserMappedCredentialRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetModelProviderServiceRequestSchema: z.ZodType<GetModelProviderServiceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetModelServiceRequestSchema: z.ZodType<GetModelServiceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetSkillRequestSchema: z.ZodType<GetSkillRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
 
 export const unmarshalInferenceTableConfigSchema: z.ZodType<InferenceTableConfig> =
   z
     .object({
-      parent: z.string().optional(),
-      table_name_prefix: z.string().optional(),
-      table: z.string().optional(),
-      is_deleted: z.boolean().optional(),
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_name_prefix: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      disabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parent: d.parent,
       tableNamePrefix: d.table_name_prefix,
+      disabled: d.disabled,
       table: d.table,
       isDeleted: d.is_deleted,
+    }));
+
+export const unmarshalListMcpServicesRequestSchema: z.ZodType<ListMcpServicesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      view: d.view,
     }));
 
 export const unmarshalListMcpServicesResponseSchema: z.ZodType<ListMcpServicesResponse> =
   z
     .object({
-      mcp_services: z.array(z.lazy(() => unmarshalMcpServiceSchema)).optional(),
-      next_page_token: z.string().optional(),
+      mcp_services: z
+        .array(z.lazy(() => unmarshalMcpServiceSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       mcpServices: d.mcp_services,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListModelProviderServicesRequestSchema: z.ZodType<ListModelProviderServicesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      view: d.view,
     }));
 
 export const unmarshalListModelProviderServicesResponseSchema: z.ZodType<ListModelProviderServicesResponse> =
@@ -2053,12 +2453,44 @@ export const unmarshalListModelProviderServicesResponseSchema: z.ZodType<ListMod
     .object({
       model_provider_services: z
         .array(z.lazy(() => unmarshalModelProviderServiceSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       modelProviderServices: d.model_provider_services,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListModelServicesRequestSchema: z.ZodType<ListModelServicesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      view: d.view,
     }));
 
 export const unmarshalListModelServicesResponseSchema: z.ZodType<ListModelServicesResponse> =
@@ -2066,19 +2498,51 @@ export const unmarshalListModelServicesResponseSchema: z.ZodType<ListModelServic
     .object({
       model_services: z
         .array(z.lazy(() => unmarshalModelServiceSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       modelServices: d.model_services,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListSkillsRequestSchema: z.ZodType<ListSkillsRequest> = z
+  .object({
+    parent: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    pageSize: d.page_size,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalListSkillsResponseSchema: z.ZodType<ListSkillsResponse> =
   z
     .object({
-      skills: z.array(z.lazy(() => unmarshalSkillSchema)).optional(),
-      next_page_token: z.string().optional(),
+      skills: z
+        .array(z.lazy(() => unmarshalSkillSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       skills: d.skills,
@@ -2087,20 +2551,40 @@ export const unmarshalListSkillsResponseSchema: z.ZodType<ListSkillsResponse> =
 
 export const unmarshalMcpServiceSchema: z.ZodType<McpService> = z
   .object({
-    name: z.string().optional(),
-    effective_owner: z.string().optional(),
-    metastore_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    updated_by: z.string().optional(),
-    comment: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     config: z
       .lazy(() => unmarshalMcpServiceConfigSchema)
       .nullish()
@@ -2108,7 +2592,8 @@ export const unmarshalMcpServiceSchema: z.ZodType<McpService> = z
     etag: z
       .string()
       .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2127,9 +2612,16 @@ export const unmarshalMcpServiceConfigSchema: z.ZodType<McpServiceConfig> = z
   .object({
     source_connection: z
       .lazy(() => unmarshalMcpServiceConfig_SourceConnectionSchema)
-      .optional(),
-    include_tool_selectors: z.array(z.string()).optional(),
-    rate_limits: z.array(z.lazy(() => unmarshalRateLimitSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_tool_selectors: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    rate_limits: z
+      .array(z.lazy(() => unmarshalRateLimitSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     source:
@@ -2147,9 +2639,18 @@ export const unmarshalMcpServiceConfigSchema: z.ZodType<McpServiceConfig> = z
 export const unmarshalMcpServiceConfig_SourceConnectionSchema: z.ZodType<McpServiceConfig_SourceConnection> =
   z
     .object({
-      name: z.string().optional(),
-      is_deleted: z.boolean().optional(),
-      options: z.record(z.string(), z.string()).optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2160,7 +2661,10 @@ export const unmarshalMcpServiceConfig_SourceConnectionSchema: z.ZodType<McpServ
 export const unmarshalMcpServiceUserMappedCredentialSchema: z.ZodType<McpServiceUserMappedCredential> =
   z
     .object({
-      options: z.record(z.string(), z.string()).optional(),
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       provisioning_info: z
         .lazy(() => unmarshalProvisioningInfoSchema)
         .nullish()
@@ -2171,27 +2675,60 @@ export const unmarshalMcpServiceUserMappedCredentialSchema: z.ZodType<McpService
       provisioningInfo: d.provisioning_info,
     }));
 
+export const unmarshalMcpServiceUserMappedCredentialLoginSchema: z.ZodType<McpServiceUserMappedCredentialLogin> =
+  z
+    .object({
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      options: d.options,
+    }));
+
 export const unmarshalModelProviderServiceSchema: z.ZodType<ModelProviderService> =
   z
     .object({
-      name: z.string().optional(),
-      effective_owner: z.string().optional(),
-      metastore_id: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      created_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      updated_by: z.string().optional(),
-      comment: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       etag: z
         .string()
         .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       config: z
         .lazy(() => unmarshalModelProviderServiceConfigSchema)
         .nullish()
@@ -2213,65 +2750,92 @@ export const unmarshalModelProviderServiceSchema: z.ZodType<ModelProviderService
 export const unmarshalModelProviderServiceConfigSchema: z.ZodType<ModelProviderServiceConfig> =
   z
     .object({
-      provider_type: z.string().optional(),
+      provider_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       openai: z
         .lazy(
           () => unmarshalModelProviderServiceConfig_OpenAiProviderConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_openai: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_AzureOpenAiProviderConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       anthropic: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_AnthropicProviderConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       amazon_bedrock: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_AmazonBedrockProviderConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       custom: z
         .lazy(
           () => unmarshalModelProviderServiceConfig_CustomProviderConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       microsoft_foundry: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       gemini_enterprise: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_GeminiEnterpriseProviderConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       bedrock_mantle: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_AmazonBedrockProviderConfigSchema
         )
-        .optional(),
-      allow_all_targets: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      allow_all_targets: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       targets: z
         .array(
           z.lazy(
             () => unmarshalModelProviderServiceConfig_ModelTargetConfigSchema
           )
         )
-        .optional(),
-      forward_headers: z.boolean().optional(),
-      forward_query_parameters: z.boolean().optional(),
-      forward_unmanaged_paths: z.boolean().optional(),
-      rate_limits: z.array(z.lazy(() => unmarshalRateLimitSchema)).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      forward_headers: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      forward_query_parameters: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      forward_unmanaged_paths: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rate_limits: z
+        .array(z.lazy(() => unmarshalRateLimitSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
       inference_table: z
         .lazy(() => unmarshalInferenceTableConfigSchema)
         .nullish()
@@ -2351,7 +2915,8 @@ export const unmarshalModelProviderServiceConfig_AmazonBedrockProviderConfigSche
           () =>
             unmarshalModelProviderServiceConfig_AmazonBedrockProviderDirectConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providerMode:
@@ -2364,13 +2929,18 @@ export const unmarshalModelProviderServiceConfig_AmazonBedrockProviderConfigSche
 export const unmarshalModelProviderServiceConfig_AmazonBedrockProviderDirectConfigSchema: z.ZodType<ModelProviderServiceConfig_AmazonBedrockProviderDirectConfig> =
   z
     .object({
-      region: z.string().optional(),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       service_credential: z
         .lazy(() => unmarshalModelProviderServiceConfig_ServiceCredentialSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_access_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_AwsAccessKeySchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2403,13 +2973,15 @@ export const unmarshalModelProviderServiceConfig_AnthropicProviderConfigSchema: 
           () =>
             unmarshalModelProviderServiceConfig_AnthropicProviderDirectConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       relayed: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_AnthropicProviderRelayedConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d => [d.direct, d.relayed].filter(v => v !== undefined).length <= 1,
@@ -2433,7 +3005,8 @@ export const unmarshalModelProviderServiceConfig_AnthropicProviderDirectConfigSc
     .object({
       api_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       authMode:
@@ -2450,7 +3023,10 @@ export const unmarshalModelProviderServiceConfig_AnthropicProviderRelayedConfigS
 export const unmarshalModelProviderServiceConfig_AwsAccessKeySchema: z.ZodType<ModelProviderServiceConfig_AwsAccessKey> =
   z
     .object({
-      access_key_id: z.string().optional(),
+      access_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       secret_access_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
         .nullish()
@@ -2470,7 +3046,8 @@ export const unmarshalModelProviderServiceConfig_AzureOpenAiProviderConfigSchema
           () =>
             unmarshalModelProviderServiceConfig_AzureOpenAiProviderDirectConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providerMode:
@@ -2483,18 +3060,24 @@ export const unmarshalModelProviderServiceConfig_AzureOpenAiProviderConfigSchema
 export const unmarshalModelProviderServiceConfig_AzureOpenAiProviderDirectConfigSchema: z.ZodType<ModelProviderServiceConfig_AzureOpenAiProviderDirectConfig> =
   z
     .object({
-      base_url: z.string().optional(),
+      base_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       api_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       service_credential: z
         .lazy(() => unmarshalModelProviderServiceConfig_ServiceCredentialSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       entra_service_principal: z
         .lazy(
           () => unmarshalModelProviderServiceConfig_EntraServicePrincipalSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2528,7 +3111,10 @@ export const unmarshalModelProviderServiceConfig_AzureOpenAiProviderDirectConfig
 export const unmarshalModelProviderServiceConfig_CustomProviderApiKeyHeaderAuthSchema: z.ZodType<ModelProviderServiceConfig_CustomProviderApiKeyHeaderAuth> =
   z
     .object({
-      api_key_name: z.string().optional(),
+      api_key_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       api_key_value: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
         .nullish()
@@ -2548,7 +3134,8 @@ export const unmarshalModelProviderServiceConfig_CustomProviderConfigSchema: z.Z
           () =>
             unmarshalModelProviderServiceConfig_CustomProviderDirectConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providerMode:
@@ -2561,16 +3148,21 @@ export const unmarshalModelProviderServiceConfig_CustomProviderConfigSchema: z.Z
 export const unmarshalModelProviderServiceConfig_CustomProviderDirectConfigSchema: z.ZodType<ModelProviderServiceConfig_CustomProviderDirectConfig> =
   z
     .object({
-      base_url: z.string().optional(),
+      base_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       api_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       header_auth: z
         .lazy(
           () =>
             unmarshalModelProviderServiceConfig_CustomProviderApiKeyHeaderAuthSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d => [d.api_key, d.header_auth].filter(v => v !== undefined).length <= 1,
@@ -2593,11 +3185,18 @@ export const unmarshalModelProviderServiceConfig_CustomProviderDirectConfigSchem
 export const unmarshalModelProviderServiceConfig_EntraServicePrincipalSchema: z.ZodType<ModelProviderServiceConfig_EntraServicePrincipal> =
   z
     .object({
-      tenant_id: z.string().optional(),
-      client_id: z.string().optional(),
+      tenant_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       client_secret: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tenantId: d.tenant_id,
@@ -2617,7 +3216,8 @@ export const unmarshalModelProviderServiceConfig_GeminiEnterpriseProviderConfigS
           () =>
             unmarshalModelProviderServiceConfig_GeminiEnterpriseProviderDirectConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providerMode:
@@ -2632,12 +3232,20 @@ export const unmarshalModelProviderServiceConfig_GeminiEnterpriseProviderDirectC
     .object({
       api_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       service_credential: z
         .lazy(() => unmarshalModelProviderServiceConfig_ServiceCredentialSchema)
-        .optional(),
-      project_id: z.string().optional(),
-      region: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      project_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2671,7 +3279,8 @@ export const unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderConfigS
           () =>
             unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providerMode:
@@ -2684,18 +3293,24 @@ export const unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderConfigS
 export const unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfigSchema: z.ZodType<ModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfig> =
   z
     .object({
-      base_url: z.string().optional(),
+      base_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       api_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       service_credential: z
         .lazy(() => unmarshalModelProviderServiceConfig_ServiceCredentialSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       entra_service_principal: z
         .lazy(
           () => unmarshalModelProviderServiceConfig_EntraServicePrincipalSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2729,9 +3344,18 @@ export const unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderDirectC
 export const unmarshalModelProviderServiceConfig_ModelTargetConfigSchema: z.ZodType<ModelProviderServiceConfig_ModelTargetConfig> =
   z
     .object({
-      model: z.string().optional(),
-      native_api_types: z.array(z.string()).optional(),
-      endpoint_route: z.string().optional(),
+      model: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      native_api_types: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_route: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       model: d.model,
@@ -2748,7 +3372,8 @@ export const unmarshalModelProviderServiceConfig_OpenAiProviderConfigSchema: z.Z
           () =>
             unmarshalModelProviderServiceConfig_OpenAiProviderDirectConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providerMode:
@@ -2763,9 +3388,16 @@ export const unmarshalModelProviderServiceConfig_OpenAiProviderDirectConfigSchem
     .object({
       api_key: z
         .lazy(() => unmarshalModelProviderServiceConfig_ProviderSecretSchema)
-        .optional(),
-      organization: z.string().optional(),
-      base_url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      organization: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      base_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       authMode:
@@ -2780,7 +3412,11 @@ export const unmarshalModelProviderServiceConfig_OpenAiProviderDirectConfigSchem
 export const unmarshalModelProviderServiceConfig_ProviderPricingConfigSchema: z.ZodType<ModelProviderServiceConfig_ProviderPricingConfig> =
   z
     .object({
-      default_discount_basis_points: z.number().optional(),
+      default_discount_basis_points: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       defaultDiscountBasisPoints: d.default_discount_basis_points,
@@ -2790,10 +3426,14 @@ export const unmarshalModelProviderServiceConfig_ProviderPricingConfigSchema: z.
 export const unmarshalModelProviderServiceConfig_ProviderSecretSchema: z.ZodType<ModelProviderServiceConfig_ProviderSecret> =
   z
     .object({
-      plaintext: z.string().optional(),
+      plaintext: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       secret_reference: z
         .lazy(() => unmarshalModelProviderServiceConfig_SecretReferenceSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2820,7 +3460,10 @@ export const unmarshalModelProviderServiceConfig_ProviderSecretSchema: z.ZodType
 export const unmarshalModelProviderServiceConfig_SecretReferenceSchema: z.ZodType<ModelProviderServiceConfig_SecretReference> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2830,7 +3473,10 @@ export const unmarshalModelProviderServiceConfig_SecretReferenceSchema: z.ZodTyp
 export const unmarshalModelProviderServiceConfig_ServiceCredentialSchema: z.ZodType<ModelProviderServiceConfig_ServiceCredential> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2838,20 +3484,40 @@ export const unmarshalModelProviderServiceConfig_ServiceCredentialSchema: z.ZodT
 
 export const unmarshalModelServiceSchema: z.ZodType<ModelService> = z
   .object({
-    name: z.string().optional(),
-    effective_owner: z.string().optional(),
-    metastore_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    updated_by: z.string().optional(),
-    comment: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     config: z
       .lazy(() => unmarshalModelServiceConfigSchema)
       .nullish()
@@ -2859,8 +3525,12 @@ export const unmarshalModelServiceSchema: z.ZodType<ModelService> = z
     etag: z
       .string()
       .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
-      .optional(),
-    supported_api_types: z.array(z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    supported_api_types: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2883,7 +3553,10 @@ export const unmarshalModelServiceConfigSchema: z.ZodType<ModelServiceConfig> =
         .lazy(() => unmarshalModelServiceConfig_RoutingConfigSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      rate_limits: z.array(z.lazy(() => unmarshalRateLimitSchema)).optional(),
+      rate_limits: z
+        .array(z.lazy(() => unmarshalRateLimitSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
       inference_table: z
         .lazy(() => unmarshalInferenceTableConfigSchema)
         .nullish()
@@ -2899,21 +3572,37 @@ export const unmarshalModelServiceConfigSchema: z.ZodType<ModelServiceConfig> =
 export const unmarshalModelServiceConfig_DestinationConfigSchema: z.ZodType<ModelServiceConfig_DestinationConfig> =
   z
     .object({
-      name: z.string().optional(),
-      destination_type: z.string().optional(),
-      traffic_percentage: z.number().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      traffic_percentage: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
       pay_per_token_config: z
         .lazy(() => unmarshalModelServiceConfig_PayPerTokenConfigSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       provisioned_throughput_config: z
         .lazy(
           () => unmarshalModelServiceConfig_ProvisionedThroughputConfigSchema
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       external_model_config: z
         .lazy(() => unmarshalModelServiceConfig_ExternalModelConfigSchema)
-        .optional(),
-      is_deleted: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2955,7 +3644,10 @@ export const unmarshalModelServiceConfig_DestinationConfigSchema: z.ZodType<Mode
 export const unmarshalModelServiceConfig_ExternalModelConfigSchema: z.ZodType<ModelServiceConfig_ExternalModelConfig> =
   z
     .object({
-      model_provider_service: z.string().optional(),
+      model_provider_service: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       target: z
         .lazy(() => unmarshalModelProviderServiceConfig_ModelTargetConfigSchema)
         .nullish()
@@ -2974,7 +3666,8 @@ export const unmarshalModelServiceConfig_FallbackConfigSchema: z.ZodType<ModelSe
         .array(
           z.lazy(() => unmarshalModelServiceConfig_DestinationConfigSchema)
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destinations: d.destinations,
@@ -2984,7 +3677,10 @@ export const unmarshalModelServiceConfig_FallbackConfigSchema: z.ZodType<ModelSe
 export const unmarshalModelServiceConfig_PayPerTokenConfigSchema: z.ZodType<ModelServiceConfig_PayPerTokenConfig> =
   z
     .object({
-      model: z.string().optional(),
+      model: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       model: d.model,
@@ -2994,8 +3690,14 @@ export const unmarshalModelServiceConfig_PayPerTokenConfigSchema: z.ZodType<Mode
 export const unmarshalModelServiceConfig_ProvisionedThroughputConfigSchema: z.ZodType<ModelServiceConfig_ProvisionedThroughputConfig> =
   z
     .object({
-      model_serving_endpoint: z.string().optional(),
-      model: z.string().optional(),
+      model_serving_endpoint: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       modelServingEndpoint: d.model_serving_endpoint,
@@ -3010,7 +3712,8 @@ export const unmarshalModelServiceConfig_RoutingConfigSchema: z.ZodType<ModelSer
         .array(
           z.lazy(() => unmarshalModelServiceConfig_DestinationConfigSchema)
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       fallback: z
         .lazy(() => unmarshalModelServiceConfig_FallbackConfigSchema)
         .nullish()
@@ -3023,7 +3726,10 @@ export const unmarshalModelServiceConfig_RoutingConfigSchema: z.ZodType<ModelSer
 
 export const unmarshalProvisioningInfoSchema: z.ZodType<ProvisioningInfo> = z
   .object({
-    state: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
@@ -3031,17 +3737,28 @@ export const unmarshalProvisioningInfoSchema: z.ZodType<ProvisioningInfo> = z
 
 export const unmarshalRateLimitSchema: z.ZodType<RateLimit> = z
   .object({
-    key: z.string().optional(),
-    renewal_period: z.string().optional(),
-    principal: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    renewal_period: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    principal: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     requests: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     tokens: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -3053,30 +3770,58 @@ export const unmarshalRateLimitSchema: z.ZodType<RateLimit> = z
 
 export const unmarshalSkillSchema: z.ZodType<Skill> = z
   .object({
-    name: z.string().optional(),
-    bundle_name: z.string().optional(),
-    description: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    bundle_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     etag: z
       .string()
       .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     finalize_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    created_by: z.string().optional(),
-    updated_by: z.string().optional(),
-    effective_owner: z.string().optional(),
-    metastore_id: z.string().optional(),
-    comment: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -3093,18 +3838,405 @@ export const unmarshalSkillSchema: z.ZodType<Skill> = z
     comment: d.comment,
   }));
 
+export const unmarshalUpdateMcpServiceRequestSchema: z.ZodType<UpdateMcpServiceRequest> =
+  z
+    .object({
+      mcp_service: z
+        .lazy(() => unmarshalMcpServiceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<McpService>(s, mcpServiceFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      mcpService: d.mcp_service,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateModelProviderServiceRequestSchema: z.ZodType<UpdateModelProviderServiceRequest> =
+  z
+    .object({
+      model_provider_service: z
+        .lazy(() => unmarshalModelProviderServiceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<ModelProviderService>(
+            s,
+            modelProviderServiceFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelProviderService: d.model_provider_service,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateModelServiceRequestSchema: z.ZodType<UpdateModelServiceRequest> =
+  z
+    .object({
+      model_service: z
+        .lazy(() => unmarshalModelServiceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<ModelService>(s, modelServiceFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelService: d.model_service,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateSkillRequestSchema: z.ZodType<UpdateSkillRequest> =
+  z
+    .object({
+      skill: z
+        .lazy(() => unmarshalSkillSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Skill>(s, skillFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      skill: d.skill,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const marshalCreateMcpServiceRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    mcpServiceId: z.string().optional(),
+    mcpService: z.lazy(() => marshalMcpServiceSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    mcp_service_id: d.mcpServiceId,
+    mcp_service: d.mcpService,
+  }));
+
+export const marshalCreateMcpServiceUserMappedCredentialRequestSchema: z.ZodType =
+  z
+    .object({
+      name: z.string().optional(),
+      login: z
+        .lazy(() => marshalMcpServiceUserMappedCredentialLoginSchema)
+        .optional(),
+    })
+    .transform(d => ({
+      name: d.name,
+      login: d.login,
+    }));
+
+export const marshalCreateModelProviderServiceRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    modelProviderServiceId: z.string().optional(),
+    modelProviderService: z
+      .lazy(() => marshalModelProviderServiceSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    model_provider_service_id: d.modelProviderServiceId,
+    model_provider_service: d.modelProviderService,
+  }));
+
+export const marshalCreateModelServiceRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    modelServiceId: z.string().optional(),
+    modelService: z.lazy(() => marshalModelServiceSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    model_service_id: d.modelServiceId,
+    model_service: d.modelService,
+  }));
+
+export const marshalCreateSkillRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    skillId: z.string().optional(),
+    skill: z.lazy(() => marshalSkillSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    skill_id: d.skillId,
+    skill: d.skill,
+  }));
+
+export const marshalDeleteMcpServiceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    etag: d.etag,
+  }));
+
+export const marshalDeleteMcpServiceUserMappedCredentialRequestSchema: z.ZodType =
+  z
+    .object({
+      name: z.string().optional(),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const marshalDeleteMcpServiceUserMappedCredentialResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalDeleteModelProviderServiceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    etag: d.etag,
+  }));
+
+export const marshalDeleteModelServiceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    etag: d.etag,
+  }));
+
+export const marshalDeleteSkillRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    etag: d.etag,
+  }));
+
+export const marshalFinalizeSkillRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetMcpServiceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetMcpServiceUserMappedCredentialRequestSchema: z.ZodType =
+  z
+    .object({
+      name: z.string().optional(),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const marshalGetModelProviderServiceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetModelServiceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetSkillRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalInferenceTableConfigSchema: z.ZodType = z
   .object({
     parent: z.string().optional(),
     tableNamePrefix: z.string().optional(),
+    disabled: z.boolean().optional(),
     table: z.string().optional(),
     isDeleted: z.boolean().optional(),
   })
   .transform(d => ({
     parent: d.parent,
     table_name_prefix: d.tableNamePrefix,
+    disabled: d.disabled,
     table: d.table,
     is_deleted: d.isDeleted,
+  }));
+
+export const marshalListMcpServicesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    view: d.view,
+  }));
+
+export const marshalListMcpServicesResponseSchema: z.ZodType = z
+  .object({
+    mcpServices: z.array(z.lazy(() => marshalMcpServiceSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    mcp_services: d.mcpServices,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListModelProviderServicesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    view: d.view,
+  }));
+
+export const marshalListModelProviderServicesResponseSchema: z.ZodType = z
+  .object({
+    modelProviderServices: z
+      .array(z.lazy(() => marshalModelProviderServiceSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    model_provider_services: d.modelProviderServices,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListModelServicesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    view: d.view,
+  }));
+
+export const marshalListModelServicesResponseSchema: z.ZodType = z
+  .object({
+    modelServices: z.array(z.lazy(() => marshalModelServiceSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    model_services: d.modelServices,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSkillsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSkillsResponseSchema: z.ZodType = z
+  .object({
+    skills: z.array(z.lazy(() => marshalSkillSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    skills: d.skills,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalMcpServiceSchema: z.ZodType = z
@@ -3178,6 +4310,16 @@ export const marshalMcpServiceConfig_SourceConnectionSchema: z.ZodType = z
     name: d.name,
     is_deleted: d.isDeleted,
     options: d.options,
+  }));
+
+export const marshalMcpServiceUserMappedCredentialSchema: z.ZodType = z
+  .object({
+    options: z.record(z.string(), z.string()).optional(),
+    provisioningInfo: z.lazy(() => marshalProvisioningInfoSchema).optional(),
+  })
+  .transform(d => ({
+    options: d.options,
+    provisioning_info: d.provisioningInfo,
   }));
 
 export const marshalMcpServiceUserMappedCredentialLoginSchema: z.ZodType = z
@@ -3786,7 +4928,7 @@ export const marshalModelProviderServiceConfig_OpenAiProviderDirectConfigSchema:
 export const marshalModelProviderServiceConfig_ProviderPricingConfigSchema: z.ZodType =
   z
     .object({
-      defaultDiscountBasisPoints: z.number().optional(),
+      defaultDiscountBasisPoints: z.number().int().optional(),
     })
     .transform(d => ({
       default_discount_basis_points: d.defaultDiscountBasisPoints,
@@ -3893,7 +5035,7 @@ export const marshalModelServiceConfig_DestinationConfigSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
     destinationType: z.string().optional(),
-    trafficPercentage: z.number().optional(),
+    trafficPercentage: z.number().int().optional(),
     typeConfig: z
       .discriminatedUnion('$case', [
         z.object({
@@ -3994,6 +5136,14 @@ export const marshalModelServiceConfig_RoutingConfigSchema: z.ZodType = z
     fallback: d.fallback,
   }));
 
+export const marshalProvisioningInfoSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+  }));
+
 export const marshalRateLimitSchema: z.ZodType = z
   .object({
     key: z.string().optional(),
@@ -4054,7 +5204,90 @@ export const marshalSkillSchema: z.ZodType = z
     comment: d.comment,
   }));
 
+export const marshalUpdateMcpServiceRequestSchema: z.ZodType = z
+  .object({
+    mcpService: z.lazy(() => marshalMcpServiceSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    mcp_service: d.mcpService,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateModelProviderServiceRequestSchema: z.ZodType = z
+  .object({
+    modelProviderService: z
+      .lazy(() => marshalModelProviderServiceSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    model_provider_service: d.modelProviderService,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateModelServiceRequestSchema: z.ZodType = z
+  .object({
+    modelService: z.lazy(() => marshalModelServiceSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    model_service: d.modelService,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateSkillRequestSchema: z.ZodType = z
+  .object({
+    skill: z.lazy(() => marshalSkillSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z
+      .any()
+      .transform((d: Uint8Array) =>
+        btoa(Array.from(d, b => String.fromCharCode(b)).join(''))
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    skill: d.skill,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
 const inferenceTableConfigFieldMaskSchema: FieldMaskSchema = {
+  disabled: {wire: 'disabled'},
   isDeleted: {wire: 'is_deleted'},
   parent: {wire: 'parent'},
   table: {wire: 'table'},
@@ -4486,3 +5719,1049 @@ const skillFieldMaskSchema: FieldMaskSchema = {
 export function skillFieldMask(...paths: string[]): FieldMask<Skill> {
   return FieldMask.build<Skill>(paths, skillFieldMaskSchema);
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateMcpServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateMcpServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateMcpServiceRequest): string =>
+    jsonBigint.stringify(marshalCreateMcpServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateMcpServiceRequest =>
+    unmarshalCreateMcpServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateMcpServiceUserMappedCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateMcpServiceUserMappedCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateMcpServiceUserMappedCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateMcpServiceUserMappedCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateMcpServiceUserMappedCredentialRequest =>
+    unmarshalCreateMcpServiceUserMappedCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CreateModelProviderServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateModelProviderServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateModelProviderServiceRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateModelProviderServiceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateModelProviderServiceRequest =>
+    unmarshalCreateModelProviderServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateModelServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateModelServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateModelServiceRequest): string =>
+    jsonBigint.stringify(marshalCreateModelServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateModelServiceRequest =>
+    unmarshalCreateModelServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateSkillRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSkillRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSkillRequest): string =>
+    jsonBigint.stringify(marshalCreateSkillRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateSkillRequest =>
+    unmarshalCreateSkillRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteMcpServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMcpServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMcpServiceRequest): string =>
+    jsonBigint.stringify(marshalDeleteMcpServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteMcpServiceRequest =>
+    unmarshalDeleteMcpServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteMcpServiceUserMappedCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMcpServiceUserMappedCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMcpServiceUserMappedCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteMcpServiceUserMappedCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteMcpServiceUserMappedCredentialRequest =>
+    unmarshalDeleteMcpServiceUserMappedCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DeleteMcpServiceUserMappedCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteMcpServiceUserMappedCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteMcpServiceUserMappedCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteMcpServiceUserMappedCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteMcpServiceUserMappedCredentialResponse =>
+    unmarshalDeleteMcpServiceUserMappedCredentialResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DeleteModelProviderServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelProviderServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelProviderServiceRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteModelProviderServiceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteModelProviderServiceRequest =>
+    unmarshalDeleteModelProviderServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteModelServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelServiceRequest): string =>
+    jsonBigint.stringify(marshalDeleteModelServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteModelServiceRequest =>
+    unmarshalDeleteModelServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteSkillRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSkillRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSkillRequest): string =>
+    jsonBigint.stringify(marshalDeleteSkillRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteSkillRequest =>
+    unmarshalDeleteSkillRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts FinalizeSkillRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FinalizeSkillRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FinalizeSkillRequest): string =>
+    jsonBigint.stringify(marshalFinalizeSkillRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FinalizeSkillRequest =>
+    unmarshalFinalizeSkillRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetMcpServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMcpServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMcpServiceRequest): string =>
+    jsonBigint.stringify(marshalGetMcpServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetMcpServiceRequest =>
+    unmarshalGetMcpServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetMcpServiceUserMappedCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetMcpServiceUserMappedCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetMcpServiceUserMappedCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalGetMcpServiceUserMappedCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetMcpServiceUserMappedCredentialRequest =>
+    unmarshalGetMcpServiceUserMappedCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GetModelProviderServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelProviderServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelProviderServiceRequest): string =>
+    jsonBigint.stringify(
+      marshalGetModelProviderServiceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetModelProviderServiceRequest =>
+    unmarshalGetModelProviderServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetModelServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelServiceRequest): string =>
+    jsonBigint.stringify(marshalGetModelServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetModelServiceRequest =>
+    unmarshalGetModelServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSkillRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSkillRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSkillRequest): string =>
+    jsonBigint.stringify(marshalGetSkillRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSkillRequest =>
+    unmarshalGetSkillRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts InferenceTableConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InferenceTableConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InferenceTableConfig): string =>
+    jsonBigint.stringify(marshalInferenceTableConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InferenceTableConfig =>
+    unmarshalInferenceTableConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ListMcpServicesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMcpServicesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMcpServicesRequest): string =>
+    jsonBigint.stringify(marshalListMcpServicesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListMcpServicesRequest =>
+    unmarshalListMcpServicesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListMcpServicesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListMcpServicesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListMcpServicesResponse): string =>
+    jsonBigint.stringify(marshalListMcpServicesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListMcpServicesResponse =>
+    unmarshalListMcpServicesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListModelProviderServicesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListModelProviderServicesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListModelProviderServicesRequest): string =>
+    jsonBigint.stringify(
+      marshalListModelProviderServicesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListModelProviderServicesRequest =>
+    unmarshalListModelProviderServicesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListModelProviderServicesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListModelProviderServicesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListModelProviderServicesResponse): string =>
+    jsonBigint.stringify(
+      marshalListModelProviderServicesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListModelProviderServicesResponse =>
+    unmarshalListModelProviderServicesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListModelServicesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListModelServicesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListModelServicesRequest): string =>
+    jsonBigint.stringify(marshalListModelServicesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListModelServicesRequest =>
+    unmarshalListModelServicesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListModelServicesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListModelServicesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListModelServicesResponse): string =>
+    jsonBigint.stringify(marshalListModelServicesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListModelServicesResponse =>
+    unmarshalListModelServicesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSkillsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSkillsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSkillsRequest): string =>
+    jsonBigint.stringify(marshalListSkillsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSkillsRequest =>
+    unmarshalListSkillsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSkillsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSkillsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSkillsResponse): string =>
+    jsonBigint.stringify(marshalListSkillsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSkillsResponse =>
+    unmarshalListSkillsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts McpService messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const McpService = {
+  /** Returns the JSON of the message. */
+  toJson: (message: McpService): string =>
+    jsonBigint.stringify(marshalMcpServiceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): McpService =>
+    unmarshalMcpServiceSchema.parse(parseJson(json)),
+};
+
+/** Converts McpServiceConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const McpServiceConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: McpServiceConfig): string =>
+    jsonBigint.stringify(marshalMcpServiceConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): McpServiceConfig =>
+    unmarshalMcpServiceConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts McpServiceConfig_SourceConnection messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const McpServiceConfig_SourceConnection = {
+  /** Returns the JSON of the message. */
+  toJson: (message: McpServiceConfig_SourceConnection): string =>
+    jsonBigint.stringify(
+      marshalMcpServiceConfig_SourceConnectionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): McpServiceConfig_SourceConnection =>
+    unmarshalMcpServiceConfig_SourceConnectionSchema.parse(parseJson(json)),
+};
+
+/** Converts McpServiceUserMappedCredential messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const McpServiceUserMappedCredential = {
+  /** Returns the JSON of the message. */
+  toJson: (message: McpServiceUserMappedCredential): string =>
+    jsonBigint.stringify(
+      marshalMcpServiceUserMappedCredentialSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): McpServiceUserMappedCredential =>
+    unmarshalMcpServiceUserMappedCredentialSchema.parse(parseJson(json)),
+};
+
+/** Converts McpServiceUserMappedCredentialLogin messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const McpServiceUserMappedCredentialLogin = {
+  /** Returns the JSON of the message. */
+  toJson: (message: McpServiceUserMappedCredentialLogin): string =>
+    jsonBigint.stringify(
+      marshalMcpServiceUserMappedCredentialLoginSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): McpServiceUserMappedCredentialLogin =>
+    unmarshalMcpServiceUserMappedCredentialLoginSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelProviderService messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderService = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderService): string =>
+    jsonBigint.stringify(marshalModelProviderServiceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderService =>
+    unmarshalModelProviderServiceSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelProviderServiceConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig =>
+    unmarshalModelProviderServiceConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelProviderServiceConfig_AmazonBedrockProviderConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AmazonBedrockProviderConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_AmazonBedrockProviderConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AmazonBedrockProviderConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_AmazonBedrockProviderConfig =>
+    unmarshalModelProviderServiceConfig_AmazonBedrockProviderConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_AmazonBedrockProviderDirectConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AmazonBedrockProviderDirectConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_AmazonBedrockProviderDirectConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AmazonBedrockProviderDirectConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_AmazonBedrockProviderDirectConfig =>
+    unmarshalModelProviderServiceConfig_AmazonBedrockProviderDirectConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_AnthropicProviderConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AnthropicProviderConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_AnthropicProviderConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AnthropicProviderConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_AnthropicProviderConfig =>
+    unmarshalModelProviderServiceConfig_AnthropicProviderConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_AnthropicProviderDirectConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AnthropicProviderDirectConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_AnthropicProviderDirectConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AnthropicProviderDirectConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_AnthropicProviderDirectConfig =>
+    unmarshalModelProviderServiceConfig_AnthropicProviderDirectConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_AnthropicProviderRelayedConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AnthropicProviderRelayedConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_AnthropicProviderRelayedConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AnthropicProviderRelayedConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_AnthropicProviderRelayedConfig =>
+    unmarshalModelProviderServiceConfig_AnthropicProviderRelayedConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_AwsAccessKey messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AwsAccessKey = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_AwsAccessKey): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AwsAccessKeySchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_AwsAccessKey =>
+    unmarshalModelProviderServiceConfig_AwsAccessKeySchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_AzureOpenAiProviderConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AzureOpenAiProviderConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_AzureOpenAiProviderConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AzureOpenAiProviderConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_AzureOpenAiProviderConfig =>
+    unmarshalModelProviderServiceConfig_AzureOpenAiProviderConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_AzureOpenAiProviderDirectConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_AzureOpenAiProviderDirectConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_AzureOpenAiProviderDirectConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_AzureOpenAiProviderDirectConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_AzureOpenAiProviderDirectConfig =>
+    unmarshalModelProviderServiceConfig_AzureOpenAiProviderDirectConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_CustomProviderApiKeyHeaderAuth messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_CustomProviderApiKeyHeaderAuth = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_CustomProviderApiKeyHeaderAuth
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_CustomProviderApiKeyHeaderAuthSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_CustomProviderApiKeyHeaderAuth =>
+    unmarshalModelProviderServiceConfig_CustomProviderApiKeyHeaderAuthSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_CustomProviderConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_CustomProviderConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_CustomProviderConfig): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_CustomProviderConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_CustomProviderConfig =>
+    unmarshalModelProviderServiceConfig_CustomProviderConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_CustomProviderDirectConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_CustomProviderDirectConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_CustomProviderDirectConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_CustomProviderDirectConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_CustomProviderDirectConfig =>
+    unmarshalModelProviderServiceConfig_CustomProviderDirectConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_EntraServicePrincipal messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_EntraServicePrincipal = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_EntraServicePrincipal): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_EntraServicePrincipalSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_EntraServicePrincipal =>
+    unmarshalModelProviderServiceConfig_EntraServicePrincipalSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_GeminiEnterpriseProviderConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_GeminiEnterpriseProviderConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_GeminiEnterpriseProviderConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_GeminiEnterpriseProviderConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_GeminiEnterpriseProviderConfig =>
+    unmarshalModelProviderServiceConfig_GeminiEnterpriseProviderConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_GeminiEnterpriseProviderDirectConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_GeminiEnterpriseProviderDirectConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_GeminiEnterpriseProviderDirectConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_GeminiEnterpriseProviderDirectConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_GeminiEnterpriseProviderDirectConfig =>
+    unmarshalModelProviderServiceConfig_GeminiEnterpriseProviderDirectConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_MicrosoftFoundryProviderConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_MicrosoftFoundryProviderConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_MicrosoftFoundryProviderConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_MicrosoftFoundryProviderConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_MicrosoftFoundryProviderConfig =>
+    unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfig =>
+    unmarshalModelProviderServiceConfig_MicrosoftFoundryProviderDirectConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_ModelTargetConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_ModelTargetConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_ModelTargetConfig): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_ModelTargetConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_ModelTargetConfig =>
+    unmarshalModelProviderServiceConfig_ModelTargetConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_OpenAiProviderConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_OpenAiProviderConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_OpenAiProviderConfig): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_OpenAiProviderConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_OpenAiProviderConfig =>
+    unmarshalModelProviderServiceConfig_OpenAiProviderConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_OpenAiProviderDirectConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_OpenAiProviderDirectConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ModelProviderServiceConfig_OpenAiProviderDirectConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_OpenAiProviderDirectConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ModelProviderServiceConfig_OpenAiProviderDirectConfig =>
+    unmarshalModelProviderServiceConfig_OpenAiProviderDirectConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_ProviderPricingConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_ProviderPricingConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_ProviderPricingConfig): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_ProviderPricingConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_ProviderPricingConfig =>
+    unmarshalModelProviderServiceConfig_ProviderPricingConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_ProviderSecret messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_ProviderSecret = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_ProviderSecret): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_ProviderSecretSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_ProviderSecret =>
+    unmarshalModelProviderServiceConfig_ProviderSecretSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_SecretReference messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_SecretReference = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_SecretReference): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_SecretReferenceSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_SecretReference =>
+    unmarshalModelProviderServiceConfig_SecretReferenceSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelProviderServiceConfig_ServiceCredential messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelProviderServiceConfig_ServiceCredential = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelProviderServiceConfig_ServiceCredential): string =>
+    jsonBigint.stringify(
+      marshalModelProviderServiceConfig_ServiceCredentialSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelProviderServiceConfig_ServiceCredential =>
+    unmarshalModelProviderServiceConfig_ServiceCredentialSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelService messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelService = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelService): string =>
+    jsonBigint.stringify(marshalModelServiceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelService =>
+    unmarshalModelServiceSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelServiceConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelServiceConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelServiceConfig): string =>
+    jsonBigint.stringify(marshalModelServiceConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelServiceConfig =>
+    unmarshalModelServiceConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelServiceConfig_DestinationConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelServiceConfig_DestinationConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelServiceConfig_DestinationConfig): string =>
+    jsonBigint.stringify(
+      marshalModelServiceConfig_DestinationConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelServiceConfig_DestinationConfig =>
+    unmarshalModelServiceConfig_DestinationConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelServiceConfig_ExternalModelConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelServiceConfig_ExternalModelConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelServiceConfig_ExternalModelConfig): string =>
+    jsonBigint.stringify(
+      marshalModelServiceConfig_ExternalModelConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelServiceConfig_ExternalModelConfig =>
+    unmarshalModelServiceConfig_ExternalModelConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelServiceConfig_FallbackConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelServiceConfig_FallbackConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelServiceConfig_FallbackConfig): string =>
+    jsonBigint.stringify(
+      marshalModelServiceConfig_FallbackConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelServiceConfig_FallbackConfig =>
+    unmarshalModelServiceConfig_FallbackConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelServiceConfig_PayPerTokenConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelServiceConfig_PayPerTokenConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelServiceConfig_PayPerTokenConfig): string =>
+    jsonBigint.stringify(
+      marshalModelServiceConfig_PayPerTokenConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelServiceConfig_PayPerTokenConfig =>
+    unmarshalModelServiceConfig_PayPerTokenConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelServiceConfig_ProvisionedThroughputConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelServiceConfig_ProvisionedThroughputConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelServiceConfig_ProvisionedThroughputConfig): string =>
+    jsonBigint.stringify(
+      marshalModelServiceConfig_ProvisionedThroughputConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelServiceConfig_ProvisionedThroughputConfig =>
+    unmarshalModelServiceConfig_ProvisionedThroughputConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ModelServiceConfig_RoutingConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelServiceConfig_RoutingConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelServiceConfig_RoutingConfig): string =>
+    jsonBigint.stringify(
+      marshalModelServiceConfig_RoutingConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelServiceConfig_RoutingConfig =>
+    unmarshalModelServiceConfig_RoutingConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ProvisioningInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProvisioningInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProvisioningInfo): string =>
+    jsonBigint.stringify(marshalProvisioningInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ProvisioningInfo =>
+    unmarshalProvisioningInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts RateLimit messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RateLimit = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RateLimit): string =>
+    jsonBigint.stringify(marshalRateLimitSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RateLimit =>
+    unmarshalRateLimitSchema.parse(parseJson(json)),
+};
+
+/** Converts Skill messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Skill = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Skill): string =>
+    jsonBigint.stringify(marshalSkillSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Skill =>
+    unmarshalSkillSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateMcpServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateMcpServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateMcpServiceRequest): string =>
+    jsonBigint.stringify(marshalUpdateMcpServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateMcpServiceRequest =>
+    unmarshalUpdateMcpServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateModelProviderServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateModelProviderServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateModelProviderServiceRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateModelProviderServiceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateModelProviderServiceRequest =>
+    unmarshalUpdateModelProviderServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateModelServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateModelServiceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateModelServiceRequest): string =>
+    jsonBigint.stringify(marshalUpdateModelServiceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateModelServiceRequest =>
+    unmarshalUpdateModelServiceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateSkillRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSkillRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSkillRequest): string =>
+    jsonBigint.stringify(marshalUpdateSkillRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateSkillRequest =>
+    unmarshalUpdateSkillRequestSchema.parse(parseJson(json)),
+};

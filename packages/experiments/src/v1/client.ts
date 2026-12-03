@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -186,6 +187,7 @@ export class ExperimentsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -203,15 +205,22 @@ export class ExperimentsClient {
     req: CreateIssueRequest,
     options?: CallOptions
   ): Promise<Issue> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/${req.parent ?? ''}/issues`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.parent)}/issues`;
     const params = new URLSearchParams();
     if (req.issueId !== undefined) {
       params.append('issue_id', req.issueId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.issue, marshalIssueSchema);
+    const body =
+      req.issue === undefined
+        ? 'null'
+        : marshalRequest(req.issue, marshalIssueSchema);
     let resp: Issue | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -232,7 +241,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalIssueSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -241,8 +250,11 @@ export class ExperimentsClient {
 
   /** Gets an issue. */
   async getIssue(req: GetIssueRequest, options?: CallOptions): Promise<Issue> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.name)}`;
     let resp: Issue | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -257,7 +269,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalIssueSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -269,8 +281,11 @@ export class ExperimentsClient {
     req: SearchIssuesRequest,
     options?: CallOptions
   ): Promise<SearchIssuesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/${req.parent ?? ''}/issues:search`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.parent)}/issues:search`;
     const body = marshalRequest(req, marshalSearchIssuesRequestSchema);
     let resp: SearchIssuesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -286,7 +301,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalSearchIssuesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -315,15 +330,19 @@ export class ExperimentsClient {
     req: UpdateIssueRequest,
     options?: CallOptions
   ): Promise<Issue> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/${req.issue?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.issue?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.issue, marshalIssueSchema);
+    const body =
+      req.issue === undefined
+        ? 'null'
+        : marshalRequest(req.issue, marshalIssueSchema);
     let resp: Issue | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -344,7 +363,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalIssueSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -365,7 +384,7 @@ export class ExperimentsClient {
     req: CreateExperimentRequest,
     options?: CallOptions
   ): Promise<CreateExperimentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/create`;
     const body = marshalRequest(req, marshalCreateExperimentRequestSchema);
     let resp: CreateExperimentResponse | undefined;
@@ -382,7 +401,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalCreateExperimentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -394,7 +413,7 @@ export class ExperimentsClient {
     req: CreateLoggedModelRequest,
     options?: CallOptions
   ): Promise<CreateLoggedModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/logged-models`;
     const body = marshalRequest(req, marshalCreateLoggedModelRequestSchema);
     let resp: CreateLoggedModelResponse | undefined;
@@ -411,7 +430,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalCreateLoggedModelResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -420,14 +439,14 @@ export class ExperimentsClient {
 
   /**
    * Creates a new run within an experiment. A run is usually a single execution of a
-   * machine learning or data ETL pipeline. MLflow uses runs to track the `mlflowParam`,
-   * `mlflowMetric`, and `mlflowRunTag` associated with a single execution.
+   * machine learning or data ETL pipeline. MLflow uses runs to track the params, metrics,
+   * and tags associated with a single execution.
    */
   async createRun(
     req: CreateRunRequest,
     options?: CallOptions
   ): Promise<CreateRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/create`;
     const body = marshalRequest(req, marshalCreateRunRequestSchema);
     let resp: CreateRunResponse | undefined;
@@ -444,7 +463,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalCreateRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -460,7 +479,7 @@ export class ExperimentsClient {
     req: DeleteExperimentRequest,
     options?: CallOptions
   ): Promise<DeleteExperimentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/delete`;
     const body = marshalRequest(req, marshalDeleteExperimentRequestSchema);
     let resp: DeleteExperimentResponse | undefined;
@@ -477,7 +496,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteExperimentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -489,8 +508,11 @@ export class ExperimentsClient {
     req: DeleteLoggedModelRequest,
     options?: CallOptions
   ): Promise<DeleteLoggedModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/logged-models/${req.modelId ?? ''}`;
+    if (req.modelId === undefined) {
+      throw new Error('path parameter "model_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}`;
     let resp: DeleteLoggedModelResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -505,7 +527,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteLoggedModelResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -517,8 +539,14 @@ export class ExperimentsClient {
     req: DeleteLoggedModelTagRequest,
     options?: CallOptions
   ): Promise<DeleteLoggedModelTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/logged-models/${req.modelId ?? ''}/tags/${req.tagKey ?? ''}`;
+    if (req.modelId === undefined) {
+      throw new Error('path parameter "model_id" is required');
+    }
+    if (req.tagKey === undefined) {
+      throw new Error('path parameter "tag_key" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}/tags/${encodePathVariable(req.tagKey)}`;
     let resp: DeleteLoggedModelTagResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -536,7 +564,7 @@ export class ExperimentsClient {
         unmarshalDeleteLoggedModelTagResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -548,7 +576,7 @@ export class ExperimentsClient {
     req: DeleteRunRequest,
     options?: CallOptions
   ): Promise<DeleteRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/delete`;
     const body = marshalRequest(req, marshalDeleteRunRequestSchema);
     let resp: DeleteRunResponse | undefined;
@@ -565,7 +593,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -580,7 +608,7 @@ export class ExperimentsClient {
     req: DeleteRunsRequest,
     options?: CallOptions
   ): Promise<DeleteRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/databricks/runs/delete-runs`;
     const body = marshalRequest(req, marshalDeleteRunsRequestSchema);
     let resp: DeleteRunsResponse | undefined;
@@ -597,7 +625,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteRunsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -612,7 +640,7 @@ export class ExperimentsClient {
     req: DeleteTagRequest,
     options?: CallOptions
   ): Promise<DeleteTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/delete-tag`;
     const body = marshalRequest(req, marshalDeleteTagRequestSchema);
     let resp: DeleteTagResponse | undefined;
@@ -629,7 +657,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteTagResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -641,8 +669,11 @@ export class ExperimentsClient {
     req: FinalizeLoggedModelRequest,
     options?: CallOptions
   ): Promise<FinalizeLoggedModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/logged-models/${req.modelId ?? ''}`;
+    if (req.modelId === undefined) {
+      throw new Error('path parameter "model_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}`;
     const body = marshalRequest(req, marshalFinalizeLoggedModelRequestSchema);
     let resp: FinalizeLoggedModelResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -661,7 +692,7 @@ export class ExperimentsClient {
         unmarshalFinalizeLoggedModelResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -673,12 +704,13 @@ export class ExperimentsClient {
     req: GetExperimentRequest,
     options?: CallOptions
   ): Promise<GetExperimentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/get`;
     const params = new URLSearchParams();
     if (req.experimentId !== undefined) {
       params.append('experiment_id', req.experimentId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetExperimentResponse | undefined;
@@ -695,7 +727,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalGetExperimentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -715,12 +747,13 @@ export class ExperimentsClient {
     req: GetExperimentByNameRequest,
     options?: CallOptions
   ): Promise<GetExperimentByNameResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/get-by-name`;
     const params = new URLSearchParams();
     if (req.experimentName !== undefined) {
       params.append('experiment_name', req.experimentName);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetExperimentByNameResponse | undefined;
@@ -740,7 +773,7 @@ export class ExperimentsClient {
         unmarshalGetExperimentByNameResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -752,8 +785,11 @@ export class ExperimentsClient {
     req: GetLoggedModelRequest,
     options?: CallOptions
   ): Promise<GetLoggedModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/logged-models/${req.modelId ?? ''}`;
+    if (req.modelId === undefined) {
+      throw new Error('path parameter "model_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}`;
     let resp: GetLoggedModelResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -768,7 +804,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalGetLoggedModelResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -785,7 +821,7 @@ export class ExperimentsClient {
     req: GetRunRequest,
     options?: CallOptions
   ): Promise<GetRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/get`;
     const params = new URLSearchParams();
     if (req.runId !== undefined) {
@@ -794,6 +830,7 @@ export class ExperimentsClient {
     if (req.runUuid !== undefined) {
       params.append('run_uuid', req.runUuid);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetRunResponse | undefined;
@@ -810,7 +847,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalGetRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -828,7 +865,7 @@ export class ExperimentsClient {
     req: ListArtifactsRequest,
     options?: CallOptions
   ): Promise<ListArtifactsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/artifacts/list`;
     const params = new URLSearchParams();
     if (req.runId !== undefined) {
@@ -843,6 +880,7 @@ export class ExperimentsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListArtifactsResponse | undefined;
@@ -859,7 +897,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalListArtifactsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -888,7 +926,7 @@ export class ExperimentsClient {
     req: ListExperimentsRequest,
     options?: CallOptions
   ): Promise<ListExperimentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/list`;
     const params = new URLSearchParams();
     if (req.viewType !== undefined) {
@@ -900,6 +938,7 @@ export class ExperimentsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExperimentsResponse | undefined;
@@ -916,7 +955,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalListExperimentsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -945,7 +984,7 @@ export class ExperimentsClient {
     req: ListMetricHistoryRequest,
     options?: CallOptions
   ): Promise<GetMetricHistoryResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/metrics/get-history`;
     const params = new URLSearchParams();
     if (req.runId !== undefined) {
@@ -963,6 +1002,7 @@ export class ExperimentsClient {
     if (req.maxResults !== undefined) {
       params.append('max_results', String(req.maxResults));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetMetricHistoryResponse | undefined;
@@ -979,7 +1019,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalGetMetricHistoryResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1049,7 +1089,7 @@ export class ExperimentsClient {
     req: LogBatchRequest,
     options?: CallOptions
   ): Promise<LogBatchResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/log-batch`;
     const body = marshalRequest(req, marshalLogBatchRequestSchema);
     let resp: LogBatchResponse | undefined;
@@ -1066,7 +1106,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalLogBatchResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1078,7 +1118,7 @@ export class ExperimentsClient {
     req: LogInputsRequest,
     options?: CallOptions
   ): Promise<LogInputsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/log-inputs`;
     const body = marshalRequest(req, marshalLogInputsRequestSchema);
     let resp: LogInputsResponse | undefined;
@@ -1095,7 +1135,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalLogInputsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1105,14 +1145,17 @@ export class ExperimentsClient {
   /**
    * Logs params for a logged model. A param is a key-value pair (string key, string value). Examples include
    * hyperparameters used for ML model training. A param can be logged only once for a logged model, and
-   * attempting to overwrite an existing param with a different value will result in an error
+   * attempting to overwrite an existing param with a different value will result in an error.
    */
   async logLoggedModelParams(
     req: LogLoggedModelParamsRequest,
     options?: CallOptions
   ): Promise<LogLoggedModelParamsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/logged-models/${req.modelId ?? ''}/params`;
+    if (req.modelId === undefined) {
+      throw new Error('path parameter "model_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}/params`;
     const body = marshalRequest(req, marshalLogLoggedModelParamsRequestSchema);
     let resp: LogLoggedModelParamsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1131,7 +1174,7 @@ export class ExperimentsClient {
         unmarshalLogLoggedModelParamsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1147,7 +1190,7 @@ export class ExperimentsClient {
     req: LogMetricRequest,
     options?: CallOptions
   ): Promise<LogMetricResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/log-metric`;
     const body = marshalRequest(req, marshalLogMetricRequestSchema);
     let resp: LogMetricResponse | undefined;
@@ -1164,7 +1207,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalLogMetricResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1180,7 +1223,7 @@ export class ExperimentsClient {
     req: LogModelRequest,
     options?: CallOptions
   ): Promise<LogModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/log-model`;
     const body = marshalRequest(req, marshalLogModelRequestSchema);
     let resp: LogModelResponse | undefined;
@@ -1197,7 +1240,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalLogModelResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1209,7 +1252,7 @@ export class ExperimentsClient {
     req: LogOutputsRequest,
     options?: CallOptions
   ): Promise<LogOutputsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/outputs`;
     const body = marshalRequest(req, marshalLogOutputsRequestSchema);
     let resp: LogOutputsResponse | undefined;
@@ -1226,7 +1269,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalLogOutputsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1242,7 +1285,7 @@ export class ExperimentsClient {
     req: LogParamRequest,
     options?: CallOptions
   ): Promise<LogParamResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/log-parameter`;
     const body = marshalRequest(req, marshalLogParamRequestSchema);
     let resp: LogParamResponse | undefined;
@@ -1259,7 +1302,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalLogParamResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1279,7 +1322,7 @@ export class ExperimentsClient {
     req: RestoreExperimentRequest,
     options?: CallOptions
   ): Promise<RestoreExperimentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/restore`;
     const body = marshalRequest(req, marshalRestoreExperimentRequestSchema);
     let resp: RestoreExperimentResponse | undefined;
@@ -1296,7 +1339,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalRestoreExperimentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1312,7 +1355,7 @@ export class ExperimentsClient {
     req: RestoreRunRequest,
     options?: CallOptions
   ): Promise<RestoreRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/restore`;
     const body = marshalRequest(req, marshalRestoreRunRequestSchema);
     let resp: RestoreRunResponse | undefined;
@@ -1329,7 +1372,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalRestoreRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1344,7 +1387,7 @@ export class ExperimentsClient {
     req: RestoreRunsRequest,
     options?: CallOptions
   ): Promise<RestoreRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/databricks/runs/restore-runs`;
     const body = marshalRequest(req, marshalRestoreRunsRequestSchema);
     let resp: RestoreRunsResponse | undefined;
@@ -1361,7 +1404,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalRestoreRunsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1373,7 +1416,7 @@ export class ExperimentsClient {
     req: SearchExperimentsRequest,
     options?: CallOptions
   ): Promise<SearchExperimentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/search`;
     const body = marshalRequest(req, marshalSearchExperimentsRequestSchema);
     let resp: SearchExperimentsResponse | undefined;
@@ -1390,7 +1433,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalSearchExperimentsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1419,7 +1462,7 @@ export class ExperimentsClient {
     req: SearchLoggedModelsRequest,
     options?: CallOptions
   ): Promise<SearchLoggedModelsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/logged-models/search`;
     const body = marshalRequest(req, marshalSearchLoggedModelsRequestSchema);
     let resp: SearchLoggedModelsResponse | undefined;
@@ -1436,7 +1479,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalSearchLoggedModelsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1446,13 +1489,13 @@ export class ExperimentsClient {
   /**
    * Searches for runs that satisfy expressions.
    *
-   * Search expressions can use `mlflowMetric` and `mlflowParam` keys.
+   * Search expressions can use metric, param, and tag keys.
    */
   async searchRuns(
     req: SearchRunsRequest,
     options?: CallOptions
   ): Promise<SearchRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/search`;
     const body = marshalRequest(req, marshalSearchRunsRequestSchema);
     let resp: SearchRunsResponse | undefined;
@@ -1469,7 +1512,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalSearchRunsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1498,7 +1541,7 @@ export class ExperimentsClient {
     req: SetExperimentTagRequest,
     options?: CallOptions
   ): Promise<SetExperimentTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/set-experiment-tag`;
     const body = marshalRequest(req, marshalSetExperimentTagRequestSchema);
     let resp: SetExperimentTagResponse | undefined;
@@ -1515,7 +1558,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalSetExperimentTagResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1527,8 +1570,11 @@ export class ExperimentsClient {
     req: SetLoggedModelTagsRequest,
     options?: CallOptions
   ): Promise<SetLoggedModelTagsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/mlflow/logged-models/${req.modelId ?? ''}/tags`;
+    if (req.modelId === undefined) {
+      throw new Error('path parameter "model_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}/tags`;
     const body = marshalRequest(req, marshalSetLoggedModelTagsRequestSchema);
     let resp: SetLoggedModelTagsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1544,7 +1590,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalSetLoggedModelTagsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1559,7 +1605,7 @@ export class ExperimentsClient {
     req: SetTagRequest,
     options?: CallOptions
   ): Promise<SetTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/set-tag`;
     const body = marshalRequest(req, marshalSetTagRequestSchema);
     let resp: SetTagResponse | undefined;
@@ -1576,7 +1622,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalSetTagResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1591,7 +1637,7 @@ export class ExperimentsClient {
     req: UpdateExperimentRequest,
     options?: CallOptions
   ): Promise<UpdateExperimentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/experiments/update`;
     const body = marshalRequest(req, marshalUpdateExperimentRequestSchema);
     let resp: UpdateExperimentResponse | undefined;
@@ -1608,7 +1654,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateExperimentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1620,7 +1666,7 @@ export class ExperimentsClient {
     req: UpdateRunRequest,
     options?: CallOptions
   ): Promise<UpdateRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/runs/update`;
     const body = marshalRequest(req, marshalUpdateRunRequestSchema);
     let resp: UpdateRunResponse | undefined;
@@ -1637,7 +1683,7 @@ export class ExperimentsClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

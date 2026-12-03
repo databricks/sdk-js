@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -56,6 +57,7 @@ export class LogDeliveryClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -87,8 +89,11 @@ export class LogDeliveryClient {
     req: CreateLogDeliveryConfigurationRequest,
     options?: CallOptions
   ): Promise<CreateLogDeliveryConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.logDeliveryConfiguration?.accountId ?? accountId ?? ''}/log-delivery`;
+    if (req.logDeliveryConfiguration?.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.logDeliveryConfiguration?.accountId ?? accountId ?? '')}/log-delivery`;
     const body = marshalRequest(
       req,
       marshalCreateLogDeliveryConfigurationRequestSchema
@@ -107,7 +112,7 @@ export class LogDeliveryClient {
         unmarshalCreateLogDeliveryConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -119,8 +124,14 @@ export class LogDeliveryClient {
     req: GetLogDeliveryConfigurationRequest,
     options?: CallOptions
   ): Promise<GetLogDeliveryConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/log-delivery/${req.configId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.configId === undefined) {
+      throw new Error('path parameter "config_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/log-delivery/${encodePathVariable(req.configId)}`;
     let resp: GetLogDeliveryConfigurationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -135,7 +146,7 @@ export class LogDeliveryClient {
         unmarshalGetLogDeliveryConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -147,8 +158,11 @@ export class LogDeliveryClient {
     req: ListLogDeliveryConfigurationRequest,
     options?: CallOptions
   ): Promise<ListLogDeliveryConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/log-delivery`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/log-delivery`;
     const params = new URLSearchParams();
     if (req.credentialsId !== undefined) {
       params.append('credentials_id', req.credentialsId);
@@ -162,6 +176,7 @@ export class LogDeliveryClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListLogDeliveryConfigurationResponse | undefined;
@@ -178,7 +193,7 @@ export class LogDeliveryClient {
         unmarshalListLogDeliveryConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -211,8 +226,14 @@ export class LogDeliveryClient {
     req: UpdateLogDeliveryConfigurationRequest,
     options?: CallOptions
   ): Promise<UpdateLogDeliveryConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/log-delivery/${req.configId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.configId === undefined) {
+      throw new Error('path parameter "config_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/log-delivery/${encodePathVariable(req.configId)}`;
     const body = marshalRequest(
       req,
       marshalUpdateLogDeliveryConfigurationRequestSchema
@@ -231,7 +252,7 @@ export class LogDeliveryClient {
         unmarshalUpdateLogDeliveryConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

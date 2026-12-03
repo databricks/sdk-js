@@ -6,7 +6,7 @@
 
 export {SecretsClient} from './client';
 
-export type {
+export {
   CreateSecretRequest,
   DeleteSecretRequest,
   GetSecretRequest,

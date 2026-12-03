@@ -2,12 +2,15 @@
 
 import {Temporal} from '@js-temporal/polyfill';
 import type {JsonValue, JsonObject} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
 
+// parseJson reads an integer beyond 2^53 as a bigint, which a JSON number holds as a double.
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.null(),
     z.number(),
+    z.bigint().transform(v => Number(v)),
     z.string(),
     z.boolean(),
     z.record(z.string(), jsonValueSchema),
@@ -18,6 +21,48 @@ const jsonObjectSchema: z.ZodType<JsonObject> = z.record(
   z.string(),
   jsonValueSchema
 );
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /** The status of a batch. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -79,23 +124,31 @@ export interface AiClassifyResponseMetadata {
 
 /** ai_decide */
 export interface AiDecideOptions {
-  /** The function API version to invoke. If unset, version 1.0 is used. Supported versions: ["1.0"]. */
+  /** Set to `"2.0"`. If unset, the deprecated version 1.0 is used during the [migration period](/api/ai-functions/v1#aidecide). */
   version?: string | undefined;
 }
 
 export interface AiDecideRequest {
-  /** A string, JSON object, or array containing the content, related context, and examples needed to answer the provided questions. For example, provide a support message, a conversation, or records describing the current state of an application. All questions receive this same state. */
+  /**
+   * A nonempty array of typed content objects shared by all questions. Set `options.version` to `"2.0"` to use this format. Each content object accepts only `type` and the content field listed below; other fields are rejected. Text and JSON content plus questions must fit within 32 KiB as compact UTF-8 JSON, excluding image parts.
+   *
+   * | type | Content field | Value |
+   * | --- | --- | --- |
+   * | `text` | `text` | A nonblank string. |
+   * | `json` | `data` | A JSON object or array. |
+   * | `image` | `image_url` | An inline base64 PNG or JPEG data URL: `data:image/png;base64,<base64-encoded image bytes>` or `data:image/jpeg;base64,<base64-encoded image bytes>`. HTTP URLs and file paths are not supported. Each image must be at most 4 MiB after base64 decoding, with a resolution up to 1,568 × 1,568 pixels (or an equivalent pixel count). A request supports up to five images. Images are only supported in [select regions](https://docs.databricks.com/aws/en/resources/feature-region-support#ai-function-availability). |
+   */
   state?: JsonValue | undefined;
   /**
-   * A JSON object mapping question IDs to their definitions. Each ID must contain non-whitespace text; its answer is returned with the same ID in `response.answers`.
+   * A JSON object mapping up to 256 question IDs to their definitions. Each ID must be nonblank; its answer is returned with the same ID in `response.answers`.
    *
    * Each definition is an object with the required fields `type` and `instructions`. The `criteria` field is optional for the type `noul` but is required for the types `choice` and `score`.
    *
-   * The `instructions` field describes the judgment to make and can be a string, object, or array. Use an object or array to include supporting context alongside the instructions.
+   * In AI Decide v2, `instructions` and each criteria description must be nonblank strings. Each question may contain at most 20,000 characters across its ID, instructions, and criteria.
    *
    * The `type` can be one of:
    *
-   * - `choice`: Selects one option from a defined set. Requires `criteria` to be an object mapping 1 to 255 nonempty option names to descriptions. The criteria description can be a string, object, array, or null when the name needs no additional detail. For example:
+   * - `choice`: Selects one option from a defined set. Requires `criteria` to be an object mapping 1 to 255 nonblank option names to nonblank string descriptions. For example:
    *
    * ```json
    * {
@@ -104,13 +157,13 @@ export interface AiDecideRequest {
    * "instructions": "Which team should handle this ticket?",
    * "criteria": {
    * "billing": "Payments, charges, and refunds",
-   * "technical_support": null
+   * "technical_support": "Product errors and troubleshooting"
    * }
    * }
    * }
    * ```
    *
-   * - `noul`: Estimates the probability that the answer to a true-or-false question is true. `criteria` can take the fields `true` or `false`, or both, with descriptions that are strings, objects, or arrays. Omit `criteria` to use the question alone. The instructions or at least one criteria description must contain non-whitespace text, a nonempty object, or a nonempty array. For example, both of the following are valid:
+   * - `noul`: Estimates the probability that the answer to a true-or-false question is true. `criteria` can take the fields `true` or `false`, or both, with nonblank string descriptions. Omit `criteria` to use the question alone. For example, both of the following are valid:
    *
    * ```json
    * {
@@ -136,7 +189,7 @@ export interface AiDecideRequest {
    * }
    * ```
    *
-   * - `score`: Rates the state on an ordered scale. Requires `criteria` to be an array of 2 to 10 level descriptions, ordered from low to high. Descriptions must contain non-whitespace text, a nonempty object, or a nonempty array. Array positions define levels starting at 0. For example:
+   * - `score`: Rates the state on an ordered scale. Requires `criteria` to be an array of 2 to 10 unique, nonblank string descriptions, ordered from low to high. Array positions define levels starting at 0. For example:
    *
    * ```json
    * {
@@ -194,7 +247,7 @@ export interface AiDecideResponse {
    * }
    * ```
    *
-   * - `score`: score is the probability-weighted mean of the zero-based level indices. It can fall between levels, from 0 to the number of levels minus 1. `probabilities` maps each level index to its probability, and `legend` maps each index to its original description. Both maps use string keys such as "0", "1", and "2". `confidence` is a number from 0 to 1 indicating how well the state supports the assessment. The `probabilities` values sum to 1. For example:
+   * - `score`: score is a numeric rating on the zero-based scale defined by `criteria`. It can fall between levels, from 0 to the number of levels minus 1. `probabilities` maps each level index to its probability, and `legend` maps each index to its original description. Both maps use string keys such as "0", "1", and "2". `confidence` is a number from 0 to 1 indicating how well the state supports the assessment. The `probabilities` values sum to 1. Depending on the model, `score` may be truncated and `probabilities` rounded to 2 decimal places while preserving a sum of 1, so the score can differ slightly from the probability-weighted mean computed from the returned probabilities. For example:
    *
    * ```json
    * {
@@ -434,6 +487,52 @@ export interface ListBatchesResponse {
   nextPageToken?: string | undefined;
 }
 
+export const unmarshalAiClassifyOptionsSchema: z.ZodType<AiClassifyOptions> = z
+  .object({
+    instructions: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    multilabel: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_confidence_scores: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_rationales: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    instructions: d.instructions,
+    version: d.version,
+    multilabel: d.multilabel,
+    enableConfidenceScores: d.enable_confidence_scores,
+    enableRationales: d.enable_rationales,
+  }));
+
+export const unmarshalAiClassifyRequestSchema: z.ZodType<AiClassifyRequest> = z
+  .object({
+    content: jsonValueSchema.optional(),
+    labels: jsonValueSchema.optional(),
+    options: z
+      .lazy(() => unmarshalAiClassifyOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    content: d.content,
+    labels: d.labels,
+    options: d.options,
+  }));
+
 export const unmarshalAiClassifyResponseSchema: z.ZodType<AiClassifyResponse> =
   z
     .object({
@@ -451,11 +550,40 @@ export const unmarshalAiClassifyResponseSchema: z.ZodType<AiClassifyResponse> =
 export const unmarshalAiClassifyResponseMetadataSchema: z.ZodType<AiClassifyResponseMetadata> =
   z
     .object({
-      version: z.string().optional(),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       version: d.version,
     }));
+
+export const unmarshalAiDecideOptionsSchema: z.ZodType<AiDecideOptions> = z
+  .object({
+    version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    version: d.version,
+  }));
+
+export const unmarshalAiDecideRequestSchema: z.ZodType<AiDecideRequest> = z
+  .object({
+    state: jsonValueSchema.optional(),
+    questions: jsonValueSchema.optional(),
+    options: z
+      .lazy(() => unmarshalAiDecideOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    state: d.state,
+    questions: d.questions,
+    options: d.options,
+  }));
 
 export const unmarshalAiDecideResponseSchema: z.ZodType<AiDecideResponse> = z
   .object({
@@ -473,7 +601,10 @@ export const unmarshalAiDecideResponseSchema: z.ZodType<AiDecideResponse> = z
 export const unmarshalAiDecideResponseMetadataSchema: z.ZodType<AiDecideResponseMetadata> =
   z
     .object({
-      version: z.string().optional(),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       version: d.version,
@@ -483,13 +614,17 @@ export const unmarshalAiExtractBboxSchema: z.ZodType<AiExtractBbox> = z
   .object({
     coord: z
       .array(
-        z.union([z.number(), z.bigint(), z.string()]).transform(v => BigInt(v))
+        z
+          .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+          .transform(v => BigInt(v))
       )
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     page_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     coord: d.coord,
@@ -499,24 +634,76 @@ export const unmarshalAiExtractBboxSchema: z.ZodType<AiExtractBbox> = z
 export const unmarshalAiExtractCitationSchema: z.ZodType<AiExtractCitation> = z
   .object({
     id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     start: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     stop: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    bbox: z.array(z.lazy(() => unmarshalAiExtractBboxSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    bbox: z
+      .array(z.lazy(() => unmarshalAiExtractBboxSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
     start: d.start,
     stop: d.stop,
     bbox: d.bbox,
+  }));
+
+export const unmarshalAiExtractOptionsSchema: z.ZodType<AiExtractOptions> = z
+  .object({
+    instructions: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_citations: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_confidence_scores: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    instructions: d.instructions,
+    version: d.version,
+    mode: d.mode,
+    enableCitations: d.enable_citations,
+    enableConfidenceScores: d.enable_confidence_scores,
+  }));
+
+export const unmarshalAiExtractRequestSchema: z.ZodType<AiExtractRequest> = z
+  .object({
+    content: jsonValueSchema.optional(),
+    schema: jsonValueSchema.optional(),
+    options: z
+      .lazy(() => unmarshalAiExtractOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    content: d.content,
+    schema: d.schema,
+    options: d.options,
   }));
 
 export const unmarshalAiExtractResponseSchema: z.ZodType<AiExtractResponse> = z
@@ -535,12 +722,22 @@ export const unmarshalAiExtractResponseSchema: z.ZodType<AiExtractResponse> = z
 export const unmarshalAiExtractResponseMetadataSchema: z.ZodType<AiExtractResponseMetadata> =
   z
     .object({
-      version: z.string().optional(),
-      mode: z.string().optional(),
-      chunk_type: z.string().optional(),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      chunk_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       citations: z
         .array(z.lazy(() => unmarshalAiExtractCitationSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       version: d.version,
@@ -552,13 +749,23 @@ export const unmarshalAiExtractResponseMetadataSchema: z.ZodType<AiExtractRespon
 export const unmarshalAiParseDocumentFileMetadataSchema: z.ZodType<AiParseDocumentFileMetadata> =
   z
     .object({
-      file_path: z.string().optional(),
-      file_name: z.string().optional(),
+      file_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       file_size: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      file_modification_time: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_modification_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       filePath: d.file_path,
@@ -567,18 +774,66 @@ export const unmarshalAiParseDocumentFileMetadataSchema: z.ZodType<AiParseDocume
       fileModificationTime: d.file_modification_time,
     }));
 
+export const unmarshalAiParseDocumentOptionsSchema: z.ZodType<AiParseDocumentOptions> =
+  z
+    .object({
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description_element_types: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      image_output_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_range: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      version: d.version,
+      descriptionElementTypes: d.description_element_types,
+      imageOutputPath: d.image_output_path,
+      pageRange: d.page_range,
+    }));
+
 export const unmarshalAiParseDocumentPageErrorSchema: z.ZodType<AiParseDocumentPageError> =
   z
     .object({
-      error_message: z.string().optional(),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       page_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       errorMessage: d.error_message,
       pageId: d.page_id,
+    }));
+
+export const unmarshalAiParseDocumentRequestSchema: z.ZodType<AiParseDocumentRequest> =
+  z
+    .object({
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      options: z
+        .lazy(() => unmarshalAiParseDocumentOptionsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      content: d.content,
+      options: d.options,
     }));
 
 export const unmarshalAiParseDocumentResponseSchema: z.ZodType<AiParseDocumentResponse> =
@@ -587,7 +842,8 @@ export const unmarshalAiParseDocumentResponseSchema: z.ZodType<AiParseDocumentRe
       document: jsonValueSchema.optional(),
       error_status: z
         .array(z.lazy(() => unmarshalAiParseDocumentPageErrorSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       metadata: z
         .lazy(() => unmarshalAiParseDocumentResponseMetadataSchema)
         .nullish()
@@ -602,8 +858,14 @@ export const unmarshalAiParseDocumentResponseSchema: z.ZodType<AiParseDocumentRe
 export const unmarshalAiParseDocumentResponseMetadataSchema: z.ZodType<AiParseDocumentResponseMetadata> =
   z
     .object({
-      id: z.string().optional(),
-      version: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       file_metadata: z
         .lazy(() => unmarshalAiParseDocumentFileMetadataSchema)
         .nullish()
@@ -617,21 +879,41 @@ export const unmarshalAiParseDocumentResponseMetadataSchema: z.ZodType<AiParseDo
 
 export const unmarshalBatchSchema: z.ZodType<Batch> = z
   .object({
-    name: z.string().optional(),
-    endpoint: z.string().optional(),
-    input_ref: z.string().optional(),
-    params: jsonObjectSchema.optional(),
-    output_ref: z.string().optional(),
-    status: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_ref: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    params: jsonObjectSchema.nullish().transform(v => v ?? undefined),
+    output_ref: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     request_counts: z
       .lazy(() => unmarshalBatchRequestCountsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    percent_complete: z.number().optional(),
+    percent_complete: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -649,17 +931,20 @@ export const unmarshalBatchRequestCountsSchema: z.ZodType<BatchRequestCounts> =
   z
     .object({
       total: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       succeeded: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       failed: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       total: d.total,
@@ -667,14 +952,73 @@ export const unmarshalBatchRequestCountsSchema: z.ZodType<BatchRequestCounts> =
       failed: d.failed,
     }));
 
+export const unmarshalCancelBatchRequestSchema: z.ZodType<CancelBatchRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalCancelBatchResponseSchema: z.ZodType<CancelBatchResponse> =
   z.object({});
+
+export const unmarshalCreateBatchRequestSchema: z.ZodType<CreateBatchRequest> =
+  z
+    .object({
+      batch: z
+        .lazy(() => unmarshalBatchSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      batch: d.batch,
+    }));
+
+export const unmarshalGetBatchRequestSchema: z.ZodType<GetBatchRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalListBatchesRequestSchema: z.ZodType<ListBatchesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
 
 export const unmarshalListBatchesResponseSchema: z.ZodType<ListBatchesResponse> =
   z
     .object({
-      batches: z.array(z.lazy(() => unmarshalBatchSchema)).optional(),
-      next_page_token: z.string().optional(),
+      batches: z
+        .array(z.lazy(() => unmarshalBatchSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       batches: d.batches,
@@ -709,6 +1053,24 @@ export const marshalAiClassifyRequestSchema: z.ZodType = z
     options: d.options,
   }));
 
+export const marshalAiClassifyResponseSchema: z.ZodType = z
+  .object({
+    response: jsonValueSchema.optional(),
+    metadata: z.lazy(() => marshalAiClassifyResponseMetadataSchema).optional(),
+  })
+  .transform(d => ({
+    response: d.response,
+    metadata: d.metadata,
+  }));
+
+export const marshalAiClassifyResponseMetadataSchema: z.ZodType = z
+  .object({
+    version: z.string().optional(),
+  })
+  .transform(d => ({
+    version: d.version,
+  }));
+
 export const marshalAiDecideOptionsSchema: z.ZodType = z
   .object({
     version: z.string().optional(),
@@ -727,6 +1089,48 @@ export const marshalAiDecideRequestSchema: z.ZodType = z
     state: d.state,
     questions: d.questions,
     options: d.options,
+  }));
+
+export const marshalAiDecideResponseSchema: z.ZodType = z
+  .object({
+    response: jsonValueSchema.optional(),
+    metadata: z.lazy(() => marshalAiDecideResponseMetadataSchema).optional(),
+  })
+  .transform(d => ({
+    response: d.response,
+    metadata: d.metadata,
+  }));
+
+export const marshalAiDecideResponseMetadataSchema: z.ZodType = z
+  .object({
+    version: z.string().optional(),
+  })
+  .transform(d => ({
+    version: d.version,
+  }));
+
+export const marshalAiExtractBboxSchema: z.ZodType = z
+  .object({
+    coord: z.array(z.bigint()).optional(),
+    pageId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    coord: d.coord,
+    page_id: d.pageId,
+  }));
+
+export const marshalAiExtractCitationSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+    start: z.bigint().optional(),
+    stop: z.bigint().optional(),
+    bbox: z.array(z.lazy(() => marshalAiExtractBboxSchema)).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    start: d.start,
+    stop: d.stop,
+    bbox: d.bbox,
   }));
 
 export const marshalAiExtractOptionsSchema: z.ZodType = z
@@ -757,6 +1161,44 @@ export const marshalAiExtractRequestSchema: z.ZodType = z
     options: d.options,
   }));
 
+export const marshalAiExtractResponseSchema: z.ZodType = z
+  .object({
+    response: jsonValueSchema.optional(),
+    metadata: z.lazy(() => marshalAiExtractResponseMetadataSchema).optional(),
+  })
+  .transform(d => ({
+    response: d.response,
+    metadata: d.metadata,
+  }));
+
+export const marshalAiExtractResponseMetadataSchema: z.ZodType = z
+  .object({
+    version: z.string().optional(),
+    mode: z.string().optional(),
+    chunkType: z.string().optional(),
+    citations: z.array(z.lazy(() => marshalAiExtractCitationSchema)).optional(),
+  })
+  .transform(d => ({
+    version: d.version,
+    mode: d.mode,
+    chunk_type: d.chunkType,
+    citations: d.citations,
+  }));
+
+export const marshalAiParseDocumentFileMetadataSchema: z.ZodType = z
+  .object({
+    filePath: z.string().optional(),
+    fileName: z.string().optional(),
+    fileSize: z.bigint().optional(),
+    fileModificationTime: z.string().optional(),
+  })
+  .transform(d => ({
+    file_path: d.filePath,
+    file_name: d.fileName,
+    file_size: d.fileSize,
+    file_modification_time: d.fileModificationTime,
+  }));
+
 export const marshalAiParseDocumentOptionsSchema: z.ZodType = z
   .object({
     version: z.string().optional(),
@@ -771,6 +1213,16 @@ export const marshalAiParseDocumentOptionsSchema: z.ZodType = z
     page_range: d.pageRange,
   }));
 
+export const marshalAiParseDocumentPageErrorSchema: z.ZodType = z
+  .object({
+    errorMessage: z.string().optional(),
+    pageId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    error_message: d.errorMessage,
+    page_id: d.pageId,
+  }));
+
 export const marshalAiParseDocumentRequestSchema: z.ZodType = z
   .object({
     content: z.string().optional(),
@@ -779,6 +1231,36 @@ export const marshalAiParseDocumentRequestSchema: z.ZodType = z
   .transform(d => ({
     content: d.content,
     options: d.options,
+  }));
+
+export const marshalAiParseDocumentResponseSchema: z.ZodType = z
+  .object({
+    document: jsonValueSchema.optional(),
+    errorStatus: z
+      .array(z.lazy(() => marshalAiParseDocumentPageErrorSchema))
+      .optional(),
+    metadata: z
+      .lazy(() => marshalAiParseDocumentResponseMetadataSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    document: d.document,
+    error_status: d.errorStatus,
+    metadata: d.metadata,
+  }));
+
+export const marshalAiParseDocumentResponseMetadataSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    version: z.string().optional(),
+    fileMetadata: z
+      .lazy(() => marshalAiParseDocumentFileMetadataSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    version: d.version,
+    file_metadata: d.fileMetadata,
   }));
 
 export const marshalBatchSchema: z.ZodType = z
@@ -827,3 +1309,355 @@ export const marshalCancelBatchRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
   }));
+
+export const marshalCancelBatchResponseSchema: z.ZodType = z.object({});
+
+export const marshalCreateBatchRequestSchema: z.ZodType = z
+  .object({
+    batch: z.lazy(() => marshalBatchSchema).optional(),
+  })
+  .transform(d => ({
+    batch: d.batch,
+  }));
+
+export const marshalGetBatchRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListBatchesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListBatchesResponseSchema: z.ZodType = z
+  .object({
+    batches: z.array(z.lazy(() => marshalBatchSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    batches: d.batches,
+    next_page_token: d.nextPageToken,
+  }));
+
+/** Converts AiClassifyOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiClassifyOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiClassifyOptions): string =>
+    jsonBigint.stringify(marshalAiClassifyOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiClassifyOptions =>
+    unmarshalAiClassifyOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts AiClassifyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiClassifyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiClassifyRequest): string =>
+    jsonBigint.stringify(marshalAiClassifyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiClassifyRequest =>
+    unmarshalAiClassifyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts AiClassifyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiClassifyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiClassifyResponse): string =>
+    jsonBigint.stringify(marshalAiClassifyResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiClassifyResponse =>
+    unmarshalAiClassifyResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts AiClassifyResponseMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiClassifyResponseMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiClassifyResponseMetadata): string =>
+    jsonBigint.stringify(
+      marshalAiClassifyResponseMetadataSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiClassifyResponseMetadata =>
+    unmarshalAiClassifyResponseMetadataSchema.parse(parseJson(json)),
+};
+
+/** Converts AiDecideOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiDecideOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiDecideOptions): string =>
+    jsonBigint.stringify(marshalAiDecideOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiDecideOptions =>
+    unmarshalAiDecideOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts AiDecideRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiDecideRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiDecideRequest): string =>
+    jsonBigint.stringify(marshalAiDecideRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiDecideRequest =>
+    unmarshalAiDecideRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts AiDecideResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiDecideResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiDecideResponse): string =>
+    jsonBigint.stringify(marshalAiDecideResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiDecideResponse =>
+    unmarshalAiDecideResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts AiDecideResponseMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiDecideResponseMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiDecideResponseMetadata): string =>
+    jsonBigint.stringify(marshalAiDecideResponseMetadataSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiDecideResponseMetadata =>
+    unmarshalAiDecideResponseMetadataSchema.parse(parseJson(json)),
+};
+
+/** Converts AiExtractBbox messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiExtractBbox = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiExtractBbox): string =>
+    jsonBigint.stringify(marshalAiExtractBboxSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiExtractBbox =>
+    unmarshalAiExtractBboxSchema.parse(parseJson(json)),
+};
+
+/** Converts AiExtractCitation messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiExtractCitation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiExtractCitation): string =>
+    jsonBigint.stringify(marshalAiExtractCitationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiExtractCitation =>
+    unmarshalAiExtractCitationSchema.parse(parseJson(json)),
+};
+
+/** Converts AiExtractOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiExtractOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiExtractOptions): string =>
+    jsonBigint.stringify(marshalAiExtractOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiExtractOptions =>
+    unmarshalAiExtractOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts AiExtractRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiExtractRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiExtractRequest): string =>
+    jsonBigint.stringify(marshalAiExtractRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiExtractRequest =>
+    unmarshalAiExtractRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts AiExtractResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiExtractResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiExtractResponse): string =>
+    jsonBigint.stringify(marshalAiExtractResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiExtractResponse =>
+    unmarshalAiExtractResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts AiExtractResponseMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiExtractResponseMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiExtractResponseMetadata): string =>
+    jsonBigint.stringify(marshalAiExtractResponseMetadataSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiExtractResponseMetadata =>
+    unmarshalAiExtractResponseMetadataSchema.parse(parseJson(json)),
+};
+
+/** Converts AiParseDocumentFileMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiParseDocumentFileMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiParseDocumentFileMetadata): string =>
+    jsonBigint.stringify(
+      marshalAiParseDocumentFileMetadataSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiParseDocumentFileMetadata =>
+    unmarshalAiParseDocumentFileMetadataSchema.parse(parseJson(json)),
+};
+
+/** Converts AiParseDocumentOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiParseDocumentOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiParseDocumentOptions): string =>
+    jsonBigint.stringify(marshalAiParseDocumentOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiParseDocumentOptions =>
+    unmarshalAiParseDocumentOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts AiParseDocumentPageError messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiParseDocumentPageError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiParseDocumentPageError): string =>
+    jsonBigint.stringify(marshalAiParseDocumentPageErrorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiParseDocumentPageError =>
+    unmarshalAiParseDocumentPageErrorSchema.parse(parseJson(json)),
+};
+
+/** Converts AiParseDocumentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiParseDocumentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiParseDocumentRequest): string =>
+    jsonBigint.stringify(marshalAiParseDocumentRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiParseDocumentRequest =>
+    unmarshalAiParseDocumentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts AiParseDocumentResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiParseDocumentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiParseDocumentResponse): string =>
+    jsonBigint.stringify(marshalAiParseDocumentResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiParseDocumentResponse =>
+    unmarshalAiParseDocumentResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts AiParseDocumentResponseMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AiParseDocumentResponseMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AiParseDocumentResponseMetadata): string =>
+    jsonBigint.stringify(
+      marshalAiParseDocumentResponseMetadataSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AiParseDocumentResponseMetadata =>
+    unmarshalAiParseDocumentResponseMetadataSchema.parse(parseJson(json)),
+};
+
+/** Converts Batch messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Batch = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Batch): string =>
+    jsonBigint.stringify(marshalBatchSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Batch =>
+    unmarshalBatchSchema.parse(parseJson(json)),
+};
+
+/** Converts BatchRequestCounts messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BatchRequestCounts = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BatchRequestCounts): string =>
+    jsonBigint.stringify(marshalBatchRequestCountsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BatchRequestCounts =>
+    unmarshalBatchRequestCountsSchema.parse(parseJson(json)),
+};
+
+/** Converts CancelBatchRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelBatchRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelBatchRequest): string =>
+    jsonBigint.stringify(marshalCancelBatchRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CancelBatchRequest =>
+    unmarshalCancelBatchRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CancelBatchResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelBatchResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelBatchResponse): string =>
+    jsonBigint.stringify(marshalCancelBatchResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CancelBatchResponse =>
+    unmarshalCancelBatchResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateBatchRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBatchRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateBatchRequest): string =>
+    jsonBigint.stringify(marshalCreateBatchRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateBatchRequest =>
+    unmarshalCreateBatchRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetBatchRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBatchRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBatchRequest): string =>
+    jsonBigint.stringify(marshalGetBatchRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetBatchRequest =>
+    unmarshalGetBatchRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBatchesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBatchesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBatchesRequest): string =>
+    jsonBigint.stringify(marshalListBatchesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBatchesRequest =>
+    unmarshalListBatchesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBatchesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBatchesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBatchesResponse): string =>
+    jsonBigint.stringify(marshalListBatchesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBatchesResponse =>
+    unmarshalListBatchesResponseSchema.parse(parseJson(json)),
+};

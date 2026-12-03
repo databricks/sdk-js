@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -73,6 +74,7 @@ export class ClusterPoliciesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -90,7 +92,7 @@ export class ClusterPoliciesClient {
     req: CreatePolicyRequest,
     options?: CallOptions
   ): Promise<CreatePolicyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/create`;
     const body = marshalRequest(req, marshalCreatePolicyRequestSchema);
     let resp: CreatePolicyResponse | undefined;
@@ -107,7 +109,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalCreatePolicyResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -119,7 +121,7 @@ export class ClusterPoliciesClient {
     req: DeletePolicyRequest,
     options?: CallOptions
   ): Promise<DeletePolicyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/delete`;
     const body = marshalRequest(req, marshalDeletePolicyRequestSchema);
     let resp: DeletePolicyResponse | undefined;
@@ -136,7 +138,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalDeletePolicyResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -148,7 +150,7 @@ export class ClusterPoliciesClient {
     req: EditPolicyRequest,
     options?: CallOptions
   ): Promise<EditPolicyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/edit`;
     const body = marshalRequest(req, marshalEditPolicyRequestSchema);
     let resp: EditPolicyResponse | undefined;
@@ -165,7 +167,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalEditPolicyResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -177,12 +179,13 @@ export class ClusterPoliciesClient {
     req: GetPolicyRequest,
     options?: CallOptions
   ): Promise<Policy> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/get`;
     const params = new URLSearchParams();
     if (req.policyId !== undefined) {
       params.append('policy_id', req.policyId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Policy | undefined;
@@ -199,7 +202,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -211,7 +214,7 @@ export class ClusterPoliciesClient {
     req: ListPoliciesRequest,
     options?: CallOptions
   ): Promise<ListPoliciesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/clusters/list`;
     const params = new URLSearchParams();
     if (req.sortOrder !== undefined) {
@@ -220,6 +223,7 @@ export class ClusterPoliciesClient {
     if (req.sortColumn !== undefined) {
       params.append('sort_column', req.sortColumn);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPoliciesResponse | undefined;
@@ -236,7 +240,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalListPoliciesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -248,9 +252,12 @@ export class ClusterPoliciesClient {
     req: CreateComputePolicyRequest,
     options?: CallOptions
   ): Promise<ComputePolicy> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/compute`;
-    const body = marshalRequest(req.computePolicy, marshalComputePolicySchema);
+    const body =
+      req.computePolicy === undefined
+        ? 'null'
+        : marshalRequest(req.computePolicy, marshalComputePolicySchema);
     let resp: ComputePolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -265,7 +272,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalComputePolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -280,8 +287,11 @@ export class ClusterPoliciesClient {
     req: DeleteComputePolicyRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/policies/compute/${req.computePolicyId ?? ''}`;
+    if (req.computePolicyId === undefined) {
+      throw new Error('path parameter "compute_policy_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/policies/compute/${encodePathVariable(req.computePolicyId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -294,7 +304,7 @@ export class ClusterPoliciesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Retrieves a compute policy by its ID. */
@@ -302,8 +312,11 @@ export class ClusterPoliciesClient {
     req: GetComputePolicyRequest,
     options?: CallOptions
   ): Promise<ComputePolicy> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/policies/compute/${req.computePolicyId ?? ''}`;
+    if (req.computePolicyId === undefined) {
+      throw new Error('path parameter "compute_policy_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/policies/compute/${encodePathVariable(req.computePolicyId)}`;
     let resp: ComputePolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -318,7 +331,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalComputePolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -333,7 +346,7 @@ export class ClusterPoliciesClient {
     req: ListComputePoliciesRequest,
     options?: CallOptions
   ): Promise<ListComputePoliciesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/compute`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -342,6 +355,7 @@ export class ClusterPoliciesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListComputePoliciesResponse | undefined;
@@ -361,7 +375,7 @@ export class ClusterPoliciesClient {
         unmarshalListComputePoliciesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -393,7 +407,7 @@ export class ClusterPoliciesClient {
     req: ListServerlessComputesRequest,
     options?: CallOptions
   ): Promise<ListServerlessComputesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serverless-compute`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -402,6 +416,7 @@ export class ClusterPoliciesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListServerlessComputesResponse | undefined;
@@ -421,7 +436,7 @@ export class ClusterPoliciesClient {
         unmarshalListServerlessComputesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -454,15 +469,19 @@ export class ClusterPoliciesClient {
     req: UpdateComputePolicyRequest,
     options?: CallOptions
   ): Promise<ComputePolicy> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/policies/compute/${req.computePolicy?.computePolicyId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/policies/compute/${encodePathVariable(req.computePolicy?.computePolicyId ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.computePolicy, marshalComputePolicySchema);
+    const body =
+      req.computePolicy === undefined
+        ? 'null'
+        : marshalRequest(req.computePolicy, marshalComputePolicySchema);
     let resp: ComputePolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -483,7 +502,7 @@ export class ClusterPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalComputePolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

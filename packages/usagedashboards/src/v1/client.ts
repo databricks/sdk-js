@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -48,6 +49,7 @@ export class UsageDashboardsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -70,8 +72,11 @@ export class UsageDashboardsClient {
     req: CreateBillingUsageDashboardRequest,
     options?: CallOptions
   ): Promise<CreateBillingUsageDashboardResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/dashboard`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/dashboard`;
     const body = marshalRequest(
       req,
       marshalCreateBillingUsageDashboardRequestSchema
@@ -90,7 +95,7 @@ export class UsageDashboardsClient {
         unmarshalCreateBillingUsageDashboardResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -106,8 +111,11 @@ export class UsageDashboardsClient {
     req: GetBillingUsageDashboardRequest,
     options?: CallOptions
   ): Promise<GetBillingUsageDashboardResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/dashboard`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/dashboard`;
     const params = new URLSearchParams();
     if (req.workspaceId !== undefined) {
       params.append('workspace_id', String(req.workspaceId));
@@ -115,6 +123,7 @@ export class UsageDashboardsClient {
     if (req.dashboardType !== undefined) {
       params.append('dashboard_type', req.dashboardType);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetBillingUsageDashboardResponse | undefined;
@@ -131,7 +140,7 @@ export class UsageDashboardsClient {
         unmarshalGetBillingUsageDashboardResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

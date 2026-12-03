@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /** The security scan outcome for an app deployment, mirrored from the durable scan record. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -589,6 +632,20 @@ export type ScanFindingStatus =
   | (typeof ScanFindingStatus)[keyof typeof ScanFindingStatus]
   | (string & {});
 
+/** The kind of app space. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const SpaceType = {
+  /** Default value. Returned when the space type is not set. */
+  SPACE_TYPE_UNSPECIFIED: 'SPACE_TYPE_UNSPECIFIED',
+  /** A space created through CreateSpace. */
+  SPACE_TYPE_STANDARD: 'SPACE_TYPE_STANDARD',
+  /** The workspace's built-in default space. */
+  SPACE_TYPE_DEFAULT: 'SPACE_TYPE_DEFAULT',
+} as const;
+export type SpaceType =
+  | (typeof SpaceType)[keyof typeof SpaceType]
+  | (string & {});
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const SpaceUpdateState = {
   SPACE_UPDATE_STATE_UNSPECIFIED: 'SPACE_UPDATE_STATE_UNSPECIFIED',
@@ -994,7 +1051,8 @@ export interface App {
   oauth2AppClientId?: string | undefined;
   /**
    * Size of the compute instances the app runs on. Defaults to MEDIUM. Larger sizes provide more
-   * CPU and memory at a higher hourly cost. See
+   * CPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always
+   * run on space compute and reject any other size. See
    * https://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.
    */
   computeSize?: ComputeSize | undefined;
@@ -1421,7 +1479,11 @@ export interface AppResourceUcSecurable {
 
 /** The thumbnail for an app. */
 export interface AppThumbnail {
-  /** The thumbnail image bytes. */
+  /**
+   * The thumbnail image file, such as a PNG or JPEG image. In JSON the bytes are base64-encoded. An
+   * update request must include a non-empty image. The service stores the image as a PNG of at most
+   * 320x180 pixels and crops an image that is not 16:9, so use a 16:9 image.
+   */
   thumbnail?: Uint8Array | undefined;
 }
 
@@ -1482,7 +1544,9 @@ export interface AsyncUpdateAppRequest {
   /**
    * Comma-separated names of the `app` fields to update, such as `description` or `resources`.
    * A field named in the mask but absent from `app` is cleared, except `compute_size`, which resets
-   * to `MEDIUM`.
+   * to `MEDIUM`. Sent in the request body together with `app`. A `*` mask does not include
+   * `custom_domains`; name it to set or clear them. Apps in a space can only update `description`
+   * and `resources`.
    */
   updateMask?: FieldMask<App> | undefined;
   /** The name of the app to update. */
@@ -1847,6 +1911,11 @@ export interface Space {
    * Set only at space creation.
    */
   assumeGroupId?: string | undefined;
+  /**
+   * The kind of app space. A default space is available to every workspace user and can't be
+   * updated or deleted.
+   */
+  spaceType?: SpaceType | undefined;
 }
 
 export interface SpaceStatus {
@@ -1939,17 +2008,29 @@ export interface UpdateSpaceRequest {
   space?: Space | undefined;
   /**
    * Comma-separated names of the `space` fields to update, such as `description` or `resources`.
-   * A field named in the mask but absent from `space` is cleared.
+   * A field named in the mask but absent from `space` is cleared. Sent as a query parameter, not in the `space` body.
    */
   updateMask?: FieldMask<Space> | undefined;
 }
 
 export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
   .object({
-    error_code: z.string().optional(),
-    message: z.string().optional(),
-    stack_trace: z.string().optional(),
-    details: z.array(z.record(z.string(), z.unknown())).optional(),
+    error_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    stack_trace: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    details: z
+      .array(z.record(z.string(), z.unknown()))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     errorCode: d.error_code,
@@ -1960,8 +2041,14 @@ export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
 
 export const unmarshalAppSchema: z.ZodType<App> = z
   .object({
-    name: z.string().optional(),
-    description: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     compute_status: z
       .lazy(() => unmarshalComputeStatusSchema)
       .nullish()
@@ -1970,7 +2057,10 @@ export const unmarshalAppSchema: z.ZodType<App> = z
       .lazy(() => unmarshalApplicationStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    url: z.string().optional(),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     active_deployment: z
       .lazy(() => unmarshalAppDeploymentSchema)
       .nullish()
@@ -1978,56 +2068,132 @@ export const unmarshalAppSchema: z.ZodType<App> = z
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    creator: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    updater: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updater: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     pending_deployment: z
       .lazy(() => unmarshalAppDeploymentSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    resources: z.array(z.lazy(() => unmarshalAppResourceSchema)).optional(),
+    resources: z
+      .array(z.lazy(() => unmarshalAppResourceSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     service_principal_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    service_principal_name: z.string().optional(),
-    default_source_code_path: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_source_code_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     default_git_source: z
       .lazy(() => unmarshalGitSourceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    budget_policy_id: z.string().optional(),
-    effective_budget_policy_id: z.string().optional(),
-    service_principal_client_id: z.string().optional(),
-    user_api_scopes: z.array(z.string()).optional(),
-    id: z.string().optional(),
-    effective_user_api_scopes: z.array(z.string()).optional(),
-    oauth2_app_integration_id: z.string().optional(),
-    oauth2_app_client_id: z.string().optional(),
-    compute_size: z.string().optional(),
-    usage_policy_id: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
-    compute_min_instances: z.number().optional(),
-    compute_max_instances: z.number().optional(),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_client_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_api_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_user_api_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    oauth2_app_integration_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    oauth2_app_client_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_size: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_min_instances: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_max_instances: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     git_repository: z
       .lazy(() => unmarshalGitRepositorySchema)
       .nullish()
       .transform(v => v ?? undefined),
     telemetry_export_destinations: z
       .array(z.lazy(() => unmarshalTelemetryExportDestinationSchema))
-      .optional(),
-    thumbnail_url: z.string().optional(),
-    space: z.string().optional(),
-    source_code_path: z.string().optional(),
-    git_source: z.lazy(() => unmarshalGitSourceSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    thumbnail_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    space: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_code_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_source: z
+      .lazy(() => unmarshalGitSourceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_resources: z
       .array(z.lazy(() => unmarshalAppResourceSchema))
-      .optional(),
-    forward_user_access_token: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    forward_user_access_token: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2081,13 +2247,22 @@ export const unmarshalAppSchema: z.ZodType<App> = z
 
 export const unmarshalAppDeploymentSchema: z.ZodType<AppDeployment> = z
   .object({
-    deployment_id: z.string().optional(),
-    source_code_path: z.string().optional(),
+    deployment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_code_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     git_source: z
       .lazy(() => unmarshalGitSourceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    mode: z.string().optional(),
+    mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     deployment_artifacts: z
       .lazy(() => unmarshalAppDeploymentArtifactsSchema)
       .nullish()
@@ -2099,21 +2274,42 @@ export const unmarshalAppDeploymentSchema: z.ZodType<AppDeployment> = z
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    creator: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    command: z.array(z.string()).optional(),
-    env_vars: z.array(z.lazy(() => unmarshalEnvVarSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    command: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    env_vars: z
+      .array(z.lazy(() => unmarshalEnvVarSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     health_check: z
       .lazy(() => unmarshalAppHealthCheckSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    scan_status: z.string().optional(),
-    scan_omitted_findings_count: z.number().optional(),
-    scan_omitted_count_is_lower_bound: z.boolean().optional(),
+    scan_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    scan_omitted_findings_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    scan_omitted_count_is_lower_bound: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     deploymentId: d.deployment_id,
@@ -2136,7 +2332,10 @@ export const unmarshalAppDeploymentSchema: z.ZodType<AppDeployment> = z
 export const unmarshalAppDeploymentArtifactsSchema: z.ZodType<AppDeploymentArtifacts> =
   z
     .object({
-      source_code_path: z.string().optional(),
+      source_code_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sourceCodePath: d.source_code_path,
@@ -2145,15 +2344,43 @@ export const unmarshalAppDeploymentArtifactsSchema: z.ZodType<AppDeploymentArtif
 export const unmarshalAppDeploymentScanFindingSchema: z.ZodType<AppDeploymentScanFinding> =
   z
     .object({
-      name: z.string().optional(),
-      status: z.string().optional(),
-      finding_id: z.string().optional(),
-      rule_id: z.string().optional(),
-      file_path: z.string().optional(),
-      line: z.number().optional(),
-      message: z.string().optional(),
-      severity: z.string().optional(),
-      scanner_type: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      finding_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      line: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      severity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      scanner_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2170,8 +2397,14 @@ export const unmarshalAppDeploymentScanFindingSchema: z.ZodType<AppDeploymentSca
 export const unmarshalAppDeploymentStatusSchema: z.ZodType<AppDeploymentStatus> =
   z
     .object({
-      state: z.string().optional(),
-      message: z.string().optional(),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       state: d.state,
@@ -2180,11 +2413,21 @@ export const unmarshalAppDeploymentStatusSchema: z.ZodType<AppDeploymentStatus> 
 
 export const unmarshalAppHealthCheckSchema: z.ZodType<AppHealthCheck> = z
   .object({
-    path: z.string().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     timeout: z
       .string()
-      .transform(s => Temporal.Duration.from('PT' + s.toUpperCase()))
-      .optional(),
+      .transform(s =>
+        Temporal.Duration.from(
+          s.startsWith('-')
+            ? '-PT' + s.slice(1).toUpperCase()
+            : 'PT' + s.toUpperCase()
+        )
+      )
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
@@ -2193,12 +2436,23 @@ export const unmarshalAppHealthCheckSchema: z.ZodType<AppHealthCheck> = z
 
 export const unmarshalAppManifestSchema: z.ZodType<AppManifest> = z
   .object({
-    version: z.number().optional(),
-    name: z.string().optional(),
-    description: z.string().optional(),
+    version: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     resource_specs: z
       .array(z.lazy(() => unmarshalAppManifest_AppResourceSpecSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     version: d.version,
@@ -2211,7 +2465,10 @@ export const unmarshalAppManifestSchema: z.ZodType<AppManifest> = z
 export const unmarshalAppManifest_AppResourceExperimentSpecSchema: z.ZodType<AppManifest_AppResourceExperimentSpec> =
   z
     .object({
-      permission: z.string().optional(),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permission: d.permission,
@@ -2221,7 +2478,10 @@ export const unmarshalAppManifest_AppResourceExperimentSpecSchema: z.ZodType<App
 export const unmarshalAppManifest_AppResourceJobSpecSchema: z.ZodType<AppManifest_AppResourceJobSpec> =
   z
     .object({
-      permission: z.string().optional(),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permission: d.permission,
@@ -2231,7 +2491,10 @@ export const unmarshalAppManifest_AppResourceJobSpecSchema: z.ZodType<AppManifes
 export const unmarshalAppManifest_AppResourceSecretSpecSchema: z.ZodType<AppManifest_AppResourceSecretSpec> =
   z
     .object({
-      permission: z.string().optional(),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permission: d.permission,
@@ -2241,7 +2504,10 @@ export const unmarshalAppManifest_AppResourceSecretSpecSchema: z.ZodType<AppMani
 export const unmarshalAppManifest_AppResourceServingEndpointSpecSchema: z.ZodType<AppManifest_AppResourceServingEndpointSpec> =
   z
     .object({
-      permission: z.string().optional(),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permission: d.permission,
@@ -2251,26 +2517,38 @@ export const unmarshalAppManifest_AppResourceServingEndpointSpecSchema: z.ZodTyp
 export const unmarshalAppManifest_AppResourceSpecSchema: z.ZodType<AppManifest_AppResourceSpec> =
   z
     .object({
-      name: z.string().optional(),
-      description: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       secret_spec: z
         .lazy(() => unmarshalAppManifest_AppResourceSecretSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       sql_warehouse_spec: z
         .lazy(() => unmarshalAppManifest_AppResourceSqlWarehouseSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       serving_endpoint_spec: z
         .lazy(() => unmarshalAppManifest_AppResourceServingEndpointSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       job_spec: z
         .lazy(() => unmarshalAppManifest_AppResourceJobSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       uc_securable_spec: z
         .lazy(() => unmarshalAppManifest_AppResourceUcSecurableSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       experiment_spec: z
         .lazy(() => unmarshalAppManifest_AppResourceExperimentSpecSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2322,7 +2600,10 @@ export const unmarshalAppManifest_AppResourceSpecSchema: z.ZodType<AppManifest_A
 export const unmarshalAppManifest_AppResourceSqlWarehouseSpecSchema: z.ZodType<AppManifest_AppResourceSqlWarehouseSpec> =
   z
     .object({
-      permission: z.string().optional(),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permission: d.permission,
@@ -2332,8 +2613,14 @@ export const unmarshalAppManifest_AppResourceSqlWarehouseSpecSchema: z.ZodType<A
 export const unmarshalAppManifest_AppResourceUcSecurableSpecSchema: z.ZodType<AppManifest_AppResourceUcSecurableSpec> =
   z
     .object({
-      securable_type: z.string().optional(),
-      permission: z.string().optional(),
+      securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       securableType: d.securable_type,
@@ -2342,24 +2629,54 @@ export const unmarshalAppManifest_AppResourceUcSecurableSpecSchema: z.ZodType<Ap
 
 export const unmarshalAppResourceSchema: z.ZodType<AppResource> = z
   .object({
-    name: z.string().optional(),
-    description: z.string().optional(),
-    secret: z.lazy(() => unmarshalAppResourceSecretSchema).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    secret: z
+      .lazy(() => unmarshalAppResourceSecretSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     sql_warehouse: z
       .lazy(() => unmarshalAppResourceSqlWarehouseSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     serving_endpoint: z
       .lazy(() => unmarshalAppResourceServingEndpointSchema)
-      .optional(),
-    job: z.lazy(() => unmarshalAppResourceJobSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    job: z
+      .lazy(() => unmarshalAppResourceJobSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     uc_securable: z
       .lazy(() => unmarshalAppResourceUcSecurableSchema)
-      .optional(),
-    database: z.lazy(() => unmarshalAppResourceDatabaseSchema).optional(),
-    genie_space: z.lazy(() => unmarshalAppResourceGenieSpaceSchema).optional(),
-    experiment: z.lazy(() => unmarshalAppResourceExperimentSchema).optional(),
-    app: z.lazy(() => unmarshalAppResourceAppSchema).optional(),
-    postgres: z.lazy(() => unmarshalAppResourcePostgresSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    database: z
+      .lazy(() => unmarshalAppResourceDatabaseSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    genie_space: z
+      .lazy(() => unmarshalAppResourceGenieSpaceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    experiment: z
+      .lazy(() => unmarshalAppResourceExperimentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    app: z
+      .lazy(() => unmarshalAppResourceAppSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    postgres: z
+      .lazy(() => unmarshalAppResourcePostgresSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2409,8 +2726,14 @@ export const unmarshalAppResourceSchema: z.ZodType<AppResource> = z
 
 export const unmarshalAppResourceAppSchema: z.ZodType<AppResourceApp> = z
   .object({
-    name: z.string().optional(),
-    permission: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    permission: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2420,9 +2743,18 @@ export const unmarshalAppResourceAppSchema: z.ZodType<AppResourceApp> = z
 export const unmarshalAppResourceDatabaseSchema: z.ZodType<AppResourceDatabase> =
   z
     .object({
-      instance_name: z.string().optional(),
-      database_name: z.string().optional(),
-      permission: z.string().optional(),
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      database_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       instanceName: d.instance_name,
@@ -2433,8 +2765,14 @@ export const unmarshalAppResourceDatabaseSchema: z.ZodType<AppResourceDatabase> 
 export const unmarshalAppResourceExperimentSchema: z.ZodType<AppResourceExperiment> =
   z
     .object({
-      experiment_id: z.string().optional(),
-      permission: z.string().optional(),
+      experiment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       experimentId: d.experiment_id,
@@ -2444,9 +2782,18 @@ export const unmarshalAppResourceExperimentSchema: z.ZodType<AppResourceExperime
 export const unmarshalAppResourceGenieSpaceSchema: z.ZodType<AppResourceGenieSpace> =
   z
     .object({
-      name: z.string().optional(),
-      space_id: z.string().optional(),
-      permission: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2456,8 +2803,14 @@ export const unmarshalAppResourceGenieSpaceSchema: z.ZodType<AppResourceGenieSpa
 
 export const unmarshalAppResourceJobSchema: z.ZodType<AppResourceJob> = z
   .object({
-    id: z.string().optional(),
-    permission: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    permission: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -2467,9 +2820,18 @@ export const unmarshalAppResourceJobSchema: z.ZodType<AppResourceJob> = z
 export const unmarshalAppResourcePostgresSchema: z.ZodType<AppResourcePostgres> =
   z
     .object({
-      branch: z.string().optional(),
-      database: z.string().optional(),
-      permission: z.string().optional(),
+      branch: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      database: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       branch: d.branch,
@@ -2479,9 +2841,18 @@ export const unmarshalAppResourcePostgresSchema: z.ZodType<AppResourcePostgres> 
 
 export const unmarshalAppResourceSecretSchema: z.ZodType<AppResourceSecret> = z
   .object({
-    scope: z.string().optional(),
-    key: z.string().optional(),
-    permission: z.string().optional(),
+    scope: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    permission: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     scope: d.scope,
@@ -2492,8 +2863,14 @@ export const unmarshalAppResourceSecretSchema: z.ZodType<AppResourceSecret> = z
 export const unmarshalAppResourceServingEndpointSchema: z.ZodType<AppResourceServingEndpoint> =
   z
     .object({
-      name: z.string().optional(),
-      permission: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2503,8 +2880,14 @@ export const unmarshalAppResourceServingEndpointSchema: z.ZodType<AppResourceSer
 export const unmarshalAppResourceSqlWarehouseSchema: z.ZodType<AppResourceSqlWarehouse> =
   z
     .object({
-      id: z.string().optional(),
-      permission: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -2514,10 +2897,22 @@ export const unmarshalAppResourceSqlWarehouseSchema: z.ZodType<AppResourceSqlWar
 export const unmarshalAppResourceUcSecurableSchema: z.ZodType<AppResourceUcSecurable> =
   z
     .object({
-      securable_full_name: z.string().optional(),
-      securable_type: z.string().optional(),
-      permission: z.string().optional(),
-      securable_kind: z.string().optional(),
+      securable_full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       securableFullName: d.securable_full_name,
@@ -2531,7 +2926,8 @@ export const unmarshalAppThumbnailSchema: z.ZodType<AppThumbnail> = z
     thumbnail: z
       .string()
       .transform(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     thumbnail: d.thumbnail,
@@ -2543,22 +2939,52 @@ export const unmarshalAppUpdateSchema: z.ZodType<AppUpdate> = z
       .lazy(() => unmarshalAppUpdate_UpdateStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    description: z.string().optional(),
-    budget_policy_id: z.string().optional(),
-    resources: z.array(z.lazy(() => unmarshalAppResourceSchema)).optional(),
-    user_api_scopes: z.array(z.string()).optional(),
-    compute_size: z.string().optional(),
-    usage_policy_id: z.string().optional(),
-    compute_min_instances: z.number().optional(),
-    compute_max_instances: z.number().optional(),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    resources: z
+      .array(z.lazy(() => unmarshalAppResourceSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_api_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_size: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_min_instances: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_max_instances: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     git_repository: z
       .lazy(() => unmarshalGitRepositorySchema)
       .nullish()
       .transform(v => v ?? undefined),
     telemetry_export_destinations: z
       .array(z.lazy(() => unmarshalTelemetryExportDestinationSchema))
-      .optional(),
-    forward_user_access_token: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    forward_user_access_token: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     status: d.status,
@@ -2579,8 +3005,14 @@ export const unmarshalAppUpdateSchema: z.ZodType<AppUpdate> = z
 export const unmarshalAppUpdate_UpdateStatusSchema: z.ZodType<AppUpdate_UpdateStatus> =
   z
     .object({
-      state: z.string().optional(),
-      message: z.string().optional(),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       state: d.state,
@@ -2589,9 +3021,19 @@ export const unmarshalAppUpdate_UpdateStatusSchema: z.ZodType<AppUpdate_UpdateSt
 
 export const unmarshalApplicationStatusSchema: z.ZodType<ApplicationStatus> = z
   .object({
-    state: z.string().optional(),
-    message: z.string().optional(),
-    running_instances: z.number().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    running_instances: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
@@ -2599,11 +3041,44 @@ export const unmarshalApplicationStatusSchema: z.ZodType<ApplicationStatus> = z
     runningInstances: d.running_instances,
   }));
 
+export const unmarshalAsyncUpdateAppRequestSchema: z.ZodType<AsyncUpdateAppRequest> =
+  z
+    .object({
+      app: z
+        .lazy(() => unmarshalAppSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<App>(s, appFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      app_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      app: d.app,
+      updateMask: d.update_mask,
+      appName: d.app_name,
+    }));
+
 export const unmarshalComputeStatusSchema: z.ZodType<ComputeStatus> = z
   .object({
-    state: z.string().optional(),
-    message: z.string().optional(),
-    active_instances: z.number().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    active_instances: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
@@ -2611,18 +3086,93 @@ export const unmarshalComputeStatusSchema: z.ZodType<ComputeStatus> = z
     activeInstances: d.active_instances,
   }));
 
+export const unmarshalCreateAppDeploymentRequestSchema: z.ZodType<CreateAppDeploymentRequest> =
+  z
+    .object({
+      app_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      app_deployment: z
+        .lazy(() => unmarshalAppDeploymentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      appName: d.app_name,
+      appDeployment: d.app_deployment,
+    }));
+
+export const unmarshalCreateAppRequestSchema: z.ZodType<CreateAppRequest> = z
+  .object({
+    app: z
+      .lazy(() => unmarshalAppSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    no_compute: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    app: d.app,
+    noCompute: d.no_compute,
+  }));
+
+export const unmarshalCreateCustomTemplateRequestSchema: z.ZodType<CreateCustomTemplateRequest> =
+  z
+    .object({
+      template: z
+        .lazy(() => unmarshalCustomTemplateSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      template: d.template,
+    }));
+
+export const unmarshalCreateSpaceRequestSchema: z.ZodType<CreateSpaceRequest> =
+  z
+    .object({
+      space: z
+        .lazy(() => unmarshalSpaceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      space: d.space,
+    }));
+
 export const unmarshalCustomTemplateSchema: z.ZodType<CustomTemplate> = z
   .object({
-    name: z.string().optional(),
-    description: z.string().optional(),
-    git_repo: z.string().optional(),
-    path: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     manifest: z
       .lazy(() => unmarshalAppManifestSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    git_provider: z.string().optional(),
-    creator: z.string().optional(),
+    git_provider: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2634,11 +3184,67 @@ export const unmarshalCustomTemplateSchema: z.ZodType<CustomTemplate> = z
     creator: d.creator,
   }));
 
+export const unmarshalDeleteAppRequestSchema: z.ZodType<DeleteAppRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalDeleteAppThumbnailRequestSchema: z.ZodType<DeleteAppThumbnailRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteCustomTemplateRequestSchema: z.ZodType<DeleteCustomTemplateRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteSpaceRequestSchema: z.ZodType<DeleteSpaceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalEnvVarSchema: z.ZodType<EnvVar> = z
   .object({
-    name: z.string().optional(),
-    value: z.string().optional(),
-    value_from: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value_from: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.value, d.value_from].filter(v => v !== undefined).length <= 1,
@@ -2654,15 +3260,112 @@ export const unmarshalEnvVarSchema: z.ZodType<EnvVar> = z
           : undefined,
   }));
 
+export const unmarshalGetAppDeploymentRequestSchema: z.ZodType<GetAppDeploymentRequest> =
+  z
+    .object({
+      app_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deployment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      appName: d.app_name,
+      deploymentId: d.deployment_id,
+    }));
+
+export const unmarshalGetAppDeploymentScanFindingRequestSchema: z.ZodType<GetAppDeploymentScanFindingRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetAppRequestSchema: z.ZodType<GetAppRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalGetAppUpdateRequestSchema: z.ZodType<GetAppUpdateRequest> =
+  z
+    .object({
+      app_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      appName: d.app_name,
+    }));
+
+export const unmarshalGetCustomTemplateRequestSchema: z.ZodType<GetCustomTemplateRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetOperationRequestSchema: z.ZodType<GetOperationRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetSpaceRequestSchema: z.ZodType<GetSpaceRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const unmarshalGitRepositorySchema: z.ZodType<GitRepository> = z
   .object({
-    url: z.string().optional(),
-    provider: z.string().optional(),
-    auto_deploy: z.boolean().optional(),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    provider: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    auto_deploy: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     caller_credential_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     url: d.url,
@@ -2677,11 +3380,26 @@ export const unmarshalGitSourceSchema: z.ZodType<GitSource> = z
       .lazy(() => unmarshalGitRepositorySchema)
       .nullish()
       .transform(v => v ?? undefined),
-    branch: z.string().optional(),
-    tag: z.string().optional(),
-    commit: z.string().optional(),
-    source_code_path: z.string().optional(),
-    resolved_commit: z.string().optional(),
+    branch: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    commit: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_code_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    resolved_commit: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.branch, d.tag, d.commit].filter(v => v !== undefined).length <= 1,
@@ -2701,17 +3419,67 @@ export const unmarshalGitSourceSchema: z.ZodType<GitSource> = z
     resolvedCommit: d.resolved_commit,
   }));
 
+export const unmarshalListAppDeploymentScanFindingsRequestSchema: z.ZodType<ListAppDeploymentScanFindingsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListAppDeploymentScanFindingsResponseSchema: z.ZodType<ListAppDeploymentScanFindingsResponse> =
   z
     .object({
       app_deployment_scan_findings: z
         .array(z.lazy(() => unmarshalAppDeploymentScanFindingSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       appDeploymentScanFindings: d.app_deployment_scan_findings,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListAppDeploymentsRequestSchema: z.ZodType<ListAppDeploymentsRequest> =
+  z
+    .object({
+      app_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      appName: d.app_name,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListAppDeploymentsResponseSchema: z.ZodType<ListAppDeploymentsResponse> =
@@ -2719,42 +3487,119 @@ export const unmarshalListAppDeploymentsResponseSchema: z.ZodType<ListAppDeploym
     .object({
       app_deployments: z
         .array(z.lazy(() => unmarshalAppDeploymentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       appDeployments: d.app_deployments,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListAppsRequestSchema: z.ZodType<ListAppsRequest> = z
+  .object({
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    space: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pageToken: d.page_token,
+    pageSize: d.page_size,
+    space: d.space,
+  }));
+
 export const unmarshalListAppsResponseSchema: z.ZodType<ListAppsResponse> = z
   .object({
-    apps: z.array(z.lazy(() => unmarshalAppSchema)).optional(),
-    next_page_token: z.string().optional(),
+    apps: z
+      .array(z.lazy(() => unmarshalAppSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     apps: d.apps,
     nextPageToken: d.next_page_token,
   }));
 
+export const unmarshalListCustomTemplatesRequestSchema: z.ZodType<ListCustomTemplatesRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListCustomTemplatesResponseSchema: z.ZodType<ListCustomTemplatesResponse> =
   z
     .object({
       templates: z
         .array(z.lazy(() => unmarshalCustomTemplateSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       templates: d.templates,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListSpacesRequestSchema: z.ZodType<ListSpacesRequest> = z
+  .object({
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pageToken: d.page_token,
+    pageSize: d.page_size,
+  }));
+
 export const unmarshalListSpacesResponseSchema: z.ZodType<ListSpacesResponse> =
   z
     .object({
-      spaces: z.array(z.lazy(() => unmarshalSpaceSchema)).optional(),
-      next_page_token: z.string().optional(),
+      spaces: z
+        .array(z.lazy(() => unmarshalSpaceSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       spaces: d.spaces,
@@ -2763,11 +3608,26 @@ export const unmarshalListSpacesResponseSchema: z.ZodType<ListSpacesResponse> =
 
 export const unmarshalOperationSchema: z.ZodType<Operation> = z
   .object({
-    name: z.string().optional(),
-    metadata: z.record(z.string(), z.unknown()).optional(),
-    done: z.boolean().optional(),
-    error: z.lazy(() => unmarshalApiErrorSchema).optional(),
-    response: z.record(z.string(), z.unknown()).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metadata: z
+      .record(z.string(), z.unknown())
+      .nullish()
+      .transform(v => v ?? undefined),
+    done: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    error: z
+      .lazy(() => unmarshalApiErrorSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    response: z
+      .record(z.string(), z.unknown())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.error, d.response].filter(v => v !== undefined).length <= 1, {
     message: 'Operation.Result: multiple oneof members set',
@@ -2786,35 +3646,81 @@ export const unmarshalOperationSchema: z.ZodType<Operation> = z
 
 export const unmarshalSpaceSchema: z.ZodType<Space> = z
   .object({
-    name: z.string().optional(),
-    description: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalSpaceStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    creator: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    updater: z.string().optional(),
-    resources: z.array(z.lazy(() => unmarshalAppResourceSchema)).optional(),
-    user_api_scopes: z.array(z.string()).optional(),
-    effective_user_api_scopes: z.array(z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updater: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    resources: z
+      .array(z.lazy(() => unmarshalAppResourceSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_api_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_user_api_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     service_principal_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    service_principal_name: z.string().optional(),
-    service_principal_client_id: z.string().optional(),
-    usage_policy_id: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
-    assume_group_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_client_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    assume_group_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    space_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2834,12 +3740,19 @@ export const unmarshalSpaceSchema: z.ZodType<Space> = z
     usagePolicyId: d.usage_policy_id,
     effectiveUsagePolicyId: d.effective_usage_policy_id,
     assumeGroupId: d.assume_group_id,
+    spaceType: d.space_type,
   }));
 
 export const unmarshalSpaceStatusSchema: z.ZodType<SpaceStatus> = z
   .object({
-    state: z.string().optional(),
-    message: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
@@ -2852,10 +3765,22 @@ export const unmarshalSpaceUpdateSchema: z.ZodType<SpaceUpdate> = z
       .lazy(() => unmarshalSpaceUpdateStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    description: z.string().optional(),
-    resources: z.array(z.lazy(() => unmarshalAppResourceSchema)).optional(),
-    user_api_scopes: z.array(z.string()).optional(),
-    usage_policy_id: z.string().optional(),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    resources: z
+      .array(z.lazy(() => unmarshalAppResourceSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_api_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     status: d.status,
@@ -2867,18 +3792,49 @@ export const unmarshalSpaceUpdateSchema: z.ZodType<SpaceUpdate> = z
 
 export const unmarshalSpaceUpdateStatusSchema: z.ZodType<SpaceUpdateStatus> = z
   .object({
-    state: z.string().optional(),
-    message: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
     message: d.message,
   }));
 
+export const unmarshalStartAppRequestSchema: z.ZodType<StartAppRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalStopAppRequestSchema: z.ZodType<StopAppRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const unmarshalTelemetryExportDestinationSchema: z.ZodType<TelemetryExportDestination> =
   z
     .object({
-      unity_catalog: z.lazy(() => unmarshalUnityCatalogSchema).optional(),
+      unity_catalog: z
+        .lazy(() => unmarshalUnityCatalogSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination:
@@ -2889,14 +3845,118 @@ export const unmarshalTelemetryExportDestinationSchema: z.ZodType<TelemetryExpor
 
 export const unmarshalUnityCatalogSchema: z.ZodType<UnityCatalog> = z
   .object({
-    logs_table: z.string().optional(),
-    metrics_table: z.string().optional(),
-    traces_table: z.string().optional(),
+    logs_table: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metrics_table: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    traces_table: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     logsTable: d.logs_table,
     metricsTable: d.metrics_table,
     tracesTable: d.traces_table,
+  }));
+
+export const unmarshalUpdateAppDeploymentScanFindingRequestSchema: z.ZodType<UpdateAppDeploymentScanFindingRequest> =
+  z
+    .object({
+      app_deployment_scan_finding: z
+        .lazy(() => unmarshalAppDeploymentScanFindingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<AppDeploymentScanFinding>(
+            s,
+            appDeploymentScanFindingFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      appDeploymentScanFinding: d.app_deployment_scan_finding,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateAppRequestSchema: z.ZodType<UpdateAppRequest> = z
+  .object({
+    app: z
+      .lazy(() => unmarshalAppSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    app: d.app,
+  }));
+
+export const unmarshalUpdateAppThumbnailRequestSchema: z.ZodType<UpdateAppThumbnailRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      app_thumbnail: z
+        .lazy(() => unmarshalAppThumbnailSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      appThumbnail: d.app_thumbnail,
+    }));
+
+export const unmarshalUpdateCustomTemplateRequestSchema: z.ZodType<UpdateCustomTemplateRequest> =
+  z
+    .object({
+      template: z
+        .lazy(() => unmarshalCustomTemplateSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      template: d.template,
+    }));
+
+export const unmarshalUpdateSpaceRequestSchema: z.ZodType<UpdateSpaceRequest> =
+  z
+    .object({
+      space: z
+        .lazy(() => unmarshalSpaceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Space>(s, spaceFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      space: d.space,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalApiErrorSchema: z.ZodType = z
+  .object({
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+    stackTrace: z.string().optional(),
+    details: z.array(z.record(z.string(), z.unknown())).optional(),
+  })
+  .transform(d => ({
+    error_code: d.errorCode,
+    message: d.message,
+    stack_trace: d.stackTrace,
+    details: d.details,
   }));
 
 export const marshalAppSchema: z.ZodType = z
@@ -2934,8 +3994,8 @@ export const marshalAppSchema: z.ZodType = z
     computeSize: z.string().optional(),
     usagePolicyId: z.string().optional(),
     effectiveUsagePolicyId: z.string().optional(),
-    computeMinInstances: z.number().optional(),
-    computeMaxInstances: z.number().optional(),
+    computeMinInstances: z.number().int().optional(),
+    computeMaxInstances: z.number().int().optional(),
     gitRepository: z.lazy(() => marshalGitRepositorySchema).optional(),
     telemetryExportDestinations: z
       .array(z.lazy(() => marshalTelemetryExportDestinationSchema))
@@ -3026,7 +4086,7 @@ export const marshalAppDeploymentSchema: z.ZodType = z
     envVars: z.array(z.lazy(() => marshalEnvVarSchema)).optional(),
     healthCheck: z.lazy(() => marshalAppHealthCheckSchema).optional(),
     scanStatus: z.string().optional(),
-    scanOmittedFindingsCount: z.number().optional(),
+    scanOmittedFindingsCount: z.number().int().optional(),
     scanOmittedCountIsLowerBound: z.boolean().optional(),
   })
   .transform(d => ({
@@ -3062,7 +4122,7 @@ export const marshalAppDeploymentScanFindingSchema: z.ZodType = z
     findingId: z.string().optional(),
     ruleId: z.string().optional(),
     filePath: z.string().optional(),
-    line: z.number().optional(),
+    line: z.number().int().optional(),
     message: z.string().optional(),
     severity: z.string().optional(),
     scannerType: z.string().optional(),
@@ -3094,7 +4154,7 @@ export const marshalAppHealthCheckSchema: z.ZodType = z
     path: z.string().optional(),
     timeout: z
       .any()
-      .transform((d: Temporal.Duration) => d.toString().slice(2).toLowerCase())
+      .transform((d: Temporal.Duration) => durationToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -3104,7 +4164,7 @@ export const marshalAppHealthCheckSchema: z.ZodType = z
 
 export const marshalAppManifestSchema: z.ZodType = z
   .object({
-    version: z.number().optional(),
+    version: z.number().int().optional(),
     name: z.string().optional(),
     description: z.string().optional(),
     resourceSpecs: z
@@ -3441,11 +4501,54 @@ export const marshalAppThumbnailSchema: z.ZodType = z
     thumbnail: d.thumbnail,
   }));
 
+export const marshalAppUpdateSchema: z.ZodType = z
+  .object({
+    status: z.lazy(() => marshalAppUpdate_UpdateStatusSchema).optional(),
+    description: z.string().optional(),
+    budgetPolicyId: z.string().optional(),
+    resources: z.array(z.lazy(() => marshalAppResourceSchema)).optional(),
+    userApiScopes: z.array(z.string()).optional(),
+    computeSize: z.string().optional(),
+    usagePolicyId: z.string().optional(),
+    computeMinInstances: z.number().int().optional(),
+    computeMaxInstances: z.number().int().optional(),
+    gitRepository: z.lazy(() => marshalGitRepositorySchema).optional(),
+    telemetryExportDestinations: z
+      .array(z.lazy(() => marshalTelemetryExportDestinationSchema))
+      .optional(),
+    forwardUserAccessToken: z.boolean().optional(),
+  })
+  .transform(d => ({
+    status: d.status,
+    description: d.description,
+    budget_policy_id: d.budgetPolicyId,
+    resources: d.resources,
+    user_api_scopes: d.userApiScopes,
+    compute_size: d.computeSize,
+    usage_policy_id: d.usagePolicyId,
+    compute_min_instances: d.computeMinInstances,
+    compute_max_instances: d.computeMaxInstances,
+    git_repository: d.gitRepository,
+    telemetry_export_destinations: d.telemetryExportDestinations,
+    forward_user_access_token: d.forwardUserAccessToken,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalAppUpdate_UpdateStatusSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    message: d.message,
+  }));
+
 export const marshalApplicationStatusSchema: z.ZodType = z
   .object({
     state: z.string().optional(),
     message: z.string().optional(),
-    runningInstances: z.number().optional(),
+    runningInstances: z.number().int().optional(),
   })
   .transform(d => ({
     state: d.state,
@@ -3472,12 +4575,48 @@ export const marshalComputeStatusSchema: z.ZodType = z
   .object({
     state: z.string().optional(),
     message: z.string().optional(),
-    activeInstances: z.number().optional(),
+    activeInstances: z.number().int().optional(),
   })
   .transform(d => ({
     state: d.state,
     message: d.message,
     active_instances: d.activeInstances,
+  }));
+
+export const marshalCreateAppDeploymentRequestSchema: z.ZodType = z
+  .object({
+    appName: z.string().optional(),
+    appDeployment: z.lazy(() => marshalAppDeploymentSchema).optional(),
+  })
+  .transform(d => ({
+    app_name: d.appName,
+    app_deployment: d.appDeployment,
+  }));
+
+export const marshalCreateAppRequestSchema: z.ZodType = z
+  .object({
+    app: z.lazy(() => marshalAppSchema).optional(),
+    noCompute: z.boolean().optional(),
+  })
+  .transform(d => ({
+    app: d.app,
+    no_compute: d.noCompute,
+  }));
+
+export const marshalCreateCustomTemplateRequestSchema: z.ZodType = z
+  .object({
+    template: z.lazy(() => marshalCustomTemplateSchema).optional(),
+  })
+  .transform(d => ({
+    template: d.template,
+  }));
+
+export const marshalCreateSpaceRequestSchema: z.ZodType = z
+  .object({
+    space: z.lazy(() => marshalSpaceSchema).optional(),
+  })
+  .transform(d => ({
+    space: d.space,
   }));
 
 export const marshalCustomTemplateSchema: z.ZodType = z
@@ -3500,6 +4639,38 @@ export const marshalCustomTemplateSchema: z.ZodType = z
     creator: d.creator,
   }));
 
+export const marshalDeleteAppRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteAppThumbnailRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteCustomTemplateRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteSpaceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalEnvVarSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -3514,6 +4685,64 @@ export const marshalEnvVarSchema: z.ZodType = z
     name: d.name,
     ...(d.source?.$case === 'value' && {value: d.source.value}),
     ...(d.source?.$case === 'valueFrom' && {value_from: d.source.valueFrom}),
+  }));
+
+export const marshalGetAppDeploymentRequestSchema: z.ZodType = z
+  .object({
+    appName: z.string().optional(),
+    deploymentId: z.string().optional(),
+  })
+  .transform(d => ({
+    app_name: d.appName,
+    deployment_id: d.deploymentId,
+  }));
+
+export const marshalGetAppDeploymentScanFindingRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetAppRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetAppUpdateRequestSchema: z.ZodType = z
+  .object({
+    appName: z.string().optional(),
+  })
+  .transform(d => ({
+    app_name: d.appName,
+  }));
+
+export const marshalGetCustomTemplateRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetOperationRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetSpaceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
   }));
 
 export const marshalGitRepositorySchema: z.ZodType = z
@@ -3552,6 +4781,142 @@ export const marshalGitSourceSchema: z.ZodType = z
     resolved_commit: d.resolvedCommit,
   }));
 
+export const marshalListAppDeploymentScanFindingsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListAppDeploymentScanFindingsResponseSchema: z.ZodType = z
+  .object({
+    appDeploymentScanFindings: z
+      .array(z.lazy(() => marshalAppDeploymentScanFindingSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    app_deployment_scan_findings: d.appDeploymentScanFindings,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListAppDeploymentsRequestSchema: z.ZodType = z
+  .object({
+    appName: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    app_name: d.appName,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListAppDeploymentsResponseSchema: z.ZodType = z
+  .object({
+    appDeployments: z
+      .array(z.lazy(() => marshalAppDeploymentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    app_deployments: d.appDeployments,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListAppsRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    space: z.string().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+    space: d.space,
+  }));
+
+export const marshalListAppsResponseSchema: z.ZodType = z
+  .object({
+    apps: z.array(z.lazy(() => marshalAppSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    apps: d.apps,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListCustomTemplatesRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListCustomTemplatesResponseSchema: z.ZodType = z
+  .object({
+    templates: z.array(z.lazy(() => marshalCustomTemplateSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    templates: d.templates,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSpacesRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListSpacesResponseSchema: z.ZodType = z
+  .object({
+    spaces: z.array(z.lazy(() => marshalSpaceSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    spaces: d.spaces,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalOperationSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+    done: z.boolean().optional(),
+    result: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('error'),
+          error: z.lazy(() => marshalApiErrorSchema),
+        }),
+        z.object({
+          $case: z.literal('response'),
+          response: z.record(z.string(), z.unknown()),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    metadata: d.metadata,
+    done: d.done,
+    ...(d.result?.$case === 'error' && {error: d.result.error}),
+    ...(d.result?.$case === 'response' && {response: d.result.response}),
+  }));
+
 export const marshalSpaceSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -3577,6 +4942,7 @@ export const marshalSpaceSchema: z.ZodType = z
     usagePolicyId: z.string().optional(),
     effectiveUsagePolicyId: z.string().optional(),
     assumeGroupId: z.string().optional(),
+    spaceType: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -3596,9 +4962,36 @@ export const marshalSpaceSchema: z.ZodType = z
     usage_policy_id: d.usagePolicyId,
     effective_usage_policy_id: d.effectiveUsagePolicyId,
     assume_group_id: d.assumeGroupId,
+    space_type: d.spaceType,
   }));
 
 export const marshalSpaceStatusSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    message: d.message,
+  }));
+
+export const marshalSpaceUpdateSchema: z.ZodType = z
+  .object({
+    status: z.lazy(() => marshalSpaceUpdateStatusSchema).optional(),
+    description: z.string().optional(),
+    resources: z.array(z.lazy(() => marshalAppResourceSchema)).optional(),
+    userApiScopes: z.array(z.string()).optional(),
+    usagePolicyId: z.string().optional(),
+  })
+  .transform(d => ({
+    status: d.status,
+    description: d.description,
+    resources: d.resources,
+    user_api_scopes: d.userApiScopes,
+    usage_policy_id: d.usagePolicyId,
+  }));
+
+export const marshalSpaceUpdateStatusSchema: z.ZodType = z
   .object({
     state: z.string().optional(),
     message: z.string().optional(),
@@ -3653,6 +5046,29 @@ export const marshalUnityCatalogSchema: z.ZodType = z
     traces_table: d.tracesTable,
   }));
 
+export const marshalUpdateAppDeploymentScanFindingRequestSchema: z.ZodType = z
+  .object({
+    appDeploymentScanFinding: z
+      .lazy(() => marshalAppDeploymentScanFindingSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    app_deployment_scan_finding: d.appDeploymentScanFinding,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateAppRequestSchema: z.ZodType = z
+  .object({
+    app: z.lazy(() => marshalAppSchema).optional(),
+  })
+  .transform(d => ({
+    app: d.app,
+  }));
+
 export const marshalUpdateAppThumbnailRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -3661,6 +5077,27 @@ export const marshalUpdateAppThumbnailRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     app_thumbnail: d.appThumbnail,
+  }));
+
+export const marshalUpdateCustomTemplateRequestSchema: z.ZodType = z
+  .object({
+    template: z.lazy(() => marshalCustomTemplateSchema).optional(),
+  })
+  .transform(d => ({
+    template: d.template,
+  }));
+
+export const marshalUpdateSpaceRequestSchema: z.ZodType = z
+  .object({
+    space: z.lazy(() => marshalSpaceSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    space: d.space,
+    update_mask: d.updateMask,
   }));
 
 const appFieldMaskSchema: FieldMaskSchema = {
@@ -3828,6 +5265,7 @@ const spaceFieldMaskSchema: FieldMaskSchema = {
   servicePrincipalClientId: {wire: 'service_principal_client_id'},
   servicePrincipalId: {wire: 'service_principal_id'},
   servicePrincipalName: {wire: 'service_principal_name'},
+  spaceType: {wire: 'space_type'},
   status: {wire: 'status', children: () => spaceStatusFieldMaskSchema},
   updateTime: {wire: 'update_time'},
   updater: {wire: 'updater'},
@@ -3842,4 +5280,947 @@ export function spaceFieldMask(...paths: string[]): FieldMask<Space> {
 const spaceStatusFieldMaskSchema: FieldMaskSchema = {
   message: {wire: 'message'},
   state: {wire: 'state'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+// Returns a duration's total nanoseconds. A day counts as 24 hours, as in Temporal without
+// a reference date. Throws a RangeError on years, months, or weeks, and on more seconds
+// than a ProtoJSON duration holds.
+export function checkDuration(d: Temporal.Duration): bigint {
+  if (d.years !== 0 || d.months !== 0 || d.weeks !== 0) {
+    throw new RangeError(
+      `Duration ${d.toString()} has years, months, or weeks, which a JSON duration cannot hold`
+    );
+  }
+  const nanos =
+    (((BigInt(d.days) * 24n + BigInt(d.hours)) * 60n + BigInt(d.minutes)) *
+      60n +
+      BigInt(d.seconds)) *
+      1_000_000_000n +
+    BigInt(d.milliseconds) * 1_000_000n +
+    BigInt(d.microseconds) * 1_000n +
+    BigInt(d.nanoseconds);
+  if ((nanos < 0n ? -nanos : nanos) / 1_000_000_000n > 315_576_000_000n) {
+    throw new RangeError(
+      `Duration ${d.toString()} is longer than the 315576000000 seconds of a JSON duration`
+    );
+  }
+  return nanos;
+}
+
+// Writes a duration as ProtoJSON does: its total seconds, with 0, 3, 6, or 9 fractional
+// digits.
+function durationToWire(d: Temporal.Duration): string {
+  const nanos = checkDuration(d);
+  const abs = nanos < 0n ? -nanos : nanos;
+  const seconds = abs / 1_000_000_000n;
+  const fraction = (abs % 1_000_000_000n).toString().padStart(9, '0');
+  let text = seconds.toString();
+  if (fraction !== '000000000') {
+    text +=
+      '.' +
+      fraction.slice(
+        0,
+        fraction.endsWith('000000') ? 3 : fraction.endsWith('000') ? 6 : 9
+      );
+  }
+  return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+/** Converts ApiError messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApiError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApiError): string =>
+    jsonBigint.stringify(marshalApiErrorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ApiError =>
+    unmarshalApiErrorSchema.parse(parseJson(json)),
+};
+
+/** Converts App messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const App = {
+  /** Returns the JSON of the message. */
+  toJson: (message: App): string =>
+    jsonBigint.stringify(marshalAppSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): App => unmarshalAppSchema.parse(parseJson(json)),
+};
+
+/** Converts AppDeployment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppDeployment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppDeployment): string =>
+    jsonBigint.stringify(marshalAppDeploymentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppDeployment =>
+    unmarshalAppDeploymentSchema.parse(parseJson(json)),
+};
+
+/** Converts AppDeploymentArtifacts messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppDeploymentArtifacts = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppDeploymentArtifacts): string =>
+    jsonBigint.stringify(marshalAppDeploymentArtifactsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppDeploymentArtifacts =>
+    unmarshalAppDeploymentArtifactsSchema.parse(parseJson(json)),
+};
+
+/** Converts AppDeploymentScanFinding messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppDeploymentScanFinding = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppDeploymentScanFinding): string =>
+    jsonBigint.stringify(marshalAppDeploymentScanFindingSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppDeploymentScanFinding =>
+    unmarshalAppDeploymentScanFindingSchema.parse(parseJson(json)),
+};
+
+/** Converts AppDeploymentStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppDeploymentStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppDeploymentStatus): string =>
+    jsonBigint.stringify(marshalAppDeploymentStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppDeploymentStatus =>
+    unmarshalAppDeploymentStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts AppHealthCheck messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppHealthCheck = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppHealthCheck): string =>
+    jsonBigint.stringify(marshalAppHealthCheckSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppHealthCheck =>
+    unmarshalAppHealthCheckSchema.parse(parseJson(json)),
+};
+
+/** Converts AppManifest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest): string =>
+    jsonBigint.stringify(marshalAppManifestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest =>
+    unmarshalAppManifestSchema.parse(parseJson(json)),
+};
+
+/** Converts AppManifest_AppResourceExperimentSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest_AppResourceExperimentSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest_AppResourceExperimentSpec): string =>
+    jsonBigint.stringify(
+      marshalAppManifest_AppResourceExperimentSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest_AppResourceExperimentSpec =>
+    unmarshalAppManifest_AppResourceExperimentSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts AppManifest_AppResourceJobSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest_AppResourceJobSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest_AppResourceJobSpec): string =>
+    jsonBigint.stringify(
+      marshalAppManifest_AppResourceJobSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest_AppResourceJobSpec =>
+    unmarshalAppManifest_AppResourceJobSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts AppManifest_AppResourceSecretSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest_AppResourceSecretSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest_AppResourceSecretSpec): string =>
+    jsonBigint.stringify(
+      marshalAppManifest_AppResourceSecretSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest_AppResourceSecretSpec =>
+    unmarshalAppManifest_AppResourceSecretSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts AppManifest_AppResourceServingEndpointSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest_AppResourceServingEndpointSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest_AppResourceServingEndpointSpec): string =>
+    jsonBigint.stringify(
+      marshalAppManifest_AppResourceServingEndpointSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest_AppResourceServingEndpointSpec =>
+    unmarshalAppManifest_AppResourceServingEndpointSpecSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AppManifest_AppResourceSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest_AppResourceSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest_AppResourceSpec): string =>
+    jsonBigint.stringify(
+      marshalAppManifest_AppResourceSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest_AppResourceSpec =>
+    unmarshalAppManifest_AppResourceSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts AppManifest_AppResourceSqlWarehouseSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest_AppResourceSqlWarehouseSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest_AppResourceSqlWarehouseSpec): string =>
+    jsonBigint.stringify(
+      marshalAppManifest_AppResourceSqlWarehouseSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest_AppResourceSqlWarehouseSpec =>
+    unmarshalAppManifest_AppResourceSqlWarehouseSpecSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AppManifest_AppResourceUcSecurableSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppManifest_AppResourceUcSecurableSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppManifest_AppResourceUcSecurableSpec): string =>
+    jsonBigint.stringify(
+      marshalAppManifest_AppResourceUcSecurableSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppManifest_AppResourceUcSecurableSpec =>
+    unmarshalAppManifest_AppResourceUcSecurableSpecSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AppResource messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResource): string =>
+    jsonBigint.stringify(marshalAppResourceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResource =>
+    unmarshalAppResourceSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceApp messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceApp = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceApp): string =>
+    jsonBigint.stringify(marshalAppResourceAppSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceApp =>
+    unmarshalAppResourceAppSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceDatabase messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceDatabase = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceDatabase): string =>
+    jsonBigint.stringify(marshalAppResourceDatabaseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceDatabase =>
+    unmarshalAppResourceDatabaseSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceExperiment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceExperiment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceExperiment): string =>
+    jsonBigint.stringify(marshalAppResourceExperimentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceExperiment =>
+    unmarshalAppResourceExperimentSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceGenieSpace messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceGenieSpace = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceGenieSpace): string =>
+    jsonBigint.stringify(marshalAppResourceGenieSpaceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceGenieSpace =>
+    unmarshalAppResourceGenieSpaceSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceJob messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceJob = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceJob): string =>
+    jsonBigint.stringify(marshalAppResourceJobSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceJob =>
+    unmarshalAppResourceJobSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourcePostgres messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourcePostgres = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourcePostgres): string =>
+    jsonBigint.stringify(marshalAppResourcePostgresSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourcePostgres =>
+    unmarshalAppResourcePostgresSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceSecret messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceSecret = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceSecret): string =>
+    jsonBigint.stringify(marshalAppResourceSecretSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceSecret =>
+    unmarshalAppResourceSecretSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceServingEndpoint messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceServingEndpoint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceServingEndpoint): string =>
+    jsonBigint.stringify(
+      marshalAppResourceServingEndpointSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceServingEndpoint =>
+    unmarshalAppResourceServingEndpointSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceSqlWarehouse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceSqlWarehouse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceSqlWarehouse): string =>
+    jsonBigint.stringify(marshalAppResourceSqlWarehouseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceSqlWarehouse =>
+    unmarshalAppResourceSqlWarehouseSchema.parse(parseJson(json)),
+};
+
+/** Converts AppResourceUcSecurable messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppResourceUcSecurable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppResourceUcSecurable): string =>
+    jsonBigint.stringify(marshalAppResourceUcSecurableSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppResourceUcSecurable =>
+    unmarshalAppResourceUcSecurableSchema.parse(parseJson(json)),
+};
+
+/** Converts AppThumbnail messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppThumbnail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppThumbnail): string =>
+    jsonBigint.stringify(marshalAppThumbnailSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppThumbnail =>
+    unmarshalAppThumbnailSchema.parse(parseJson(json)),
+};
+
+/** Converts AppUpdate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppUpdate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppUpdate): string =>
+    jsonBigint.stringify(marshalAppUpdateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppUpdate =>
+    unmarshalAppUpdateSchema.parse(parseJson(json)),
+};
+
+/** Converts AppUpdate_UpdateStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppUpdate_UpdateStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppUpdate_UpdateStatus): string =>
+    jsonBigint.stringify(marshalAppUpdate_UpdateStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppUpdate_UpdateStatus =>
+    unmarshalAppUpdate_UpdateStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts ApplicationStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApplicationStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApplicationStatus): string =>
+    jsonBigint.stringify(marshalApplicationStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ApplicationStatus =>
+    unmarshalApplicationStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts AsyncUpdateAppRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AsyncUpdateAppRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AsyncUpdateAppRequest): string =>
+    jsonBigint.stringify(marshalAsyncUpdateAppRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AsyncUpdateAppRequest =>
+    unmarshalAsyncUpdateAppRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ComputeStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ComputeStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ComputeStatus): string =>
+    jsonBigint.stringify(marshalComputeStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ComputeStatus =>
+    unmarshalComputeStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAppDeploymentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAppDeploymentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAppDeploymentRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateAppDeploymentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAppDeploymentRequest =>
+    unmarshalCreateAppDeploymentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAppRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAppRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAppRequest): string =>
+    jsonBigint.stringify(marshalCreateAppRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAppRequest =>
+    unmarshalCreateAppRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCustomTemplateRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCustomTemplateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCustomTemplateRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateCustomTemplateRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCustomTemplateRequest =>
+    unmarshalCreateCustomTemplateRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSpaceRequest): string =>
+    jsonBigint.stringify(marshalCreateSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateSpaceRequest =>
+    unmarshalCreateSpaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CustomTemplate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomTemplate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CustomTemplate): string =>
+    jsonBigint.stringify(marshalCustomTemplateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CustomTemplate =>
+    unmarshalCustomTemplateSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteAppRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteAppRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteAppRequest): string =>
+    jsonBigint.stringify(marshalDeleteAppRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteAppRequest =>
+    unmarshalDeleteAppRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteAppThumbnailRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteAppThumbnailRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteAppThumbnailRequest): string =>
+    jsonBigint.stringify(marshalDeleteAppThumbnailRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteAppThumbnailRequest =>
+    unmarshalDeleteAppThumbnailRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCustomTemplateRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCustomTemplateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCustomTemplateRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteCustomTemplateRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCustomTemplateRequest =>
+    unmarshalDeleteCustomTemplateRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSpaceRequest): string =>
+    jsonBigint.stringify(marshalDeleteSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteSpaceRequest =>
+    unmarshalDeleteSpaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts EnvVar messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnvVar = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnvVar): string =>
+    jsonBigint.stringify(marshalEnvVarSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EnvVar =>
+    unmarshalEnvVarSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAppDeploymentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAppDeploymentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAppDeploymentRequest): string =>
+    jsonBigint.stringify(marshalGetAppDeploymentRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAppDeploymentRequest =>
+    unmarshalGetAppDeploymentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAppDeploymentScanFindingRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAppDeploymentScanFindingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAppDeploymentScanFindingRequest): string =>
+    jsonBigint.stringify(
+      marshalGetAppDeploymentScanFindingRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAppDeploymentScanFindingRequest =>
+    unmarshalGetAppDeploymentScanFindingRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAppRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAppRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAppRequest): string =>
+    jsonBigint.stringify(marshalGetAppRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAppRequest =>
+    unmarshalGetAppRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAppUpdateRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAppUpdateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAppUpdateRequest): string =>
+    jsonBigint.stringify(marshalGetAppUpdateRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAppUpdateRequest =>
+    unmarshalGetAppUpdateRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCustomTemplateRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCustomTemplateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCustomTemplateRequest): string =>
+    jsonBigint.stringify(marshalGetCustomTemplateRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCustomTemplateRequest =>
+    unmarshalGetCustomTemplateRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetOperationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetOperationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetOperationRequest): string =>
+    jsonBigint.stringify(marshalGetOperationRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetOperationRequest =>
+    unmarshalGetOperationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSpaceRequest): string =>
+    jsonBigint.stringify(marshalGetSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSpaceRequest =>
+    unmarshalGetSpaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GitRepository messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GitRepository = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GitRepository): string =>
+    jsonBigint.stringify(marshalGitRepositorySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GitRepository =>
+    unmarshalGitRepositorySchema.parse(parseJson(json)),
+};
+
+/** Converts GitSource messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GitSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GitSource): string =>
+    jsonBigint.stringify(marshalGitSourceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GitSource =>
+    unmarshalGitSourceSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAppDeploymentScanFindingsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAppDeploymentScanFindingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAppDeploymentScanFindingsRequest): string =>
+    jsonBigint.stringify(
+      marshalListAppDeploymentScanFindingsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAppDeploymentScanFindingsRequest =>
+    unmarshalListAppDeploymentScanFindingsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAppDeploymentScanFindingsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAppDeploymentScanFindingsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAppDeploymentScanFindingsResponse): string =>
+    jsonBigint.stringify(
+      marshalListAppDeploymentScanFindingsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAppDeploymentScanFindingsResponse =>
+    unmarshalListAppDeploymentScanFindingsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAppDeploymentsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAppDeploymentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAppDeploymentsRequest): string =>
+    jsonBigint.stringify(marshalListAppDeploymentsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAppDeploymentsRequest =>
+    unmarshalListAppDeploymentsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAppDeploymentsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAppDeploymentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAppDeploymentsResponse): string =>
+    jsonBigint.stringify(
+      marshalListAppDeploymentsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAppDeploymentsResponse =>
+    unmarshalListAppDeploymentsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAppsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAppsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAppsRequest): string =>
+    jsonBigint.stringify(marshalListAppsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAppsRequest =>
+    unmarshalListAppsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAppsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAppsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAppsResponse): string =>
+    jsonBigint.stringify(marshalListAppsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAppsResponse =>
+    unmarshalListAppsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCustomTemplatesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCustomTemplatesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCustomTemplatesRequest): string =>
+    jsonBigint.stringify(
+      marshalListCustomTemplatesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCustomTemplatesRequest =>
+    unmarshalListCustomTemplatesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCustomTemplatesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCustomTemplatesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCustomTemplatesResponse): string =>
+    jsonBigint.stringify(
+      marshalListCustomTemplatesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCustomTemplatesResponse =>
+    unmarshalListCustomTemplatesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSpacesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSpacesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSpacesRequest): string =>
+    jsonBigint.stringify(marshalListSpacesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSpacesRequest =>
+    unmarshalListSpacesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSpacesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSpacesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSpacesResponse): string =>
+    jsonBigint.stringify(marshalListSpacesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSpacesResponse =>
+    unmarshalListSpacesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Operation messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Operation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Operation): string =>
+    jsonBigint.stringify(marshalOperationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Operation =>
+    unmarshalOperationSchema.parse(parseJson(json)),
+};
+
+/** Converts Space messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Space = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Space): string =>
+    jsonBigint.stringify(marshalSpaceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Space =>
+    unmarshalSpaceSchema.parse(parseJson(json)),
+};
+
+/** Converts SpaceStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SpaceStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SpaceStatus): string =>
+    jsonBigint.stringify(marshalSpaceStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SpaceStatus =>
+    unmarshalSpaceStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts SpaceUpdate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SpaceUpdate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SpaceUpdate): string =>
+    jsonBigint.stringify(marshalSpaceUpdateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SpaceUpdate =>
+    unmarshalSpaceUpdateSchema.parse(parseJson(json)),
+};
+
+/** Converts SpaceUpdateStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SpaceUpdateStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SpaceUpdateStatus): string =>
+    jsonBigint.stringify(marshalSpaceUpdateStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SpaceUpdateStatus =>
+    unmarshalSpaceUpdateStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts StartAppRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartAppRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartAppRequest): string =>
+    jsonBigint.stringify(marshalStartAppRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StartAppRequest =>
+    unmarshalStartAppRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts StopAppRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StopAppRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StopAppRequest): string =>
+    jsonBigint.stringify(marshalStopAppRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StopAppRequest =>
+    unmarshalStopAppRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts TelemetryExportDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TelemetryExportDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TelemetryExportDestination): string =>
+    jsonBigint.stringify(
+      marshalTelemetryExportDestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TelemetryExportDestination =>
+    unmarshalTelemetryExportDestinationSchema.parse(parseJson(json)),
+};
+
+/** Converts UnityCatalog messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UnityCatalog = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UnityCatalog): string =>
+    jsonBigint.stringify(marshalUnityCatalogSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UnityCatalog =>
+    unmarshalUnityCatalogSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAppDeploymentScanFindingRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAppDeploymentScanFindingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAppDeploymentScanFindingRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateAppDeploymentScanFindingRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAppDeploymentScanFindingRequest =>
+    unmarshalUpdateAppDeploymentScanFindingRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAppRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAppRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAppRequest): string =>
+    jsonBigint.stringify(marshalUpdateAppRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAppRequest =>
+    unmarshalUpdateAppRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAppThumbnailRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAppThumbnailRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAppThumbnailRequest): string =>
+    jsonBigint.stringify(marshalUpdateAppThumbnailRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAppThumbnailRequest =>
+    unmarshalUpdateAppThumbnailRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCustomTemplateRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCustomTemplateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCustomTemplateRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateCustomTemplateRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCustomTemplateRequest =>
+    unmarshalUpdateCustomTemplateRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSpaceRequest): string =>
+    jsonBigint.stringify(marshalUpdateSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateSpaceRequest =>
+    unmarshalUpdateSpaceRequestSchema.parse(parseJson(json)),
 };

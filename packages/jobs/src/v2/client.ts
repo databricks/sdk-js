@@ -9,7 +9,7 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -116,6 +116,7 @@ export class JobsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -138,7 +139,7 @@ export class JobsClient {
     req: EnforcePolicyComplianceForJob,
     options?: CallOptions
   ): Promise<EnforcePolicyComplianceResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/jobs/enforce-compliance`;
     const body = marshalRequest(
       req,
@@ -161,7 +162,7 @@ export class JobsClient {
         unmarshalEnforcePolicyComplianceResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -178,12 +179,13 @@ export class JobsClient {
     req: GetPolicyComplianceForJobRequest,
     options?: CallOptions
   ): Promise<GetPolicyComplianceForJobResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/jobs/get-compliance`;
     const params = new URLSearchParams();
     if (req.jobId !== undefined) {
       params.append('job_id', String(req.jobId));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetPolicyComplianceForJobResponse | undefined;
@@ -203,7 +205,7 @@ export class JobsClient {
         unmarshalGetPolicyComplianceForJobResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -220,7 +222,7 @@ export class JobsClient {
     req: ListJobComplianceForPolicy,
     options?: CallOptions
   ): Promise<ListJobComplianceResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/policies/jobs/list-compliance`;
     const params = new URLSearchParams();
     if (req.policyId !== undefined) {
@@ -232,6 +234,7 @@ export class JobsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListJobComplianceResponse | undefined;
@@ -248,7 +251,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalListJobComplianceResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -280,7 +283,7 @@ export class JobsClient {
     req: CancelAllRunsRequest,
     options?: CallOptions
   ): Promise<CancelAllRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/cancel-all`;
     const body = marshalRequest(req, marshalCancelAllRunsRequestSchema);
     let resp: CancelAllRunsResponse | undefined;
@@ -297,7 +300,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalCancelAllRunsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -312,7 +315,7 @@ export class JobsClient {
     req: CancelRunRequest,
     options?: CallOptions
   ): Promise<CancelRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/cancel`;
     const body = marshalRequest(req, marshalCancelRunRequestSchema);
     let resp: CancelRunResponse | undefined;
@@ -329,7 +332,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalCancelRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -356,7 +359,7 @@ export class JobsClient {
     req: CreateJobRequest,
     options?: CallOptions
   ): Promise<CreateJobResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/create`;
     const body = marshalRequest(req, marshalCreateJobRequestSchema);
     let resp: CreateJobResponse | undefined;
@@ -373,7 +376,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalCreateJobResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -385,7 +388,7 @@ export class JobsClient {
     req: DeleteJobRequest,
     options?: CallOptions
   ): Promise<DeleteJobResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/delete`;
     const body = marshalRequest(req, marshalDeleteJobRequestSchema);
     let resp: DeleteJobResponse | undefined;
@@ -402,7 +405,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteJobResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -414,7 +417,7 @@ export class JobsClient {
     req: DeleteRunRequest,
     options?: CallOptions
   ): Promise<DeleteRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/delete`;
     const body = marshalRequest(req, marshalDeleteRunRequestSchema);
     let resp: DeleteRunResponse | undefined;
@@ -431,19 +434,22 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Export and retrieve the job run task. */
+  /**
+   * Export and retrieve the job run task. Only notebook task runs can be exported. For a multi-task job run,
+   * pass the `run_id` of the individual notebook task run rather than the ID of the job run.
+   */
   async exportRun(
     req: ExportRunRequest,
     options?: CallOptions
   ): Promise<ExportRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/export`;
     const params = new URLSearchParams();
     if (req.runId !== undefined) {
@@ -452,6 +458,7 @@ export class JobsClient {
     if (req.viewsToExport !== undefined) {
       params.append('views_to_export', req.viewsToExport);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ExportRunResponse | undefined;
@@ -468,7 +475,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalExportRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -487,7 +494,7 @@ export class JobsClient {
     req: GetJobRequest,
     options?: CallOptions
   ): Promise<GetJobResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/get`;
     const params = new URLSearchParams();
     if (req.jobId !== undefined) {
@@ -499,6 +506,7 @@ export class JobsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetJobResponse | undefined;
@@ -515,7 +523,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalGetJobResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -534,7 +542,7 @@ export class JobsClient {
     req: GetRunRequest,
     options?: CallOptions
   ): Promise<GetRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/get`;
     const params = new URLSearchParams();
     if (req.runId !== undefined) {
@@ -552,6 +560,7 @@ export class JobsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetRunResponse | undefined;
@@ -568,7 +577,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalGetRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -590,12 +599,13 @@ export class JobsClient {
     req: GetRunOutputRequest,
     options?: CallOptions
   ): Promise<GetRunOutputResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/get-output`;
     const params = new URLSearchParams();
     if (req.runId !== undefined) {
       params.append('run_id', String(req.runId));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetRunOutputResponse | undefined;
@@ -612,7 +622,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalGetRunOutputResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -624,7 +634,7 @@ export class JobsClient {
     req: ListJobsRequest,
     options?: CallOptions
   ): Promise<ListJobsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/list`;
     const params = new URLSearchParams();
     if (req.offset !== undefined) {
@@ -642,6 +652,7 @@ export class JobsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListJobsResponse | undefined;
@@ -658,7 +669,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalListJobsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -687,7 +698,7 @@ export class JobsClient {
     req: ListRunsRequest,
     options?: CallOptions
   ): Promise<ListRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/list`;
     const params = new URLSearchParams();
     if (req.jobId !== undefined) {
@@ -732,6 +743,7 @@ export class JobsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListRunsResponse | undefined;
@@ -748,7 +760,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalListRunsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -781,7 +793,7 @@ export class JobsClient {
     req: RepairRunRequest,
     options?: CallOptions
   ): Promise<RepairRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/repair`;
     const body = marshalRequest(req, marshalRepairRunRequestSchema);
     let resp: RepairRunResponse | undefined;
@@ -798,7 +810,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalRepairRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -826,7 +838,7 @@ export class JobsClient {
     req: ResetJobRequest,
     options?: CallOptions
   ): Promise<ResetJobResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/reset`;
     const body = marshalRequest(req, marshalResetJobRequestSchema);
     let resp: ResetJobResponse | undefined;
@@ -843,7 +855,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalResetJobResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -855,7 +867,7 @@ export class JobsClient {
     req: RunNowRequest,
     options?: CallOptions
   ): Promise<RunNowResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/run-now`;
     const body = marshalRequest(req, marshalRunNowRequestSchema);
     let resp: RunNowResponse | undefined;
@@ -872,7 +884,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalRunNowResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -908,7 +920,7 @@ export class JobsClient {
     req: SubmitRunRequest,
     options?: CallOptions
   ): Promise<SubmitRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/runs/submit`;
     const body = marshalRequest(req, marshalSubmitRunRequestSchema);
     let resp: SubmitRunResponse | undefined;
@@ -925,7 +937,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalSubmitRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -961,7 +973,7 @@ export class JobsClient {
     req: UpdateJobRequest,
     options?: CallOptions
   ): Promise<UpdateJobResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.2/jobs/update`;
     const body = marshalRequest(req, marshalUpdateJobRequestSchema);
     let resp: UpdateJobResponse | undefined;
@@ -978,7 +990,7 @@ export class JobsClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateJobResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

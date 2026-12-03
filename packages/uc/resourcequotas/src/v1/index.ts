@@ -6,9 +6,8 @@
 
 export {ResourceQuotasClient} from './client';
 
-export {SecurableType} from './model';
-
-export type {
+export {
+  SecurableType,
   GetQuotaRequest,
   GetQuotaResponse,
   ListQuotasRequest,

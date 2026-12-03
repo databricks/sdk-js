@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -52,6 +53,7 @@ export class SystemSchemasClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -72,8 +74,14 @@ export class SystemSchemasClient {
     req: DisableSystemSchemaRequest,
     options?: CallOptions
   ): Promise<DisableSystemSchemaResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/metastores/${req.metastoreId ?? ''}/systemschemas/${req.schema ?? ''}`;
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    if (req.schema === undefined) {
+      throw new Error('path parameter "schema" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/metastores/${encodePathVariable(req.metastoreId)}/systemschemas/${encodePathVariable(req.schema)}`;
     let resp: DisableSystemSchemaResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -91,7 +99,7 @@ export class SystemSchemasClient {
         unmarshalDisableSystemSchemaResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -106,8 +114,14 @@ export class SystemSchemasClient {
     req: EnableSystemSchemaRequest,
     options?: CallOptions
   ): Promise<EnableSystemSchemaResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/metastores/${req.metastoreId ?? ''}/systemschemas/${req.schema ?? ''}`;
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    if (req.schema === undefined) {
+      throw new Error('path parameter "schema" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/metastores/${encodePathVariable(req.metastoreId)}/systemschemas/${encodePathVariable(req.schema)}`;
     const body = marshalRequest(req, marshalEnableSystemSchemaRequestSchema);
     let resp: EnableSystemSchemaResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -123,7 +137,7 @@ export class SystemSchemasClient {
       });
       resp = parseResponse(respBody, unmarshalEnableSystemSchemaResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -143,8 +157,11 @@ export class SystemSchemasClient {
     req: ListSystemSchemasRequest,
     options?: CallOptions
   ): Promise<ListSystemSchemasResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/metastores/${req.metastoreId ?? ''}/systemschemas`;
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/metastores/${encodePathVariable(req.metastoreId)}/systemschemas`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
       params.append('max_results', String(req.maxResults));
@@ -152,6 +169,7 @@ export class SystemSchemasClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSystemSchemasResponse | undefined;
@@ -168,7 +186,7 @@ export class SystemSchemasClient {
       });
       resp = parseResponse(respBody, unmarshalListSystemSchemasResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

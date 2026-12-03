@@ -23,7 +23,9 @@ export interface LroOptions {
   /**
    * Total timeout, in milliseconds, that bounds the entire wait, including
    * all polling attempts. If the signal already has a deadline, it is
-   * updated to the minimum of the signal's deadline and this timeout.
+   * updated to the minimum of the signal's deadline and this timeout. A
+   * negative timeout ends the wait at once with a TimeoutError, before the
+   * first poll.
    */
   timeout?: number;
 }

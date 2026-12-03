@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * Copied from elastic-spark-common/api/messages/runs.proto.
@@ -1365,29 +1408,52 @@ export interface UpdateCleanRoomRequest {
 
 export const unmarshalCleanRoomSchema: z.ZodType<CleanRoom> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     remote_detailed_info: z
       .lazy(() => unmarshalCleanRoomRemoteDetailSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    owner: z.string().optional(),
-    comment: z.string().optional(),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    status: z.string().optional(),
-    local_collaborator_alias: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    local_collaborator_alias: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     output_catalog: z
       .lazy(() => unmarshalCleanRoomOutputCatalogSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    access_restricted: z.string().optional(),
-    enable_shared_output: z.boolean().optional(),
+    access_restricted: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_shared_output: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1403,38 +1469,73 @@ export const unmarshalCleanRoomSchema: z.ZodType<CleanRoom> = z
     enableSharedOutput: d.enable_shared_output,
   }));
 
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCleanRoom_StatusSchema: z.ZodType<CleanRoom_Status> =
+  z.object({});
+
 export const unmarshalCleanRoomAssetSchema: z.ZodType<CleanRoomAsset> = z
   .object({
-    clean_room_name: z.string().optional(),
-    name: z.string().optional(),
-    asset_type: z.string().optional(),
+    clean_room_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    asset_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     added_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    status: z.string().optional(),
-    owner_collaborator_alias: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner_collaborator_alias: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     table_local_details: z
       .lazy(() => unmarshalCleanRoomAsset_TableLocalDetailsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     volume_local_details: z
       .lazy(() => unmarshalCleanRoomAsset_VolumeLocalDetailsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     view_local_details: z
       .lazy(() => unmarshalCleanRoomAsset_ViewLocalDetailsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     foreign_table_local_details: z
       .lazy(() => unmarshalCleanRoomAsset_ForeignTableLocalDetailsSchema)
-      .optional(),
-    table: z.lazy(() => unmarshalCleanRoomAsset_TableSchema).optional(),
-    notebook: z.lazy(() => unmarshalCleanRoomAsset_NotebookSchema).optional(),
-    view: z.lazy(() => unmarshalCleanRoomAsset_ViewSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    table: z
+      .lazy(() => unmarshalCleanRoomAsset_TableSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    notebook: z
+      .lazy(() => unmarshalCleanRoomAsset_NotebookSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    view: z
+      .lazy(() => unmarshalCleanRoomAsset_ViewSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     foreign_table: z
       .lazy(() => unmarshalCleanRoomAsset_ForeignTableSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     jar_analysis: z
       .lazy(() => unmarshalCleanRoomAsset_JarAnalysisSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1500,7 +1601,10 @@ export const unmarshalCleanRoomAssetSchema: z.ZodType<CleanRoomAsset> = z
 export const unmarshalCleanRoomAsset_ForeignTableSchema: z.ZodType<CleanRoomAsset_ForeignTable> =
   z
     .object({
-      columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       columns: d.columns,
@@ -1510,7 +1614,10 @@ export const unmarshalCleanRoomAsset_ForeignTableSchema: z.ZodType<CleanRoomAsse
 export const unmarshalCleanRoomAsset_ForeignTableLocalDetailsSchema: z.ZodType<CleanRoomAsset_ForeignTableLocalDetails> =
   z
     .object({
-      local_name: z.string().optional(),
+      local_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       localName: d.local_name,
@@ -1520,16 +1627,38 @@ export const unmarshalCleanRoomAsset_ForeignTableLocalDetailsSchema: z.ZodType<C
 export const unmarshalCleanRoomAsset_JarAnalysisSchema: z.ZodType<CleanRoomAsset_JarAnalysis> =
   z
     .object({
-      etag: z.string().optional(),
-      description: z.string().optional(),
-      runner_collaborator_aliases: z.array(z.string()).optional(),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runner_collaborator_aliases: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       reviews: z
         .array(z.lazy(() => unmarshalCleanRoomJarAnalysisReviewSchema))
-        .optional(),
-      review_state: z.string().optional(),
-      main_class_name: z.string().optional(),
-      central_jar_file_paths: z.array(z.string()).optional(),
-      environment_version: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      main_class_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      central_jar_file_paths: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      environment_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       etag: d.etag,
@@ -1546,15 +1675,34 @@ export const unmarshalCleanRoomAsset_JarAnalysisSchema: z.ZodType<CleanRoomAsset
 export const unmarshalCleanRoomAsset_NotebookSchema: z.ZodType<CleanRoomAsset_Notebook> =
   z
     .object({
-      notebook_content: z.string().optional(),
-      etag: z.string().optional(),
-      runner_collaborator_aliases: z.array(z.string()).optional(),
+      notebook_content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runner_collaborator_aliases: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       reviews: z
         .array(z.lazy(() => unmarshalCleanRoomNotebookReviewSchema))
-        .optional(),
-      review_state: z.string().optional(),
-      description: z.string().optional(),
-      environment_version: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      environment_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       notebookContent: d.notebook_content,
@@ -1567,10 +1715,17 @@ export const unmarshalCleanRoomAsset_NotebookSchema: z.ZodType<CleanRoomAsset_No
     }));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCleanRoomAsset_StatusSchema: z.ZodType<CleanRoomAsset_Status> =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalCleanRoomAsset_TableSchema: z.ZodType<CleanRoomAsset_Table> =
   z
     .object({
-      columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       columns: d.columns,
@@ -1580,10 +1735,14 @@ export const unmarshalCleanRoomAsset_TableSchema: z.ZodType<CleanRoomAsset_Table
 export const unmarshalCleanRoomAsset_TableLocalDetailsSchema: z.ZodType<CleanRoomAsset_TableLocalDetails> =
   z
     .object({
-      local_name: z.string().optional(),
+      local_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       partitions: z
         .array(z.lazy(() => unmarshalPartitionSpecification_PartitionSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       localName: d.local_name,
@@ -1594,7 +1753,10 @@ export const unmarshalCleanRoomAsset_TableLocalDetailsSchema: z.ZodType<CleanRoo
 export const unmarshalCleanRoomAsset_ViewSchema: z.ZodType<CleanRoomAsset_View> =
   z
     .object({
-      columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
+      columns: z
+        .array(z.lazy(() => unmarshalColumnInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       columns: d.columns,
@@ -1604,7 +1766,10 @@ export const unmarshalCleanRoomAsset_ViewSchema: z.ZodType<CleanRoomAsset_View> 
 export const unmarshalCleanRoomAsset_ViewLocalDetailsSchema: z.ZodType<CleanRoomAsset_ViewLocalDetails> =
   z
     .object({
-      local_name: z.string().optional(),
+      local_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       localName: d.local_name,
@@ -1614,7 +1779,10 @@ export const unmarshalCleanRoomAsset_ViewLocalDetailsSchema: z.ZodType<CleanRoom
 export const unmarshalCleanRoomAsset_VolumeLocalDetailsSchema: z.ZodType<CleanRoomAsset_VolumeLocalDetails> =
   z
     .object({
-      local_name: z.string().optional(),
+      local_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       localName: d.local_name,
@@ -1623,16 +1791,35 @@ export const unmarshalCleanRoomAsset_VolumeLocalDetailsSchema: z.ZodType<CleanRo
 export const unmarshalCleanRoomAutoApprovalRuleSchema: z.ZodType<CleanRoomAutoApprovalRule> =
   z
     .object({
-      clean_room_name: z.string().optional(),
-      rule_id: z.string().optional(),
-      rule_owner_collaborator_alias: z.string().optional(),
-      author_collaborator_alias: z.string().optional(),
-      author_scope: z.string().optional(),
-      runner_collaborator_alias: z.string().optional(),
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rule_owner_collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      author_collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      author_scope: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runner_collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -1667,15 +1854,31 @@ export const unmarshalCleanRoomAutoApprovalRuleSchema: z.ZodType<CleanRoomAutoAp
 export const unmarshalCleanRoomCollaboratorSchema: z.ZodType<CleanRoomCollaborator> =
   z
     .object({
-      global_metastore_id: z.string().optional(),
-      organization_name: z.string().optional(),
+      global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      organization_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       invite_recipient_workspace_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      invite_recipient_email: z.string().optional(),
-      collaborator_alias: z.string().optional(),
-      display_name: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      invite_recipient_email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       globalMetastoreId: d.global_metastore_id,
@@ -1689,14 +1892,27 @@ export const unmarshalCleanRoomCollaboratorSchema: z.ZodType<CleanRoomCollaborat
 export const unmarshalCleanRoomJarAnalysisReviewSchema: z.ZodType<CleanRoomJarAnalysisReview> =
   z
     .object({
-      reviewer_collaborator_alias: z.string().optional(),
+      reviewer_collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at_millis: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      review_state: z.string().optional(),
-      comment: z.string().optional(),
-      review_sub_reason: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_sub_reason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       reviewerCollaboratorAlias: d.reviewer_collaborator_alias,
@@ -1709,14 +1925,27 @@ export const unmarshalCleanRoomJarAnalysisReviewSchema: z.ZodType<CleanRoomJarAn
 export const unmarshalCleanRoomNotebookReviewSchema: z.ZodType<CleanRoomNotebookReview> =
   z
     .object({
-      reviewer_collaborator_alias: z.string().optional(),
+      reviewer_collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at_millis: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      review_state: z.string().optional(),
-      comment: z.string().optional(),
-      review_sub_reason: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_sub_reason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       reviewerCollaboratorAlias: d.reviewer_collaborator_alias,
@@ -1729,15 +1958,20 @@ export const unmarshalCleanRoomNotebookReviewSchema: z.ZodType<CleanRoomNotebook
 export const unmarshalCleanRoomNotebookTaskRunSchema: z.ZodType<CleanRoomNotebookTaskRun> =
   z
     .object({
-      notebook_name: z.string().optional(),
+      notebook_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       start_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       run_duration: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       notebook_job_run_state: z
         .lazy(() => unmarshalCleanRoomTaskRunStateSchema)
         .nullish()
@@ -1746,21 +1980,33 @@ export const unmarshalCleanRoomNotebookTaskRunSchema: z.ZodType<CleanRoomNoteboo
         .lazy(() => unmarshalCollaboratorJobRunInfoSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      output_schema_name: z.string().optional(),
+      output_schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       output_schema_expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      notebook_etag: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       notebook_updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      shared_output_schema_name: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      shared_output_schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       shared_output_schema_expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       notebookName: d.notebook_name,
@@ -1779,8 +2025,14 @@ export const unmarshalCleanRoomNotebookTaskRunSchema: z.ZodType<CleanRoomNoteboo
 export const unmarshalCleanRoomOutputCatalogSchema: z.ZodType<CleanRoomOutputCatalog> =
   z
     .object({
-      status: z.string().optional(),
-      catalog_name: z.string().optional(),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       status: d.status,
@@ -1790,12 +2042,22 @@ export const unmarshalCleanRoomOutputCatalogSchema: z.ZodType<CleanRoomOutputCat
 export const unmarshalCleanRoomRemoteDetailSchema: z.ZodType<CleanRoomRemoteDetail> =
   z
     .object({
-      central_clean_room_id: z.string().optional(),
-      cloud_vendor: z.string().optional(),
-      region: z.string().optional(),
+      central_clean_room_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud_vendor: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       collaborators: z
         .array(z.lazy(() => unmarshalCleanRoomCollaboratorSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       creator: z
         .lazy(() => unmarshalCleanRoomCollaboratorSchema)
         .nullish()
@@ -1808,8 +2070,14 @@ export const unmarshalCleanRoomRemoteDetailSchema: z.ZodType<CleanRoomRemoteDeta
         .lazy(() => unmarshalComplianceSecurityProfileSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      enable_shared_output: z.boolean().optional(),
-      package_provider_collaborator_alias: z.string().optional(),
+      enable_shared_output: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      package_provider_collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       centralCleanRoomId: d.central_clean_room_id,
@@ -1825,16 +2093,24 @@ export const unmarshalCleanRoomRemoteDetailSchema: z.ZodType<CleanRoomRemoteDeta
 
 export const unmarshalCleanRoomTaskRunSchema: z.ZodType<CleanRoomTaskRun> = z
   .object({
-    name: z.string().optional(),
-    task_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    task_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     run_duration: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     task_run_state: z
       .lazy(() => unmarshalCleanRoomTaskRunStateSchema)
       .nullish()
@@ -1872,11 +2148,15 @@ export const unmarshalCleanRoomTaskRunSchema: z.ZodType<CleanRoomTaskRun> = z
 export const unmarshalCleanRoomTaskRun_CleanRoomTaskAnalysisDetailsSchema: z.ZodType<CleanRoomTaskRun_CleanRoomTaskAnalysisDetails> =
   z
     .object({
-      etag: z.string().optional(),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       etag: d.etag,
@@ -1887,11 +2167,15 @@ export const unmarshalCleanRoomTaskRun_CleanRoomTaskAnalysisDetailsSchema: z.Zod
 export const unmarshalCleanRoomTaskRun_OutputInfoSchema: z.ZodType<CleanRoomTaskRun_OutputInfo> =
   z
     .object({
-      output_schema_name: z.string().optional(),
+      output_schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       output_schema_expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       outputSchemaName: d.output_schema_name,
@@ -1901,8 +2185,14 @@ export const unmarshalCleanRoomTaskRun_OutputInfoSchema: z.ZodType<CleanRoomTask
 export const unmarshalCleanRoomTaskRunStateSchema: z.ZodType<CleanRoomTaskRunState> =
   z
     .object({
-      life_cycle_state: z.string().optional(),
-      result_state: z.string().optional(),
+      life_cycle_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      result_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       lifeCycleState: d.life_cycle_state,
@@ -1913,22 +2203,29 @@ export const unmarshalCollaboratorJobRunInfoSchema: z.ZodType<CollaboratorJobRun
   z
     .object({
       collaborator_job_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       collaborator_job_run_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       collaborator_task_run_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       collaborator_workspace_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      collaborator_alias: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      collaborator_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       collaboratorJobId: d.collaborator_job_id,
@@ -1940,17 +2237,54 @@ export const unmarshalCollaboratorJobRunInfoSchema: z.ZodType<CollaboratorJobRun
 
 export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
   .object({
-    name: z.string().optional(),
-    type_text: z.string().optional(),
-    type_name: z.string().optional(),
-    position: z.number().optional(),
-    type_precision: z.number().optional(),
-    type_scale: z.number().optional(),
-    type_interval_type: z.string().optional(),
-    type_json: z.string().optional(),
-    comment: z.string().optional(),
-    nullable: z.boolean().optional(),
-    partition_index: z.number().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    position: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_precision: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_scale: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_interval_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_json: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    nullable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    partition_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     mask: z
       .lazy(() => unmarshalColumnMaskSchema)
       .nullish()
@@ -1973,11 +2307,18 @@ export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
 
 export const unmarshalColumnMaskSchema: z.ZodType<ColumnMask> = z
   .object({
-    function_name: z.string().optional(),
-    using_column_names: z.array(z.string()).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    using_column_names: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     using_arguments: z
       .array(z.lazy(() => unmarshalPolicyFunctionArgumentSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
@@ -1988,12 +2329,81 @@ export const unmarshalColumnMaskSchema: z.ZodType<ColumnMask> = z
 export const unmarshalComplianceSecurityProfileSchema: z.ZodType<ComplianceSecurityProfile> =
   z
     .object({
-      is_enabled: z.boolean().optional(),
-      compliance_standards: z.array(z.string()).optional(),
+      is_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      compliance_standards: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       isEnabled: d.is_enabled,
       complianceStandards: d.compliance_standards,
+    }));
+
+export const unmarshalCreateCleanRoomAssetRequestSchema: z.ZodType<CreateCleanRoomAssetRequest> =
+  z
+    .object({
+      asset: z
+        .lazy(() => unmarshalCleanRoomAssetSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      asset: d.asset,
+    }));
+
+export const unmarshalCreateCleanRoomAssetReviewRequestSchema: z.ZodType<CreateCleanRoomAssetReviewRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_review: z
+        .lazy(() => unmarshalNotebookVersionReviewSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      jar_analysis_review: z
+        .lazy(() => unmarshalJarAnalysisVersionReviewSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.notebook_review, d.jar_analysis_review].filter(v => v !== undefined)
+          .length <= 1,
+      {
+        message:
+          'CreateCleanRoomAssetReviewRequest.Review: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      name: d.name,
+      assetType: d.asset_type,
+      review:
+        d.notebook_review !== undefined
+          ? {
+              $case: 'notebookReview' as const,
+              notebookReview: d.notebook_review,
+            }
+          : d.jar_analysis_review !== undefined
+            ? {
+                $case: 'jarAnalysisReview' as const,
+                jarAnalysisReview: d.jar_analysis_review,
+              }
+            : undefined,
     }));
 
 export const unmarshalCreateCleanRoomAssetReviewResponseSchema: z.ZodType<CreateCleanRoomAssetReviewResponse> =
@@ -2001,12 +2411,20 @@ export const unmarshalCreateCleanRoomAssetReviewResponseSchema: z.ZodType<Create
     .object({
       notebook_reviews: z
         .array(z.lazy(() => unmarshalCleanRoomNotebookReviewSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       jar_analysis_reviews: z
         .array(z.lazy(() => unmarshalCleanRoomJarAnalysisReviewSchema))
-        .optional(),
-      notebook_review_state: z.string().optional(),
-      jar_analysis_review_state: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      jar_analysis_review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2035,6 +2453,35 @@ export const unmarshalCreateCleanRoomAssetReviewResponseSchema: z.ZodType<Create
             : undefined,
     }));
 
+export const unmarshalCreateCleanRoomAutoApprovalRuleRequestSchema: z.ZodType<CreateCleanRoomAutoApprovalRuleRequest> =
+  z
+    .object({
+      auto_approval_rule: z
+        .lazy(() => unmarshalCleanRoomAutoApprovalRuleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      autoApprovalRule: d.auto_approval_rule,
+    }));
+
+export const unmarshalCreateCleanRoomOutputCatalogRequestSchema: z.ZodType<CreateCleanRoomOutputCatalogRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      output_catalog: z
+        .lazy(() => unmarshalCleanRoomOutputCatalogSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      outputCatalog: d.output_catalog,
+    }));
+
 export const unmarshalCreateCleanRoomOutputCatalogResponseSchema: z.ZodType<CreateCleanRoomOutputCatalogResponse> =
   z
     .object({
@@ -2047,8 +2494,71 @@ export const unmarshalCreateCleanRoomOutputCatalogResponseSchema: z.ZodType<Crea
       outputCatalog: d.output_catalog,
     }));
 
+export const unmarshalCreateCleanRoomRequestSchema: z.ZodType<CreateCleanRoomRequest> =
+  z
+    .object({
+      clean_room: z
+        .lazy(() => unmarshalCleanRoomSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoom: d.clean_room,
+    }));
+
+export const unmarshalDeleteCleanRoomAssetRequestSchema: z.ZodType<DeleteCleanRoomAssetRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      assetType: d.asset_type,
+      name: d.name,
+    }));
+
 export const unmarshalDeleteCleanRoomAssetResponseSchema: z.ZodType<DeleteCleanRoomAssetResponse> =
   z.object({});
+
+export const unmarshalDeleteCleanRoomAutoApprovalRuleRequestSchema: z.ZodType<DeleteCleanRoomAutoApprovalRuleRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      ruleId: d.rule_id,
+    }));
+
+export const unmarshalDeleteCleanRoomRequestSchema: z.ZodType<DeleteCleanRoomRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
 
 export const unmarshalEgressNetworkPolicySchema: z.ZodType<EgressNetworkPolicy> =
   z
@@ -2066,7 +2576,10 @@ export const unmarshalEgressNetworkPolicySchema: z.ZodType<EgressNetworkPolicy> 
 export const unmarshalEgressNetworkPolicy_InternetAccessPolicySchema: z.ZodType<EgressNetworkPolicy_InternetAccessPolicy> =
   z
     .object({
-      restriction_mode: z.string().optional(),
+      restriction_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       allowed_internet_destinations: z
         .array(
           z.lazy(
@@ -2074,7 +2587,8 @@ export const unmarshalEgressNetworkPolicy_InternetAccessPolicySchema: z.ZodType<
               unmarshalEgressNetworkPolicy_InternetAccessPolicy_InternetDestinationSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       allowed_storage_destinations: z
         .array(
           z.lazy(
@@ -2082,7 +2596,8 @@ export const unmarshalEgressNetworkPolicy_InternetAccessPolicySchema: z.ZodType<
               unmarshalEgressNetworkPolicy_InternetAccessPolicy_StorageDestinationSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       log_only_mode: z
         .lazy(
           () =>
@@ -2102,9 +2617,18 @@ export const unmarshalEgressNetworkPolicy_InternetAccessPolicySchema: z.ZodType<
 export const unmarshalEgressNetworkPolicy_InternetAccessPolicy_InternetDestinationSchema: z.ZodType<EgressNetworkPolicy_InternetAccessPolicy_InternetDestination> =
   z
     .object({
-      destination: z.string().optional(),
-      type: z.string().optional(),
-      protocol: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      protocol: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -2116,8 +2640,14 @@ export const unmarshalEgressNetworkPolicy_InternetAccessPolicy_InternetDestinati
 export const unmarshalEgressNetworkPolicy_InternetAccessPolicy_LogOnlyModeSchema: z.ZodType<EgressNetworkPolicy_InternetAccessPolicy_LogOnlyMode> =
   z
     .object({
-      log_only_mode_type: z.string().optional(),
-      workloads: z.array(z.string()).optional(),
+      log_only_mode_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workloads: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       logOnlyModeType: d.log_only_mode_type,
@@ -2128,14 +2658,38 @@ export const unmarshalEgressNetworkPolicy_InternetAccessPolicy_LogOnlyModeSchema
 export const unmarshalEgressNetworkPolicy_InternetAccessPolicy_StorageDestinationSchema: z.ZodType<EgressNetworkPolicy_InternetAccessPolicy_StorageDestination> =
   z
     .object({
-      bucket_name: z.string().optional(),
-      region: z.string().optional(),
-      type: z.string().optional(),
-      azure_storage_account: z.string().optional(),
-      allowed_paths: z.array(z.string()).optional(),
-      azure_storage_service: z.string().optional(),
-      azure_dns_zone: z.string().optional(),
-      azure_container: z.string().optional(),
+      bucket_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_storage_account: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allowed_paths: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_storage_service: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_dns_zone: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_container: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       bucketName: d.bucket_name,
@@ -2148,28 +2702,211 @@ export const unmarshalEgressNetworkPolicy_InternetAccessPolicy_StorageDestinatio
       azureContainer: d.azure_container,
     }));
 
+export const unmarshalGetCleanRoomAssetRequestSchema: z.ZodType<GetCleanRoomAssetRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      assetType: d.asset_type,
+      name: d.name,
+    }));
+
+export const unmarshalGetCleanRoomAssetRevisionRequestSchema: z.ZodType<GetCleanRoomAssetRevisionRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      name: d.name,
+      assetType: d.asset_type,
+      etag: d.etag,
+    }));
+
+export const unmarshalGetCleanRoomAutoApprovalRuleRequestSchema: z.ZodType<GetCleanRoomAutoApprovalRuleRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      ruleId: d.rule_id,
+    }));
+
+export const unmarshalGetCleanRoomRequestSchema: z.ZodType<GetCleanRoomRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalJarAnalysisVersionReviewSchema: z.ZodType<JarAnalysisVersionReview> =
+  z
+    .object({
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      etag: d.etag,
+      reviewState: d.review_state,
+      comment: d.comment,
+    }));
+
+export const unmarshalListCleanRoomAssetRevisionsRequestSchema: z.ZodType<ListCleanRoomAssetRevisionsRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      name: d.name,
+      assetType: d.asset_type,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListCleanRoomAssetRevisionsResponseSchema: z.ZodType<ListCleanRoomAssetRevisionsResponse> =
   z
     .object({
       revisions: z
         .array(z.lazy(() => unmarshalCleanRoomAssetSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       revisions: d.revisions,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListCleanRoomAssetsRequestSchema: z.ZodType<ListCleanRoomAssetsRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListCleanRoomAssetsResponseSchema: z.ZodType<ListCleanRoomAssetsResponse> =
   z
     .object({
-      assets: z.array(z.lazy(() => unmarshalCleanRoomAssetSchema)).optional(),
-      next_page_token: z.string().optional(),
+      assets: z
+        .array(z.lazy(() => unmarshalCleanRoomAssetSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       assets: d.assets,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListCleanRoomAutoApprovalRulesRequestSchema: z.ZodType<ListCleanRoomAutoApprovalRulesRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListCleanRoomAutoApprovalRulesResponseSchema: z.ZodType<ListCleanRoomAutoApprovalRulesResponse> =
@@ -2177,12 +2914,44 @@ export const unmarshalListCleanRoomAutoApprovalRulesResponseSchema: z.ZodType<Li
     .object({
       rules: z
         .array(z.lazy(() => unmarshalCleanRoomAutoApprovalRuleSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       rules: d.rules,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListCleanRoomNotebookTaskRunsRequestSchema: z.ZodType<ListCleanRoomNotebookTaskRunsRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      notebookName: d.notebook_name,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListCleanRoomNotebookTaskRunsResponseSchema: z.ZodType<ListCleanRoomNotebookTaskRunsResponse> =
@@ -2190,35 +2959,127 @@ export const unmarshalListCleanRoomNotebookTaskRunsResponseSchema: z.ZodType<Lis
     .object({
       runs: z
         .array(z.lazy(() => unmarshalCleanRoomNotebookTaskRunSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       runs: d.runs,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListCleanRoomTaskRunsRequestSchema: z.ZodType<ListCleanRoomTaskRunsRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      task_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      name: d.name,
+      taskType: d.task_type,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListCleanRoomTaskRunsResponseSchema: z.ZodType<ListCleanRoomTaskRunsResponse> =
   z
     .object({
-      runs: z.array(z.lazy(() => unmarshalCleanRoomTaskRunSchema)).optional(),
-      next_page_token: z.string().optional(),
+      runs: z
+        .array(z.lazy(() => unmarshalCleanRoomTaskRunSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       runs: d.runs,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListCleanRoomsRequestSchema: z.ZodType<ListCleanRoomsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListCleanRoomsResponseSchema: z.ZodType<ListCleanRoomsResponse> =
   z
     .object({
-      clean_rooms: z.array(z.lazy(() => unmarshalCleanRoomSchema)).optional(),
-      next_page_token: z.string().optional(),
+      clean_rooms: z
+        .array(z.lazy(() => unmarshalCleanRoomSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       cleanRooms: d.clean_rooms,
       nextPageToken: d.next_page_token,
     }));
+
+export const unmarshalNotebookVersionReviewSchema: z.ZodType<NotebookVersionReview> =
+  z
+    .object({
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      review_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      etag: d.etag,
+      reviewState: d.review_state,
+      comment: d.comment,
+    }));
+
+export const unmarshalPartitionSpecificationSchema: z.ZodType<PartitionSpecification> =
+  z.object({});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalPartitionSpecification_PartitionSchema: z.ZodType<PartitionSpecification_Partition> =
@@ -2230,7 +3091,8 @@ export const unmarshalPartitionSpecification_PartitionSchema: z.ZodType<Partitio
             () => unmarshalPartitionSpecification_Partition_PartitionValueSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       values: d.values,
@@ -2240,10 +3102,22 @@ export const unmarshalPartitionSpecification_PartitionSchema: z.ZodType<Partitio
 export const unmarshalPartitionSpecification_Partition_PartitionValueSchema: z.ZodType<PartitionSpecification_Partition_PartitionValue> =
   z
     .object({
-      name: z.string().optional(),
-      value: z.string().optional(),
-      recipient_property_key: z.string().optional(),
-      op: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_property_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      op: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2255,8 +3129,14 @@ export const unmarshalPartitionSpecification_Partition_PartitionValueSchema: z.Z
 export const unmarshalPolicyFunctionArgumentSchema: z.ZodType<PolicyFunctionArgument> =
   z
     .object({
-      column: z.string().optional(),
-      constant: z.string().optional(),
+      column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      constant: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d => [d.column, d.constant].filter(v => v !== undefined).length <= 1,
@@ -2269,6 +3149,52 @@ export const unmarshalPolicyFunctionArgumentSchema: z.ZodType<PolicyFunctionArgu
           : d.constant !== undefined
             ? {$case: 'constant' as const, constant: d.constant}
             : undefined,
+    }));
+
+export const unmarshalUpdateCleanRoomAssetRequestSchema: z.ZodType<UpdateCleanRoomAssetRequest> =
+  z
+    .object({
+      clean_room_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      asset: z
+        .lazy(() => unmarshalCleanRoomAssetSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cleanRoomName: d.clean_room_name,
+      asset: d.asset,
+    }));
+
+export const unmarshalUpdateCleanRoomAutoApprovalRuleRequestSchema: z.ZodType<UpdateCleanRoomAutoApprovalRuleRequest> =
+  z
+    .object({
+      auto_approval_rule: z
+        .lazy(() => unmarshalCleanRoomAutoApprovalRuleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      autoApprovalRule: d.auto_approval_rule,
+    }));
+
+export const unmarshalUpdateCleanRoomRequestSchema: z.ZodType<UpdateCleanRoomRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      clean_room: z
+        .lazy(() => unmarshalCleanRoomSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      cleanRoom: d.clean_room,
     }));
 
 export const marshalCleanRoomSchema: z.ZodType = z
@@ -2300,6 +3226,9 @@ export const marshalCleanRoomSchema: z.ZodType = z
     access_restricted: d.accessRestricted,
     enable_shared_output: d.enableSharedOutput,
   }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCleanRoom_StatusSchema: z.ZodType = z.object({});
 
 export const marshalCleanRoomAssetSchema: z.ZodType = z
   .object({
@@ -2459,6 +3388,9 @@ export const marshalCleanRoomAsset_NotebookSchema: z.ZodType = z
   }));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCleanRoomAsset_StatusSchema: z.ZodType = z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const marshalCleanRoomAsset_TableSchema: z.ZodType = z
   .object({
     columns: z.array(z.lazy(() => marshalColumnInfoSchema)).optional(),
@@ -2597,6 +3529,38 @@ export const marshalCleanRoomNotebookReviewSchema: z.ZodType = z
     review_sub_reason: d.reviewSubReason,
   }));
 
+export const marshalCleanRoomNotebookTaskRunSchema: z.ZodType = z
+  .object({
+    notebookName: z.string().optional(),
+    startTime: z.bigint().optional(),
+    runDuration: z.bigint().optional(),
+    notebookJobRunState: z
+      .lazy(() => marshalCleanRoomTaskRunStateSchema)
+      .optional(),
+    collaboratorJobRunInfo: z
+      .lazy(() => marshalCollaboratorJobRunInfoSchema)
+      .optional(),
+    outputSchemaName: z.string().optional(),
+    outputSchemaExpirationTime: z.bigint().optional(),
+    notebookEtag: z.string().optional(),
+    notebookUpdatedAt: z.bigint().optional(),
+    sharedOutputSchemaName: z.string().optional(),
+    sharedOutputSchemaExpirationTime: z.bigint().optional(),
+  })
+  .transform(d => ({
+    notebook_name: d.notebookName,
+    start_time: d.startTime,
+    run_duration: d.runDuration,
+    notebook_job_run_state: d.notebookJobRunState,
+    collaborator_job_run_info: d.collaboratorJobRunInfo,
+    output_schema_name: d.outputSchemaName,
+    output_schema_expiration_time: d.outputSchemaExpirationTime,
+    notebook_etag: d.notebookEtag,
+    notebook_updated_at: d.notebookUpdatedAt,
+    shared_output_schema_name: d.sharedOutputSchemaName,
+    shared_output_schema_expiration_time: d.sharedOutputSchemaExpirationTime,
+  }));
+
 export const marshalCleanRoomOutputCatalogSchema: z.ZodType = z
   .object({
     status: z.string().optional(),
@@ -2637,19 +3601,100 @@ export const marshalCleanRoomRemoteDetailSchema: z.ZodType = z
     package_provider_collaborator_alias: d.packageProviderCollaboratorAlias,
   }));
 
+export const marshalCleanRoomTaskRunSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    taskType: z.string().optional(),
+    startTime: z.bigint().optional(),
+    runDuration: z.bigint().optional(),
+    taskRunState: z.lazy(() => marshalCleanRoomTaskRunStateSchema).optional(),
+    collaboratorJobRunInfo: z
+      .lazy(() => marshalCollaboratorJobRunInfoSchema)
+      .optional(),
+    outputInfo: z
+      .lazy(() => marshalCleanRoomTaskRun_OutputInfoSchema)
+      .optional(),
+    analysisDetails: z
+      .lazy(() => marshalCleanRoomTaskRun_CleanRoomTaskAnalysisDetailsSchema)
+      .optional(),
+    sharedOutputInfo: z
+      .lazy(() => marshalCleanRoomTaskRun_OutputInfoSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    task_type: d.taskType,
+    start_time: d.startTime,
+    run_duration: d.runDuration,
+    task_run_state: d.taskRunState,
+    collaborator_job_run_info: d.collaboratorJobRunInfo,
+    output_info: d.outputInfo,
+    analysis_details: d.analysisDetails,
+    shared_output_info: d.sharedOutputInfo,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCleanRoomTaskRun_CleanRoomTaskAnalysisDetailsSchema: z.ZodType =
+  z
+    .object({
+      etag: z.string().optional(),
+      updatedAt: z.bigint().optional(),
+    })
+    .transform(d => ({
+      etag: d.etag,
+      updated_at: d.updatedAt,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCleanRoomTaskRun_OutputInfoSchema: z.ZodType = z
+  .object({
+    outputSchemaName: z.string().optional(),
+    outputSchemaExpirationTime: z.bigint().optional(),
+  })
+  .transform(d => ({
+    output_schema_name: d.outputSchemaName,
+    output_schema_expiration_time: d.outputSchemaExpirationTime,
+  }));
+
+export const marshalCleanRoomTaskRunStateSchema: z.ZodType = z
+  .object({
+    lifeCycleState: z.string().optional(),
+    resultState: z.string().optional(),
+  })
+  .transform(d => ({
+    life_cycle_state: d.lifeCycleState,
+    result_state: d.resultState,
+  }));
+
+export const marshalCollaboratorJobRunInfoSchema: z.ZodType = z
+  .object({
+    collaboratorJobId: z.bigint().optional(),
+    collaboratorJobRunId: z.bigint().optional(),
+    collaboratorTaskRunId: z.bigint().optional(),
+    collaboratorWorkspaceId: z.bigint().optional(),
+    collaboratorAlias: z.string().optional(),
+  })
+  .transform(d => ({
+    collaborator_job_id: d.collaboratorJobId,
+    collaborator_job_run_id: d.collaboratorJobRunId,
+    collaborator_task_run_id: d.collaboratorTaskRunId,
+    collaborator_workspace_id: d.collaboratorWorkspaceId,
+    collaborator_alias: d.collaboratorAlias,
+  }));
+
 export const marshalColumnInfoSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
     typeText: z.string().optional(),
     typeName: z.string().optional(),
-    position: z.number().optional(),
-    typePrecision: z.number().optional(),
-    typeScale: z.number().optional(),
+    position: z.number().int().optional(),
+    typePrecision: z.number().int().optional(),
+    typeScale: z.number().int().optional(),
     typeIntervalType: z.string().optional(),
     typeJson: z.string().optional(),
     comment: z.string().optional(),
     nullable: z.boolean().optional(),
-    partitionIndex: z.number().optional(),
+    partitionIndex: z.number().int().optional(),
     mask: z.lazy(() => marshalColumnMaskSchema).optional(),
   })
   .transform(d => ({
@@ -2691,6 +3736,14 @@ export const marshalComplianceSecurityProfileSchema: z.ZodType = z
     compliance_standards: d.complianceStandards,
   }));
 
+export const marshalCreateCleanRoomAssetRequestSchema: z.ZodType = z
+  .object({
+    asset: z.lazy(() => marshalCleanRoomAssetSchema).optional(),
+  })
+  .transform(d => ({
+    asset: d.asset,
+  }));
+
 export const marshalCreateCleanRoomAssetReviewRequestSchema: z.ZodType = z
   .object({
     cleanRoomName: z.string().optional(),
@@ -2723,6 +3776,38 @@ export const marshalCreateCleanRoomAssetReviewRequestSchema: z.ZodType = z
     }),
   }));
 
+export const marshalCreateCleanRoomAssetReviewResponseSchema: z.ZodType = z
+  .object({
+    notebookReviews: z
+      .array(z.lazy(() => marshalCleanRoomNotebookReviewSchema))
+      .optional(),
+    jarAnalysisReviews: z
+      .array(z.lazy(() => marshalCleanRoomJarAnalysisReviewSchema))
+      .optional(),
+    reviewState: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('notebookReviewState'),
+          notebookReviewState: z.string(),
+        }),
+        z.object({
+          $case: z.literal('jarAnalysisReviewState'),
+          jarAnalysisReviewState: z.string(),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    notebook_reviews: d.notebookReviews,
+    jar_analysis_reviews: d.jarAnalysisReviews,
+    ...(d.reviewState?.$case === 'notebookReviewState' && {
+      notebook_review_state: d.reviewState.notebookReviewState,
+    }),
+    ...(d.reviewState?.$case === 'jarAnalysisReviewState' && {
+      jar_analysis_review_state: d.reviewState.jarAnalysisReviewState,
+    }),
+  }));
+
 export const marshalCreateCleanRoomAutoApprovalRuleRequestSchema: z.ZodType = z
   .object({
     autoApprovalRule: z
@@ -2731,6 +3816,66 @@ export const marshalCreateCleanRoomAutoApprovalRuleRequestSchema: z.ZodType = z
   })
   .transform(d => ({
     auto_approval_rule: d.autoApprovalRule,
+  }));
+
+export const marshalCreateCleanRoomOutputCatalogRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    outputCatalog: z.lazy(() => marshalCleanRoomOutputCatalogSchema).optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    output_catalog: d.outputCatalog,
+  }));
+
+export const marshalCreateCleanRoomOutputCatalogResponseSchema: z.ZodType = z
+  .object({
+    outputCatalog: z.lazy(() => marshalCleanRoomOutputCatalogSchema).optional(),
+  })
+  .transform(d => ({
+    output_catalog: d.outputCatalog,
+  }));
+
+export const marshalCreateCleanRoomRequestSchema: z.ZodType = z
+  .object({
+    cleanRoom: z.lazy(() => marshalCleanRoomSchema).optional(),
+  })
+  .transform(d => ({
+    clean_room: d.cleanRoom,
+  }));
+
+export const marshalDeleteCleanRoomAssetRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    assetType: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    asset_type: d.assetType,
+    name: d.name,
+  }));
+
+export const marshalDeleteCleanRoomAssetResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalDeleteCleanRoomAutoApprovalRuleRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    ruleId: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    rule_id: d.ruleId,
+  }));
+
+export const marshalDeleteCleanRoomRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
   }));
 
 export const marshalEgressNetworkPolicySchema: z.ZodType = z
@@ -2828,6 +3973,50 @@ export const marshalEgressNetworkPolicy_InternetAccessPolicy_StorageDestinationS
       azure_container: d.azureContainer,
     }));
 
+export const marshalGetCleanRoomAssetRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    assetType: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    asset_type: d.assetType,
+    name: d.name,
+  }));
+
+export const marshalGetCleanRoomAssetRevisionRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    name: z.string().optional(),
+    assetType: z.string().optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    name: d.name,
+    asset_type: d.assetType,
+    etag: d.etag,
+  }));
+
+export const marshalGetCleanRoomAutoApprovalRuleRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    ruleId: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    rule_id: d.ruleId,
+  }));
+
+export const marshalGetCleanRoomRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalJarAnalysisVersionReviewSchema: z.ZodType = z
   .object({
     etag: z.string().optional(),
@@ -2838,6 +4027,148 @@ export const marshalJarAnalysisVersionReviewSchema: z.ZodType = z
     etag: d.etag,
     review_state: d.reviewState,
     comment: d.comment,
+  }));
+
+export const marshalListCleanRoomAssetRevisionsRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    name: z.string().optional(),
+    assetType: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    name: d.name,
+    asset_type: d.assetType,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListCleanRoomAssetRevisionsResponseSchema: z.ZodType = z
+  .object({
+    revisions: z.array(z.lazy(() => marshalCleanRoomAssetSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    revisions: d.revisions,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListCleanRoomAssetsRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListCleanRoomAssetsResponseSchema: z.ZodType = z
+  .object({
+    assets: z.array(z.lazy(() => marshalCleanRoomAssetSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    assets: d.assets,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListCleanRoomAutoApprovalRulesRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListCleanRoomAutoApprovalRulesResponseSchema: z.ZodType = z
+  .object({
+    rules: z
+      .array(z.lazy(() => marshalCleanRoomAutoApprovalRuleSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    rules: d.rules,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListCleanRoomNotebookTaskRunsRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    notebookName: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    notebook_name: d.notebookName,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListCleanRoomNotebookTaskRunsResponseSchema: z.ZodType = z
+  .object({
+    runs: z
+      .array(z.lazy(() => marshalCleanRoomNotebookTaskRunSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    runs: d.runs,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListCleanRoomTaskRunsRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    name: z.string().optional(),
+    taskType: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    name: d.name,
+    task_type: d.taskType,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListCleanRoomTaskRunsResponseSchema: z.ZodType = z
+  .object({
+    runs: z.array(z.lazy(() => marshalCleanRoomTaskRunSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    runs: d.runs,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListCleanRoomsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListCleanRoomsResponseSchema: z.ZodType = z
+  .object({
+    cleanRooms: z.array(z.lazy(() => marshalCleanRoomSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clean_rooms: d.cleanRooms,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalNotebookVersionReviewSchema: z.ZodType = z
@@ -2851,6 +4182,8 @@ export const marshalNotebookVersionReviewSchema: z.ZodType = z
     review_state: d.reviewState,
     comment: d.comment,
   }));
+
+export const marshalPartitionSpecificationSchema: z.ZodType = z.object({});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const marshalPartitionSpecification_PartitionSchema: z.ZodType = z
@@ -2897,6 +4230,26 @@ export const marshalPolicyFunctionArgumentSchema: z.ZodType = z
     ...(d.arg?.$case === 'constant' && {constant: d.arg.constant}),
   }));
 
+export const marshalUpdateCleanRoomAssetRequestSchema: z.ZodType = z
+  .object({
+    cleanRoomName: z.string().optional(),
+    asset: z.lazy(() => marshalCleanRoomAssetSchema).optional(),
+  })
+  .transform(d => ({
+    clean_room_name: d.cleanRoomName,
+    asset: d.asset,
+  }));
+
+export const marshalUpdateCleanRoomAutoApprovalRuleRequestSchema: z.ZodType = z
+  .object({
+    autoApprovalRule: z
+      .lazy(() => marshalCleanRoomAutoApprovalRuleSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    auto_approval_rule: d.autoApprovalRule,
+  }));
+
 export const marshalUpdateCleanRoomRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2906,3 +4259,880 @@ export const marshalUpdateCleanRoomRequestSchema: z.ZodType = z
     name: d.name,
     clean_room: d.cleanRoom,
   }));
+
+/** Converts CleanRoom messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoom = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoom): string =>
+    jsonBigint.stringify(marshalCleanRoomSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoom =>
+    unmarshalCleanRoomSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoom_Status messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoom_Status = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoom_Status): string =>
+    jsonBigint.stringify(marshalCleanRoom_StatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoom_Status =>
+    unmarshalCleanRoom_StatusSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset): string =>
+    jsonBigint.stringify(marshalCleanRoomAssetSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset =>
+    unmarshalCleanRoomAssetSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_ForeignTable messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_ForeignTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_ForeignTable): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomAsset_ForeignTableSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_ForeignTable =>
+    unmarshalCleanRoomAsset_ForeignTableSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_ForeignTableLocalDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_ForeignTableLocalDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_ForeignTableLocalDetails): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomAsset_ForeignTableLocalDetailsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_ForeignTableLocalDetails =>
+    unmarshalCleanRoomAsset_ForeignTableLocalDetailsSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CleanRoomAsset_JarAnalysis messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_JarAnalysis = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_JarAnalysis): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomAsset_JarAnalysisSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_JarAnalysis =>
+    unmarshalCleanRoomAsset_JarAnalysisSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_Notebook messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_Notebook = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_Notebook): string =>
+    jsonBigint.stringify(marshalCleanRoomAsset_NotebookSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_Notebook =>
+    unmarshalCleanRoomAsset_NotebookSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_Status messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_Status = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_Status): string =>
+    jsonBigint.stringify(marshalCleanRoomAsset_StatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_Status =>
+    unmarshalCleanRoomAsset_StatusSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_Table messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_Table = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_Table): string =>
+    jsonBigint.stringify(marshalCleanRoomAsset_TableSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_Table =>
+    unmarshalCleanRoomAsset_TableSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_TableLocalDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_TableLocalDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_TableLocalDetails): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomAsset_TableLocalDetailsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_TableLocalDetails =>
+    unmarshalCleanRoomAsset_TableLocalDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_View messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_View = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_View): string =>
+    jsonBigint.stringify(marshalCleanRoomAsset_ViewSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_View =>
+    unmarshalCleanRoomAsset_ViewSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_ViewLocalDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_ViewLocalDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_ViewLocalDetails): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomAsset_ViewLocalDetailsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_ViewLocalDetails =>
+    unmarshalCleanRoomAsset_ViewLocalDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAsset_VolumeLocalDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAsset_VolumeLocalDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAsset_VolumeLocalDetails): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomAsset_VolumeLocalDetailsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAsset_VolumeLocalDetails =>
+    unmarshalCleanRoomAsset_VolumeLocalDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomAutoApprovalRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomAutoApprovalRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomAutoApprovalRule): string =>
+    jsonBigint.stringify(marshalCleanRoomAutoApprovalRuleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomAutoApprovalRule =>
+    unmarshalCleanRoomAutoApprovalRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomCollaborator messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomCollaborator = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomCollaborator): string =>
+    jsonBigint.stringify(marshalCleanRoomCollaboratorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomCollaborator =>
+    unmarshalCleanRoomCollaboratorSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomJarAnalysisReview messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomJarAnalysisReview = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomJarAnalysisReview): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomJarAnalysisReviewSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomJarAnalysisReview =>
+    unmarshalCleanRoomJarAnalysisReviewSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomNotebookReview messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomNotebookReview = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomNotebookReview): string =>
+    jsonBigint.stringify(marshalCleanRoomNotebookReviewSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomNotebookReview =>
+    unmarshalCleanRoomNotebookReviewSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomNotebookTaskRun messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomNotebookTaskRun = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomNotebookTaskRun): string =>
+    jsonBigint.stringify(marshalCleanRoomNotebookTaskRunSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomNotebookTaskRun =>
+    unmarshalCleanRoomNotebookTaskRunSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomOutputCatalog messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomOutputCatalog = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomOutputCatalog): string =>
+    jsonBigint.stringify(marshalCleanRoomOutputCatalogSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomOutputCatalog =>
+    unmarshalCleanRoomOutputCatalogSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomRemoteDetail messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomRemoteDetail = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomRemoteDetail): string =>
+    jsonBigint.stringify(marshalCleanRoomRemoteDetailSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomRemoteDetail =>
+    unmarshalCleanRoomRemoteDetailSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomTaskRun messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomTaskRun = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomTaskRun): string =>
+    jsonBigint.stringify(marshalCleanRoomTaskRunSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomTaskRun =>
+    unmarshalCleanRoomTaskRunSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomTaskRun_CleanRoomTaskAnalysisDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomTaskRun_CleanRoomTaskAnalysisDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomTaskRun_CleanRoomTaskAnalysisDetails): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomTaskRun_CleanRoomTaskAnalysisDetailsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomTaskRun_CleanRoomTaskAnalysisDetails =>
+    unmarshalCleanRoomTaskRun_CleanRoomTaskAnalysisDetailsSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CleanRoomTaskRun_OutputInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomTaskRun_OutputInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomTaskRun_OutputInfo): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomTaskRun_OutputInfoSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomTaskRun_OutputInfo =>
+    unmarshalCleanRoomTaskRun_OutputInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts CleanRoomTaskRunState messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomTaskRunState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomTaskRunState): string =>
+    jsonBigint.stringify(marshalCleanRoomTaskRunStateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomTaskRunState =>
+    unmarshalCleanRoomTaskRunStateSchema.parse(parseJson(json)),
+};
+
+/** Converts CollaboratorJobRunInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CollaboratorJobRunInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CollaboratorJobRunInfo): string =>
+    jsonBigint.stringify(marshalCollaboratorJobRunInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CollaboratorJobRunInfo =>
+    unmarshalCollaboratorJobRunInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ColumnInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnInfo): string =>
+    jsonBigint.stringify(marshalColumnInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ColumnInfo =>
+    unmarshalColumnInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ColumnMask messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnMask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnMask): string =>
+    jsonBigint.stringify(marshalColumnMaskSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ColumnMask =>
+    unmarshalColumnMaskSchema.parse(parseJson(json)),
+};
+
+/** Converts ComplianceSecurityProfile messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ComplianceSecurityProfile = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ComplianceSecurityProfile): string =>
+    jsonBigint.stringify(marshalComplianceSecurityProfileSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ComplianceSecurityProfile =>
+    unmarshalComplianceSecurityProfileSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCleanRoomAssetRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCleanRoomAssetRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCleanRoomAssetRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateCleanRoomAssetRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCleanRoomAssetRequest =>
+    unmarshalCreateCleanRoomAssetRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCleanRoomAssetReviewRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCleanRoomAssetReviewRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCleanRoomAssetReviewRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateCleanRoomAssetReviewRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCleanRoomAssetReviewRequest =>
+    unmarshalCreateCleanRoomAssetReviewRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCleanRoomAssetReviewResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCleanRoomAssetReviewResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCleanRoomAssetReviewResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateCleanRoomAssetReviewResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCleanRoomAssetReviewResponse =>
+    unmarshalCreateCleanRoomAssetReviewResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCleanRoomAutoApprovalRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCleanRoomAutoApprovalRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCleanRoomAutoApprovalRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateCleanRoomAutoApprovalRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCleanRoomAutoApprovalRuleRequest =>
+    unmarshalCreateCleanRoomAutoApprovalRuleRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CreateCleanRoomOutputCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCleanRoomOutputCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCleanRoomOutputCatalogRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateCleanRoomOutputCatalogRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCleanRoomOutputCatalogRequest =>
+    unmarshalCreateCleanRoomOutputCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCleanRoomOutputCatalogResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCleanRoomOutputCatalogResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCleanRoomOutputCatalogResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateCleanRoomOutputCatalogResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCleanRoomOutputCatalogResponse =>
+    unmarshalCreateCleanRoomOutputCatalogResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCleanRoomRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCleanRoomRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCleanRoomRequest): string =>
+    jsonBigint.stringify(marshalCreateCleanRoomRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCleanRoomRequest =>
+    unmarshalCreateCleanRoomRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCleanRoomAssetRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCleanRoomAssetRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCleanRoomAssetRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteCleanRoomAssetRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCleanRoomAssetRequest =>
+    unmarshalDeleteCleanRoomAssetRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCleanRoomAssetResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCleanRoomAssetResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCleanRoomAssetResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteCleanRoomAssetResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCleanRoomAssetResponse =>
+    unmarshalDeleteCleanRoomAssetResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCleanRoomAutoApprovalRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCleanRoomAutoApprovalRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCleanRoomAutoApprovalRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteCleanRoomAutoApprovalRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCleanRoomAutoApprovalRuleRequest =>
+    unmarshalDeleteCleanRoomAutoApprovalRuleRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DeleteCleanRoomRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCleanRoomRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCleanRoomRequest): string =>
+    jsonBigint.stringify(marshalDeleteCleanRoomRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCleanRoomRequest =>
+    unmarshalDeleteCleanRoomRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts EgressNetworkPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EgressNetworkPolicy): string =>
+    jsonBigint.stringify(marshalEgressNetworkPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EgressNetworkPolicy =>
+    unmarshalEgressNetworkPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts EgressNetworkPolicy_InternetAccessPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_InternetAccessPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EgressNetworkPolicy_InternetAccessPolicy): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_InternetAccessPolicySchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EgressNetworkPolicy_InternetAccessPolicy =>
+    unmarshalEgressNetworkPolicy_InternetAccessPolicySchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EgressNetworkPolicy_InternetAccessPolicy_InternetDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_InternetAccessPolicy_InternetDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EgressNetworkPolicy_InternetAccessPolicy_InternetDestination
+  ): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_InternetAccessPolicy_InternetDestinationSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EgressNetworkPolicy_InternetAccessPolicy_InternetDestination =>
+    unmarshalEgressNetworkPolicy_InternetAccessPolicy_InternetDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EgressNetworkPolicy_InternetAccessPolicy_LogOnlyMode messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_InternetAccessPolicy_LogOnlyMode = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EgressNetworkPolicy_InternetAccessPolicy_LogOnlyMode
+  ): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_InternetAccessPolicy_LogOnlyModeSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EgressNetworkPolicy_InternetAccessPolicy_LogOnlyMode =>
+    unmarshalEgressNetworkPolicy_InternetAccessPolicy_LogOnlyModeSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EgressNetworkPolicy_InternetAccessPolicy_StorageDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_InternetAccessPolicy_StorageDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EgressNetworkPolicy_InternetAccessPolicy_StorageDestination
+  ): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_InternetAccessPolicy_StorageDestinationSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EgressNetworkPolicy_InternetAccessPolicy_StorageDestination =>
+    unmarshalEgressNetworkPolicy_InternetAccessPolicy_StorageDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GetCleanRoomAssetRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCleanRoomAssetRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCleanRoomAssetRequest): string =>
+    jsonBigint.stringify(marshalGetCleanRoomAssetRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCleanRoomAssetRequest =>
+    unmarshalGetCleanRoomAssetRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCleanRoomAssetRevisionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCleanRoomAssetRevisionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCleanRoomAssetRevisionRequest): string =>
+    jsonBigint.stringify(
+      marshalGetCleanRoomAssetRevisionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCleanRoomAssetRevisionRequest =>
+    unmarshalGetCleanRoomAssetRevisionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCleanRoomAutoApprovalRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCleanRoomAutoApprovalRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCleanRoomAutoApprovalRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalGetCleanRoomAutoApprovalRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCleanRoomAutoApprovalRuleRequest =>
+    unmarshalGetCleanRoomAutoApprovalRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCleanRoomRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCleanRoomRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCleanRoomRequest): string =>
+    jsonBigint.stringify(marshalGetCleanRoomRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCleanRoomRequest =>
+    unmarshalGetCleanRoomRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts JarAnalysisVersionReview messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JarAnalysisVersionReview = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JarAnalysisVersionReview): string =>
+    jsonBigint.stringify(marshalJarAnalysisVersionReviewSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): JarAnalysisVersionReview =>
+    unmarshalJarAnalysisVersionReviewSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomAssetRevisionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomAssetRevisionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomAssetRevisionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomAssetRevisionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomAssetRevisionsRequest =>
+    unmarshalListCleanRoomAssetRevisionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomAssetRevisionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomAssetRevisionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomAssetRevisionsResponse): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomAssetRevisionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomAssetRevisionsResponse =>
+    unmarshalListCleanRoomAssetRevisionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomAssetsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomAssetsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomAssetsRequest): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomAssetsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomAssetsRequest =>
+    unmarshalListCleanRoomAssetsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomAssetsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomAssetsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomAssetsResponse): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomAssetsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomAssetsResponse =>
+    unmarshalListCleanRoomAssetsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomAutoApprovalRulesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomAutoApprovalRulesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomAutoApprovalRulesRequest): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomAutoApprovalRulesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomAutoApprovalRulesRequest =>
+    unmarshalListCleanRoomAutoApprovalRulesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomAutoApprovalRulesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomAutoApprovalRulesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomAutoApprovalRulesResponse): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomAutoApprovalRulesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomAutoApprovalRulesResponse =>
+    unmarshalListCleanRoomAutoApprovalRulesResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListCleanRoomNotebookTaskRunsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomNotebookTaskRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomNotebookTaskRunsRequest): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomNotebookTaskRunsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomNotebookTaskRunsRequest =>
+    unmarshalListCleanRoomNotebookTaskRunsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomNotebookTaskRunsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomNotebookTaskRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomNotebookTaskRunsResponse): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomNotebookTaskRunsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomNotebookTaskRunsResponse =>
+    unmarshalListCleanRoomNotebookTaskRunsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomTaskRunsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomTaskRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomTaskRunsRequest): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomTaskRunsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomTaskRunsRequest =>
+    unmarshalListCleanRoomTaskRunsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomTaskRunsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomTaskRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomTaskRunsResponse): string =>
+    jsonBigint.stringify(
+      marshalListCleanRoomTaskRunsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomTaskRunsResponse =>
+    unmarshalListCleanRoomTaskRunsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomsRequest): string =>
+    jsonBigint.stringify(marshalListCleanRoomsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomsRequest =>
+    unmarshalListCleanRoomsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCleanRoomsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCleanRoomsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCleanRoomsResponse): string =>
+    jsonBigint.stringify(marshalListCleanRoomsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCleanRoomsResponse =>
+    unmarshalListCleanRoomsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts NotebookVersionReview messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotebookVersionReview = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotebookVersionReview): string =>
+    jsonBigint.stringify(marshalNotebookVersionReviewSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NotebookVersionReview =>
+    unmarshalNotebookVersionReviewSchema.parse(parseJson(json)),
+};
+
+/** Converts PartitionSpecification messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PartitionSpecification = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PartitionSpecification): string =>
+    jsonBigint.stringify(marshalPartitionSpecificationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PartitionSpecification =>
+    unmarshalPartitionSpecificationSchema.parse(parseJson(json)),
+};
+
+/** Converts PartitionSpecification_Partition messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PartitionSpecification_Partition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PartitionSpecification_Partition): string =>
+    jsonBigint.stringify(
+      marshalPartitionSpecification_PartitionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PartitionSpecification_Partition =>
+    unmarshalPartitionSpecification_PartitionSchema.parse(parseJson(json)),
+};
+
+/** Converts PartitionSpecification_Partition_PartitionValue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PartitionSpecification_Partition_PartitionValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PartitionSpecification_Partition_PartitionValue): string =>
+    jsonBigint.stringify(
+      marshalPartitionSpecification_Partition_PartitionValueSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PartitionSpecification_Partition_PartitionValue =>
+    unmarshalPartitionSpecification_Partition_PartitionValueSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PolicyFunctionArgument messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PolicyFunctionArgument = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PolicyFunctionArgument): string =>
+    jsonBigint.stringify(marshalPolicyFunctionArgumentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PolicyFunctionArgument =>
+    unmarshalPolicyFunctionArgumentSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCleanRoomAssetRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCleanRoomAssetRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCleanRoomAssetRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateCleanRoomAssetRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCleanRoomAssetRequest =>
+    unmarshalUpdateCleanRoomAssetRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCleanRoomAutoApprovalRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCleanRoomAutoApprovalRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCleanRoomAutoApprovalRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateCleanRoomAutoApprovalRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCleanRoomAutoApprovalRuleRequest =>
+    unmarshalUpdateCleanRoomAutoApprovalRuleRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts UpdateCleanRoomRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCleanRoomRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCleanRoomRequest): string =>
+    jsonBigint.stringify(marshalUpdateCleanRoomRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCleanRoomRequest =>
+    unmarshalUpdateCleanRoomRequestSchema.parse(parseJson(json)),
+};

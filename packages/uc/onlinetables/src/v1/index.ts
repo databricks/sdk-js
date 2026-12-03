@@ -6,9 +6,9 @@
 
 export {OnlineTablesClient, CreateOnlineTableWaiter} from './client';
 
-export {OnlineTableState, ProvisioningInfo_State} from './model';
-
-export type {
+export {
+  OnlineTableState,
+  ProvisioningInfo_State,
   ContinuousUpdateStatus,
   CreateOnlineTableRequest,
   DeleteOnlineTableRequest,

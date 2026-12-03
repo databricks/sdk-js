@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -128,6 +129,7 @@ export class ScimClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -145,8 +147,11 @@ export class ScimClient {
     req: CreateAccountGroupRequest,
     options?: CallOptions
   ): Promise<AccountGroup> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Groups`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups`;
     const body = marshalRequest(req, marshalCreateAccountGroupRequestSchema);
     let resp: AccountGroup | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -159,7 +164,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalAccountGroupSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -171,8 +176,14 @@ export class ScimClient {
     req: DeleteAccountGroupRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Groups/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups/${encodePathVariable(req.id)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       const httpReq = buildHttpRequest('DELETE', url, headers, callSignal);
@@ -182,7 +193,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets the information for a specific group in the Databricks account. */
@@ -190,8 +201,14 @@ export class ScimClient {
     req: GetAccountGroupRequest,
     options?: CallOptions
   ): Promise<AccountGroup> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Groups/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups/${encodePathVariable(req.id)}`;
     let resp: AccountGroup | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -203,7 +220,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalAccountGroupSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -220,8 +237,11 @@ export class ScimClient {
     req: ListAccountGroupsRequest,
     options?: CallOptions
   ): Promise<ListAccountGroupsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Groups`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups`;
     const params = new URLSearchParams();
     if (req.filter !== undefined) {
       params.append('filter', req.filter);
@@ -244,6 +264,7 @@ export class ScimClient {
     if (req.sortOrder !== undefined) {
       params.append('sortOrder', req.sortOrder);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAccountGroupsResponse | undefined;
@@ -257,7 +278,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalListAccountGroupsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -287,8 +308,14 @@ export class ScimClient {
     req: PatchAccountGroupRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Groups/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalPatchAccountGroupRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -299,7 +326,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Updates the details of a group by replacing the entire group entity. */
@@ -307,8 +334,11 @@ export class ScimClient {
     req: UpdateAccountGroupRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Groups/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(req, marshalUpdateAccountGroupRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -319,7 +349,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Creates a new service principal in the <Databricks> account. */
@@ -327,8 +357,11 @@ export class ScimClient {
     req: CreateAccountServicePrincipalRequest,
     options?: CallOptions
   ): Promise<AccountServicePrincipal> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/ServicePrincipals`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals`;
     const body = marshalRequest(
       req,
       marshalCreateAccountServicePrincipalRequestSchema
@@ -344,7 +377,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalAccountServicePrincipalSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -356,8 +389,14 @@ export class ScimClient {
     req: DeleteAccountServicePrincipalRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       const httpReq = buildHttpRequest('DELETE', url, headers, callSignal);
@@ -367,7 +406,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets the details for a single service principal in the <Databricks> account. */
@@ -375,8 +414,14 @@ export class ScimClient {
     req: GetAccountServicePrincipalRequest,
     options?: CallOptions
   ): Promise<AccountServicePrincipal> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
     let resp: AccountServicePrincipal | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -388,7 +433,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalAccountServicePrincipalSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -400,8 +445,11 @@ export class ScimClient {
     req: ListAccountServicePrincipalsRequest,
     options?: CallOptions
   ): Promise<ListAccountServicePrincipalsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/ServicePrincipals`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals`;
     const params = new URLSearchParams();
     if (req.attributes !== undefined) {
       params.append('attributes', req.attributes);
@@ -424,6 +472,7 @@ export class ScimClient {
     if (req.startIndex !== undefined) {
       params.append('startIndex', String(req.startIndex));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAccountServicePrincipalsResponse | undefined;
@@ -440,7 +489,7 @@ export class ScimClient {
         unmarshalListAccountServicePrincipalsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -470,8 +519,14 @@ export class ScimClient {
     req: PatchAccountServicePrincipalRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
     const body = marshalRequest(
       req,
       marshalPatchAccountServicePrincipalRequestSchema
@@ -485,7 +540,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -497,8 +552,11 @@ export class ScimClient {
     req: UpdateAccountServicePrincipalRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(
       req,
       marshalUpdateAccountServicePrincipalRequestSchema
@@ -512,7 +570,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Creates a new user in the <Databricks> account. This new user will also be added to the <Databricks> account. */
@@ -520,8 +578,11 @@ export class ScimClient {
     req: CreateAccountUserRequest,
     options?: CallOptions
   ): Promise<AccountUser> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Users`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users`;
     const body = marshalRequest(req, marshalCreateAccountUserRequestSchema);
     let resp: AccountUser | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -534,7 +595,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalAccountUserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -546,8 +607,14 @@ export class ScimClient {
     req: DeleteAccountUserRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Users/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users/${encodePathVariable(req.id)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       const httpReq = buildHttpRequest('DELETE', url, headers, callSignal);
@@ -557,7 +624,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets information for a specific user in <Databricks> account. */
@@ -565,8 +632,14 @@ export class ScimClient {
     req: GetAccountUserRequest,
     options?: CallOptions
   ): Promise<AccountUser> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Users/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users/${encodePathVariable(req.id)}`;
     const params = new URLSearchParams();
     if (req.attributes !== undefined) {
       params.append('attributes', req.attributes);
@@ -589,6 +662,7 @@ export class ScimClient {
     if (req.startIndex !== undefined) {
       params.append('startIndex', String(req.startIndex));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: AccountUser | undefined;
@@ -602,7 +676,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalAccountUserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -614,8 +688,11 @@ export class ScimClient {
     req: ListAccountUsersRequest,
     options?: CallOptions
   ): Promise<ListAccountUsersResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Users`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users`;
     const params = new URLSearchParams();
     if (req.attributes !== undefined) {
       params.append('attributes', req.attributes);
@@ -638,6 +715,7 @@ export class ScimClient {
     if (req.startIndex !== undefined) {
       params.append('startIndex', String(req.startIndex));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAccountUsersResponse | undefined;
@@ -651,7 +729,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalListAccountUsersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -684,8 +762,14 @@ export class ScimClient {
     req: PatchAccountUserRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Users/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalPatchAccountUserRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -696,7 +780,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -707,8 +791,11 @@ export class ScimClient {
     req: UpdateAccountUserRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/scim/v2/Users/${req.id ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(req, marshalUpdateAccountUserRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -719,12 +806,12 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Get details about the current method caller's identity. */
   async me(req: MeRequest, options?: CallOptions): Promise<User> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Me`;
     const params = new URLSearchParams();
     if (req.attributes !== undefined) {
@@ -733,6 +820,7 @@ export class ScimClient {
     if (req.excludedAttributes !== undefined) {
       params.append('excludedAttributes', req.excludedAttributes);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: User | undefined;
@@ -749,7 +837,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalUserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -761,7 +849,7 @@ export class ScimClient {
     req: CreateGroupRequest,
     options?: CallOptions
   ): Promise<Group> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Groups`;
     const body = marshalRequest(req, marshalCreateGroupRequestSchema);
     let resp: Group | undefined;
@@ -778,7 +866,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalGroupSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -790,8 +878,11 @@ export class ScimClient {
     req: DeleteGroupRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Groups/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Groups/${encodePathVariable(req.id)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -804,13 +895,16 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets the information for a specific group in the <Databricks> workspace. */
   async getGroup(req: GetGroupRequest, options?: CallOptions): Promise<Group> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Groups/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Groups/${encodePathVariable(req.id)}`;
     let resp: Group | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -825,7 +919,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalGroupSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -837,7 +931,7 @@ export class ScimClient {
     req: ListGroupsRequest,
     options?: CallOptions
   ): Promise<ListGroupsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Groups`;
     const params = new URLSearchParams();
     if (req.filter !== undefined) {
@@ -861,6 +955,7 @@ export class ScimClient {
     if (req.sortOrder !== undefined) {
       params.append('sortOrder', req.sortOrder);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListGroupsResponse | undefined;
@@ -877,7 +972,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalListGroupsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -907,8 +1002,11 @@ export class ScimClient {
     req: PatchGroupRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Groups/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Groups/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalPatchGroupRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -922,7 +1020,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Updates the details of a group by replacing the entire group entity. */
@@ -930,8 +1028,8 @@ export class ScimClient {
     req: UpdateGroupRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Groups/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Groups/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(req, marshalUpdateGroupRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -945,7 +1043,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Creates a new service principal in the <Databricks> workspace. */
@@ -953,7 +1051,7 @@ export class ScimClient {
     req: CreateServicePrincipalRequest,
     options?: CallOptions
   ): Promise<ServicePrincipal> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals`;
     const body = marshalRequest(
       req,
@@ -973,7 +1071,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalServicePrincipalSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -985,8 +1083,11 @@ export class ScimClient {
     req: DeleteServicePrincipalRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -999,7 +1100,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets the details for a single service principal define in the <Databricks> workspace. */
@@ -1007,8 +1108,11 @@ export class ScimClient {
     req: GetServicePrincipalRequest,
     options?: CallOptions
   ): Promise<ServicePrincipal> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
     let resp: ServicePrincipal | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1023,7 +1127,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalServicePrincipalSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1035,7 +1139,7 @@ export class ScimClient {
     req: ListServicePrincipalsRequest,
     options?: CallOptions
   ): Promise<ListServicePrincipalResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals`;
     const params = new URLSearchParams();
     if (req.attributes !== undefined) {
@@ -1059,6 +1163,7 @@ export class ScimClient {
     if (req.startIndex !== undefined) {
       params.append('startIndex', String(req.startIndex));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListServicePrincipalResponse | undefined;
@@ -1078,7 +1183,7 @@ export class ScimClient {
         unmarshalListServicePrincipalResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1108,8 +1213,11 @@ export class ScimClient {
     req: PatchServicePrincipalRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalPatchServicePrincipalRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1123,7 +1231,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -1135,8 +1243,8 @@ export class ScimClient {
     req: UpdateServicePrincipalRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(
       req,
       marshalUpdateServicePrincipalRequestSchema
@@ -1153,7 +1261,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Creates a new user in the <Databricks> workspace. This new user will also be added to the <Databricks> account. */
@@ -1161,7 +1269,7 @@ export class ScimClient {
     req: CreateUserRequest,
     options?: CallOptions
   ): Promise<User> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Users`;
     const body = marshalRequest(req, marshalCreateUserRequestSchema);
     let resp: User | undefined;
@@ -1178,7 +1286,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalUserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1190,8 +1298,11 @@ export class ScimClient {
     req: DeleteUserRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Users/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Users/${encodePathVariable(req.id)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1204,7 +1315,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets the permission levels that a user can have on an object. */
@@ -1212,7 +1323,7 @@ export class ScimClient {
     _req: GetPasswordPermissionLevelsRequest,
     options?: CallOptions
   ): Promise<GetPasswordPermissionLevelsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/permissions/authorization/passwords/permissionLevels`;
     let resp: GetPasswordPermissionLevelsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1231,7 +1342,7 @@ export class ScimClient {
         unmarshalGetPasswordPermissionLevelsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1243,7 +1354,7 @@ export class ScimClient {
     _req: GetPasswordPermissionsRequest,
     options?: CallOptions
   ): Promise<PasswordPermissions> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/permissions/authorization/passwords`;
     let resp: PasswordPermissions | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1259,7 +1370,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalPasswordPermissionsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1268,8 +1379,11 @@ export class ScimClient {
 
   /** Gets information for a specific user in <Databricks> workspace. */
   async getUser(req: GetUserRequest, options?: CallOptions): Promise<User> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Users/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Users/${encodePathVariable(req.id)}`;
     const params = new URLSearchParams();
     if (req.attributes !== undefined) {
       params.append('attributes', req.attributes);
@@ -1292,6 +1406,7 @@ export class ScimClient {
     if (req.startIndex !== undefined) {
       params.append('startIndex', String(req.startIndex));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: User | undefined;
@@ -1308,7 +1423,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalUserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1320,7 +1435,7 @@ export class ScimClient {
     req: ListUsersRequest,
     options?: CallOptions
   ): Promise<ListUsersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Users`;
     const params = new URLSearchParams();
     if (req.attributes !== undefined) {
@@ -1344,6 +1459,7 @@ export class ScimClient {
     if (req.startIndex !== undefined) {
       params.append('startIndex', String(req.startIndex));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListUsersResponse | undefined;
@@ -1360,7 +1476,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalListUsersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1390,8 +1506,11 @@ export class ScimClient {
    * The `userName` and `emails` attributes cannot be updated through this API; any supplied changes to them are ignored (no-op).
    */
   async patchUser(req: PatchUserRequest, options?: CallOptions): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Users/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Users/${encodePathVariable(req.id)}`;
     const body = marshalRequest(req, marshalPatchUserRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1405,7 +1524,7 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Sets permissions on an object, replacing existing permissions if they exist. Deletes all direct permissions if none are specified. Objects can inherit permissions from their root object. */
@@ -1413,7 +1532,7 @@ export class ScimClient {
     req: PasswordPermissionsRequest,
     options?: CallOptions
   ): Promise<PasswordPermissions> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/permissions/authorization/passwords`;
     const body = marshalRequest(req, marshalPasswordPermissionsRequestSchema);
     let resp: PasswordPermissions | undefined;
@@ -1430,7 +1549,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalPasswordPermissionsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1442,7 +1561,7 @@ export class ScimClient {
     req: PasswordPermissionsRequest,
     options?: CallOptions
   ): Promise<PasswordPermissions> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/permissions/authorization/passwords`;
     const body = marshalRequest(req, marshalPasswordPermissionsRequestSchema);
     let resp: PasswordPermissions | undefined;
@@ -1459,7 +1578,7 @@ export class ScimClient {
       });
       resp = parseResponse(respBody, unmarshalPasswordPermissionsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1474,8 +1593,8 @@ export class ScimClient {
     req: UpdateUserRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/scim/v2/Users/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/scim/v2/Users/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(req, marshalUpdateUserRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1489,6 +1608,6 @@ export class ScimClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 }

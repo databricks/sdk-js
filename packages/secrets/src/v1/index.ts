@@ -6,9 +6,9 @@
 
 export {SecretsClient} from './client';
 
-export {AclPermission, ScopeBackendType} from './model';
-
-export type {
+export {
+  AclPermission,
+  ScopeBackendType,
   AclItem,
   AzureKeyVaultSecretScopeMetadata,
   CreateScopeRequest,

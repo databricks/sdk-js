@@ -16,9 +16,6 @@ export {
   ProvisioningInfo_State,
   RequestedClaims_PermissionSet,
   SyncedTableSpec_PgSpecificType,
-} from './model';
-
-export type {
   CreateDatabaseCatalogRequest,
   CreateDatabaseInstanceRequest,
   CreateDatabaseInstanceRoleRequest,

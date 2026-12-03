@@ -78,6 +78,18 @@ describe('FieldMask.build', () => {
         input: ['child.child.child.label'],
         want: 'child.child.child.label',
       },
+      {
+        name: 'the full-replacement path',
+        schema: alertSchema,
+        input: ['*'],
+        want: '*',
+      },
+      {
+        name: 'the full-replacement path subsumes other paths',
+        schema: alertSchema,
+        input: ['displayName', '*', 'condition.op'],
+        want: '*',
+      },
     ];
 
     it.each(cases)('$name', ({schema, input, want}) => {
@@ -110,6 +122,18 @@ describe('FieldMask.build', () => {
         schema: alertSchema,
         input: ['displayName.nope'],
         msg: 'Unknown field path "displayName.nope"',
+      },
+      {
+        name: 'unknown field beside the full-replacement path',
+        schema: alertSchema,
+        input: ['*', 'bogus'],
+        msg: 'Unknown field path "bogus"',
+      },
+      {
+        name: 'full-replacement segment inside a path',
+        schema: alertSchema,
+        input: ['condition.*'],
+        msg: 'Unknown field path "condition.*"',
       },
     ];
 

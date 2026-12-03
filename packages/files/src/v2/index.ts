@@ -6,7 +6,7 @@
 
 export {FilesClient} from './client';
 
-export type {
+export {
   AddBlockRequest,
   AddBlockResponse,
   CloseRequest,
@@ -22,13 +22,9 @@ export type {
   DeleteRequest,
   DeleteResponse,
   DirectoryEntry,
-  DownloadFileRequest,
-  DownloadFileResponse,
   FileInfo,
   GetDirectoryMetadataRequest,
   GetDirectoryMetadataResponse,
-  GetFileMetadataRequest,
-  GetFileMetadataResponse,
   GetStatusRequest,
   GetStatusResponse,
   ListDirectoryContentsRequest,
@@ -43,6 +39,13 @@ export type {
   PutResponse,
   ReadRequest,
   ReadResponse,
-  UploadFileRequest,
   UploadFileResponse,
+} from './model';
+
+export type {
+  DownloadFileRequest,
+  DownloadFileResponse,
+  GetFileMetadataRequest,
+  GetFileMetadataResponse,
+  UploadFileRequest,
 } from './model';

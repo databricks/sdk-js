@@ -11,9 +11,6 @@ export {
   LogDeliveryOutputFormat,
   LogDeliveryStatusEnum,
   LogDeliveryType,
-} from './model';
-
-export type {
   CreateLogDeliveryConfigurationParams,
   CreateLogDeliveryConfigurationRequest,
   CreateLogDeliveryConfigurationResponse,

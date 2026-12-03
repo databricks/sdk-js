@@ -9,9 +9,6 @@ export {DisasterRecoveryClient} from './client';
 export {
   FailoverFailoverGroupRequest_FailoverType,
   FailoverGroup_State,
-} from './model';
-
-export type {
   CreateFailoverGroupRequest,
   CreateStableUrlRequest,
   DeleteFailoverGroupRequest,

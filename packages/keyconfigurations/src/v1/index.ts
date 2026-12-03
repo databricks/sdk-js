@@ -6,9 +6,8 @@
 
 export {KeyConfigurationsClient} from './client';
 
-export {CmkUseCase} from './model';
-
-export type {
+export {
+  CmkUseCase,
   AwsKeyInfoOutput,
   AzureKeyInfo,
   CreateAwsKeyInfo,

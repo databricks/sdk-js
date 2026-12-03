@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -55,6 +56,7 @@ export class NotificationDestinationsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -72,7 +74,7 @@ export class NotificationDestinationsClient {
     req: CreateNotificationDestinationRequest,
     options?: CallOptions
   ): Promise<NotificationDestination> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/notification-destinations`;
     const body = marshalRequest(
       req,
@@ -92,7 +94,7 @@ export class NotificationDestinationsClient {
       });
       resp = parseResponse(respBody, unmarshalNotificationDestinationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -104,8 +106,8 @@ export class NotificationDestinationsClient {
     req: DeleteNotificationDestinationRequest,
     options?: CallOptions
   ): Promise<Empty> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/notification-destinations/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/notification-destinations/${encodePathVariable(req.id ?? '')}`;
     let resp: Empty | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -120,7 +122,7 @@ export class NotificationDestinationsClient {
       });
       resp = parseResponse(respBody, unmarshalEmptySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -132,8 +134,8 @@ export class NotificationDestinationsClient {
     req: GetNotificationDestinationRequest,
     options?: CallOptions
   ): Promise<NotificationDestination> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/notification-destinations/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/notification-destinations/${encodePathVariable(req.id ?? '')}`;
     let resp: NotificationDestination | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -148,7 +150,7 @@ export class NotificationDestinationsClient {
       });
       resp = parseResponse(respBody, unmarshalNotificationDestinationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -160,7 +162,7 @@ export class NotificationDestinationsClient {
     req: ListNotificationDestinationsRequest,
     options?: CallOptions
   ): Promise<ListNotificationDestinationsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/notification-destinations`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -169,6 +171,7 @@ export class NotificationDestinationsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListNotificationDestinationsResponse | undefined;
@@ -188,7 +191,7 @@ export class NotificationDestinationsClient {
         unmarshalListNotificationDestinationsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -217,8 +220,8 @@ export class NotificationDestinationsClient {
     req: UpdateNotificationDestinationRequest,
     options?: CallOptions
   ): Promise<NotificationDestination> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/notification-destinations/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/notification-destinations/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(
       req,
       marshalUpdateNotificationDestinationRequestSchema
@@ -237,7 +240,7 @@ export class NotificationDestinationsClient {
       });
       resp = parseResponse(respBody, unmarshalNotificationDestinationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

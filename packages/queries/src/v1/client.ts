@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -59,6 +60,7 @@ export class QueriesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -76,7 +78,7 @@ export class QueriesClient {
     req: CreateQueryRequest,
     options?: CallOptions
   ): Promise<Query> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/queries`;
     const body = marshalRequest(req, marshalCreateQueryRequestSchema);
     let resp: Query | undefined;
@@ -93,7 +95,7 @@ export class QueriesClient {
       });
       resp = parseResponse(respBody, unmarshalQuerySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -102,8 +104,8 @@ export class QueriesClient {
 
   /** Gets a query. */
   async getQuery(req: GetQueryRequest, options?: CallOptions): Promise<Query> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/queries/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/queries/${encodePathVariable(req.id ?? '')}`;
     let resp: Query | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -118,7 +120,7 @@ export class QueriesClient {
       });
       resp = parseResponse(respBody, unmarshalQuerySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -130,7 +132,7 @@ export class QueriesClient {
     req: ListQueriesRequest,
     options?: CallOptions
   ): Promise<ListQueriesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/queries`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -139,6 +141,7 @@ export class QueriesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListQueriesResponse | undefined;
@@ -155,7 +158,7 @@ export class QueriesClient {
       });
       resp = parseResponse(respBody, unmarshalListQueriesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -184,8 +187,8 @@ export class QueriesClient {
     req: ListVisualizationsForQueryRequest,
     options?: CallOptions
   ): Promise<ListVisualizationsForQueryResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/queries/${req.id ?? ''}/visualizations`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/queries/${encodePathVariable(req.id ?? '')}/visualizations`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -193,6 +196,7 @@ export class QueriesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListVisualizationsForQueryResponse | undefined;
@@ -212,7 +216,7 @@ export class QueriesClient {
         unmarshalListVisualizationsForQueryResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -241,8 +245,8 @@ export class QueriesClient {
     req: TrashQueryRequest,
     options?: CallOptions
   ): Promise<Empty> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/queries/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/queries/${encodePathVariable(req.id ?? '')}`;
     let resp: Empty | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -257,7 +261,7 @@ export class QueriesClient {
       });
       resp = parseResponse(respBody, unmarshalEmptySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -273,8 +277,8 @@ export class QueriesClient {
     req: UpdateQueryRequest,
     options?: CallOptions
   ): Promise<Query> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/queries/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/queries/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(req, marshalUpdateQueryRequestSchema);
     let resp: Query | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -290,7 +294,7 @@ export class QueriesClient {
       });
       resp = parseResponse(respBody, unmarshalQuerySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

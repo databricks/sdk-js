@@ -19,9 +19,6 @@ export {
   EndpointStatus_State,
   IndexStatus_State,
   RerankerConfig_ModelType,
-} from './model';
-
-export type {
   ColumnInfo,
   CreateEndpointRequest,
   CreateIndexRequest,

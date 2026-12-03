@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -59,6 +59,7 @@ export class InstancePoolsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -76,7 +77,7 @@ export class InstancePoolsClient {
     req: CreateInstancePoolRequest,
     options?: CallOptions
   ): Promise<CreateInstancePoolResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-pools/create`;
     const body = marshalRequest(req, marshalCreateInstancePoolRequestSchema);
     let resp: CreateInstancePoolResponse | undefined;
@@ -93,7 +94,7 @@ export class InstancePoolsClient {
       });
       resp = parseResponse(respBody, unmarshalCreateInstancePoolResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -105,7 +106,7 @@ export class InstancePoolsClient {
     req: DeleteInstancePoolRequest,
     options?: CallOptions
   ): Promise<DeleteInstancePoolResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-pools/delete`;
     const body = marshalRequest(req, marshalDeleteInstancePoolRequestSchema);
     let resp: DeleteInstancePoolResponse | undefined;
@@ -122,7 +123,7 @@ export class InstancePoolsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteInstancePoolResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -140,7 +141,7 @@ export class InstancePoolsClient {
     req: EditInstancePoolRequest,
     options?: CallOptions
   ): Promise<EditInstancePoolResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-pools/edit`;
     const body = marshalRequest(req, marshalEditInstancePoolRequestSchema);
     let resp: EditInstancePoolResponse | undefined;
@@ -157,7 +158,7 @@ export class InstancePoolsClient {
       });
       resp = parseResponse(respBody, unmarshalEditInstancePoolResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -169,12 +170,13 @@ export class InstancePoolsClient {
     req: GetInstancePoolRequest,
     options?: CallOptions
   ): Promise<GetInstancePoolResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-pools/get`;
     const params = new URLSearchParams();
     if (req.instancePoolId !== undefined) {
       params.append('instance_pool_id', req.instancePoolId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetInstancePoolResponse | undefined;
@@ -191,7 +193,7 @@ export class InstancePoolsClient {
       });
       resp = parseResponse(respBody, unmarshalGetInstancePoolResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -203,7 +205,7 @@ export class InstancePoolsClient {
     _req: ListInstancePoolsRequest,
     options?: CallOptions
   ): Promise<ListInstancePoolsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/instance-pools/list`;
     let resp: ListInstancePoolsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -219,7 +221,7 @@ export class InstancePoolsClient {
       });
       resp = parseResponse(respBody, unmarshalListInstancePoolsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
