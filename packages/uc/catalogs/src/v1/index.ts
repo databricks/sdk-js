@@ -11,9 +11,6 @@ export {
   CatalogType,
   SecurableType,
   ProvisioningInfo_State,
-} from './model';
-
-export type {
   AzureEncryptionSettings,
   CatalogInfo,
   CreateCatalogRequest,

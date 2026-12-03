@@ -6,9 +6,8 @@
 
 export {CustomLlmsClient} from './client';
 
-export {State} from './model';
-
-export type {
+export {
+  State,
   CancelCustomLlmOptimizationRunRequest,
   CreateCustomLlmRequest,
   CustomLlm,

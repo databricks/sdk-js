@@ -6,9 +6,9 @@
 
 export {UsageDashboardsClient} from './client';
 
-export {UsageDashboardMajorVersion, UsageDashboardType} from './model';
-
-export type {
+export {
+  UsageDashboardMajorVersion,
+  UsageDashboardType,
   CreateBillingUsageDashboardRequest,
   CreateBillingUsageDashboardResponse,
   GetBillingUsageDashboardRequest,

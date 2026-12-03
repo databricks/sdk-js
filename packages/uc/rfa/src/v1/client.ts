@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -50,6 +51,7 @@ export class RfaClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -75,7 +77,7 @@ export class RfaClient {
     req: BatchCreateAccessRequestsRequest,
     options?: CallOptions
   ): Promise<BatchCreateAccessRequestsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/3.0/rfa/requests`;
     const body = marshalRequest(
       req,
@@ -98,7 +100,7 @@ export class RfaClient {
         unmarshalBatchCreateAccessRequestsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -117,8 +119,8 @@ export class RfaClient {
     req: GetAccessRequestDestinationsRequest,
     options?: CallOptions
   ): Promise<AccessRequestDestinations> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/3.0/rfa/destinations/${req.securableType ?? ''}/${req.fullName ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/3.0/rfa/destinations/${encodePathVariable(req.securableType ?? '')}/${encodePathVariable(req.fullName ?? '')}`;
     let resp: AccessRequestDestinations | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -133,7 +135,7 @@ export class RfaClient {
       });
       resp = parseResponse(respBody, unmarshalAccessRequestDestinationsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -160,18 +162,22 @@ export class RfaClient {
     req: UpdateAccessRequestDestinationsRequest,
     options?: CallOptions
   ): Promise<AccessRequestDestinations> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/3.0/rfa/destinations`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.accessRequestDestinations,
-      marshalAccessRequestDestinationsSchema
-    );
+    const body =
+      req.accessRequestDestinations === undefined
+        ? 'null'
+        : marshalRequest(
+            req.accessRequestDestinations,
+            marshalAccessRequestDestinationsSchema
+          );
     let resp: AccessRequestDestinations | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -192,7 +198,7 @@ export class RfaClient {
       });
       resp = parseResponse(respBody, unmarshalAccessRequestDestinationsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -6,9 +6,12 @@
 
 export {NotificationDestinationsClient} from './client';
 
-export {DestinationType} from './model';
-
-export type {
+export {
+  DestinationType,
+  ServiceNowTableScope,
+  AsanaConfig,
+  AsanaRuleTriggerTarget,
+  AsanaTaskCreationTarget,
   Config,
   CreateNotificationDestinationRequest,
   DatabricksAppSlackConfig,
@@ -16,6 +19,7 @@ export type {
   DeleteNotificationDestinationRequest,
   EmailConfig,
   Empty,
+  EventBridgeConfig,
   GenericWebhookConfig,
   GetNotificationDestinationRequest,
   ListNotificationDestinationsRequest,
@@ -24,6 +28,7 @@ export type {
   MicrosoftTeamsConfig,
   NotificationDestination,
   PagerdutyConfig,
+  ServiceNowConfig,
   SlackConfig,
   UpdateNotificationDestinationRequest,
 } from './model';

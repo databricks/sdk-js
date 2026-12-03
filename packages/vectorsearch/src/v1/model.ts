@@ -2,18 +2,63 @@
 
 import {Temporal} from '@js-temporal/polyfill';
 import type {JsonValue} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
 
+// parseJson reads an integer beyond 2^53 as a bigint, which a JSON number holds as a double.
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.null(),
     z.number(),
+    z.bigint().transform(v => Number(v)),
     z.string(),
     z.boolean(),
     z.record(z.string(), jsonValueSchema),
     z.array(jsonValueSchema),
   ])
 );
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /** Type of endpoint. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -1052,28 +1097,155 @@ export interface VectorIndexStatus {
 
 export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
   .object({
-    name: z.string().optional(),
-    type_text: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     typeText: d.type_text,
   }));
 
+export const unmarshalCreateEndpointRequestSchema: z.ZodType<CreateEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      usage_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target_qps: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      endpointType: d.endpoint_type,
+      budgetPolicyId: d.budget_policy_id,
+      usagePolicyId: d.usage_policy_id,
+      targetQps: d.target_qps,
+    }));
+
+export const unmarshalCreateVectorIndexRequestSchema: z.ZodType<CreateVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      primary_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      index_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      direct_access_index_spec: z
+        .lazy(() => unmarshalDirectAccessVectorIndexSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      delta_sync_index_spec: z
+        .lazy(() => unmarshalDeltaSyncVectorIndexSpecRequestSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      index_subtype: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.direct_access_index_spec, d.delta_sync_index_spec].filter(
+          v => v !== undefined
+        ).length <= 1,
+      {
+        message:
+          'CreateVectorIndexRequest.IndexSpec: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      name: d.name,
+      endpointName: d.endpoint_name,
+      primaryKey: d.primary_key,
+      indexType: d.index_type,
+      indexSpec:
+        d.direct_access_index_spec !== undefined
+          ? {
+              $case: 'directAccessIndexSpec' as const,
+              directAccessIndexSpec: d.direct_access_index_spec,
+            }
+          : d.delta_sync_index_spec !== undefined
+            ? {
+                $case: 'deltaSyncIndexSpec' as const,
+                deltaSyncIndexSpec: d.delta_sync_index_spec,
+              }
+            : undefined,
+      indexSubtype: d.index_subtype,
+    }));
+
 export const unmarshalCustomTagSchema: z.ZodType<CustomTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
     value: d.value,
   }));
 
+export const unmarshalDeleteDataVectorIndexRequestSchema: z.ZodType<DeleteDataVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      primary_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      primaryKeys: d.primary_keys,
+    }));
+
 export const unmarshalDeleteDataVectorIndexResponseSchema: z.ZodType<DeleteDataVectorIndexResponse> =
   z
     .object({
-      status: z.string().optional(),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       result: z
         .lazy(() => unmarshalUpsertDeleteDataResultSchema)
         .nullish()
@@ -1084,8 +1256,32 @@ export const unmarshalDeleteDataVectorIndexResponseSchema: z.ZodType<DeleteDataV
       result: d.result,
     }));
 
+export const unmarshalDeleteEndpointRequestSchema: z.ZodType<DeleteEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalDeleteEndpointResponseSchema: z.ZodType<DeleteEndpointResponse> =
   z.object({});
+
+export const unmarshalDeleteVectorIndexRequestSchema: z.ZodType<DeleteVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
 
 export const unmarshalDeleteVectorIndexResponseSchema: z.ZodType<DeleteVectorIndexResponse> =
   z.object({});
@@ -1093,18 +1289,85 @@ export const unmarshalDeleteVectorIndexResponseSchema: z.ZodType<DeleteVectorInd
 export const unmarshalDeltaSyncVectorIndexSpecSchema: z.ZodType<DeltaSyncVectorIndexSpec> =
   z
     .object({
-      source_table: z.string().optional(),
+      source_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       embedding_source_columns: z
         .array(z.lazy(() => unmarshalEmbeddingSourceColumnSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       embedding_vector_columns: z
         .array(z.lazy(() => unmarshalEmbeddingVectorColumnSchema))
-        .optional(),
-      pipeline_type: z.string().optional(),
-      pipeline_id: z.string().optional(),
-      embedding_writeback_table: z.string().optional(),
-      columns_to_sync: z.array(z.string()).optional(),
-      columns_to_index: z.array(z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      pipeline_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      embedding_writeback_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns_to_sync: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns_to_index: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sourceTable: d.source_table,
+      embeddingSourceColumns: d.embedding_source_columns,
+      embeddingVectorColumns: d.embedding_vector_columns,
+      pipelineType: d.pipeline_type,
+      pipelineId: d.pipeline_id,
+      embeddingWritebackTable: d.embedding_writeback_table,
+      columnsToSync: d.columns_to_sync,
+      columnsToIndex: d.columns_to_index,
+    }));
+
+export const unmarshalDeltaSyncVectorIndexSpecRequestSchema: z.ZodType<DeltaSyncVectorIndexSpecRequest> =
+  z
+    .object({
+      source_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      embedding_source_columns: z
+        .array(z.lazy(() => unmarshalEmbeddingSourceColumnSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      embedding_vector_columns: z
+        .array(z.lazy(() => unmarshalEmbeddingVectorColumnSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      pipeline_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      embedding_writeback_table: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns_to_sync: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns_to_index: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sourceTable: d.source_table,
@@ -1122,11 +1385,16 @@ export const unmarshalDirectAccessVectorIndexSpecSchema: z.ZodType<DirectAccessV
     .object({
       embedding_vector_columns: z
         .array(z.lazy(() => unmarshalEmbeddingVectorColumnSchema))
-        .optional(),
-      schema_json: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_json: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       embedding_source_columns: z
         .array(z.lazy(() => unmarshalEmbeddingSourceColumnSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       embeddingVectorColumns: d.embedding_vector_columns,
@@ -1137,9 +1405,18 @@ export const unmarshalDirectAccessVectorIndexSpecSchema: z.ZodType<DirectAccessV
 export const unmarshalEmbeddingSourceColumnSchema: z.ZodType<EmbeddingSourceColumn> =
   z
     .object({
-      name: z.string().optional(),
-      embedding_model_endpoint_name: z.string().optional(),
-      model_endpoint_name_for_query: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      embedding_model_endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_endpoint_name_for_query: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1156,8 +1433,15 @@ export const unmarshalEmbeddingSourceColumnSchema: z.ZodType<EmbeddingSourceColu
 export const unmarshalEmbeddingVectorColumnSchema: z.ZodType<EmbeddingVectorColumn> =
   z
     .object({
-      name: z.string().optional(),
-      embedding_dimension: z.number().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      embedding_dimension: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1166,27 +1450,57 @@ export const unmarshalEmbeddingVectorColumnSchema: z.ZodType<EmbeddingVectorColu
 
 export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
   .object({
-    name: z.string().optional(),
-    creator: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    endpoint_type: z.string().optional(),
-    last_updated_user: z.string().optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_updated_user: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     endpoint_status: z
       .lazy(() => unmarshalEndpointStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    num_indexes: z.number().optional(),
-    budget_policy_id: z.string().optional(),
-    effective_budget_policy_id: z.string().optional(),
-    custom_tags: z.array(z.lazy(() => unmarshalCustomTagSchema)).optional(),
+    num_indexes: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_tags: z
+      .array(z.lazy(() => unmarshalCustomTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     scaling_info: z
       .lazy(() => unmarshalEndpointScalingInfoSchema)
       .nullish()
@@ -1211,22 +1525,38 @@ export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
 export const unmarshalEndpointScalingInfoSchema: z.ZodType<EndpointScalingInfo> =
   z
     .object({
-      state: z.string().optional(),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       requested_target_qps: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       estimated_completion_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      phase: z.string().optional(),
-      index_initialization_percentage: z.number().optional(),
-      delayed_reason: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      phase: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      index_initialization_percentage: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delayed_reason: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       target_qps_change_allowed_after_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       state: d.state,
@@ -1241,8 +1571,14 @@ export const unmarshalEndpointScalingInfoSchema: z.ZodType<EndpointScalingInfo> 
 
 export const unmarshalEndpointStatusSchema: z.ZodType<EndpointStatus> = z
   .object({
-    state: z.string().optional(),
-    message: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
@@ -1251,8 +1587,15 @@ export const unmarshalEndpointStatusSchema: z.ZodType<EndpointStatus> = z
 
 export const unmarshalFacetResultDataSchema: z.ZodType<FacetResultData> = z
   .object({
-    facet_row_count: z.number().optional(),
-    facet_array: z.array(z.array(jsonValueSchema)).optional(),
+    facet_row_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    facet_array: z
+      .array(z.array(jsonValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     facetRowCount: d.facet_row_count,
@@ -1261,16 +1604,24 @@ export const unmarshalFacetResultDataSchema: z.ZodType<FacetResultData> = z
 
 export const unmarshalFailedStatusSchema: z.ZodType<FailedStatus> = z
   .object({
-    error_message: z.string().optional(),
+    error_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_processed_commit_version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_processed_commit_timestamp: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    error_code: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    error_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     errorMessage: d.error_message,
@@ -1279,32 +1630,103 @@ export const unmarshalFailedStatusSchema: z.ZodType<FailedStatus> = z
     errorCode: d.error_code,
   }));
 
+export const unmarshalGetEndpointRequestSchema: z.ZodType<GetEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetVectorIndexRequestSchema: z.ZodType<GetVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ensure_reranker_compatible: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      ensureRerankerCompatible: d.ensure_reranker_compatible,
+    }));
+
 export const unmarshalListEndpointResponseSchema: z.ZodType<ListEndpointResponse> =
   z
     .object({
-      endpoints: z.array(z.lazy(() => unmarshalEndpointSchema)).optional(),
-      next_page_token: z.string().optional(),
+      endpoints: z
+        .array(z.lazy(() => unmarshalEndpointSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       endpoints: d.endpoints,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListEndpointsRequestSchema: z.ZodType<ListEndpointsRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListValueSchema: z.ZodType<ListValue> = z
   .object({
-    values: z.array(z.lazy(() => unmarshalValueSchema)).optional(),
+    values: z
+      .array(z.lazy(() => unmarshalValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     values: d.values,
   }));
+
+export const unmarshalListVectorIndexRequestSchema: z.ZodType<ListVectorIndexRequest> =
+  z
+    .object({
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      endpointName: d.endpoint_name,
+      pageToken: d.page_token,
+    }));
 
 export const unmarshalListVectorIndexResponseSchema: z.ZodType<ListVectorIndexResponse> =
   z
     .object({
       vector_indexes: z
         .array(z.lazy(() => unmarshalMiniVectorIndexSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       vectorIndexes: d.vector_indexes,
@@ -1314,7 +1736,10 @@ export const unmarshalListVectorIndexResponseSchema: z.ZodType<ListVectorIndexRe
 export const unmarshalMapStringValueEntrySchema: z.ZodType<MapStringValueEntry> =
   z
     .object({
-      key: z.string().optional(),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       value: z
         .lazy(() => unmarshalValueSchema)
         .nullish()
@@ -1327,9 +1752,19 @@ export const unmarshalMapStringValueEntrySchema: z.ZodType<MapStringValueEntry> 
 
 export const unmarshalMetricSchema: z.ZodType<Metric> = z
   .object({
-    name: z.string().optional(),
-    labels: z.array(z.lazy(() => unmarshalMetricLabelSchema)).optional(),
-    percentile: z.number().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    labels: z
+      .array(z.lazy(() => unmarshalMetricLabelSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    percentile: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1339,8 +1774,14 @@ export const unmarshalMetricSchema: z.ZodType<Metric> = z
 
 export const unmarshalMetricLabelSchema: z.ZodType<MetricLabel> = z
   .object({
-    name: z.string().optional(),
-    value: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1350,10 +1791,15 @@ export const unmarshalMetricLabelSchema: z.ZodType<MetricLabel> = z
 export const unmarshalMetricValueSchema: z.ZodType<MetricValue> = z
   .object({
     timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    value: z.number().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     timestamp: d.timestamp,
@@ -1366,7 +1812,10 @@ export const unmarshalMetricValuesSchema: z.ZodType<MetricValues> = z
       .lazy(() => unmarshalMetricSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    values: z.array(z.lazy(() => unmarshalMetricValueSchema)).optional(),
+    values: z
+      .array(z.lazy(() => unmarshalMetricValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     metric: d.metric,
@@ -1375,23 +1824,46 @@ export const unmarshalMetricValuesSchema: z.ZodType<MetricValues> = z
 
 export const unmarshalMiniVectorIndexSchema: z.ZodType<MiniVectorIndex> = z
   .object({
-    name: z.string().optional(),
-    endpoint_name: z.string().optional(),
-    primary_key: z.string().optional(),
-    index_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    primary_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    index_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     direct_access_index_spec: z
       .lazy(() => unmarshalDirectAccessVectorIndexSpecSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     delta_sync_index_spec: z
       .lazy(() => unmarshalDeltaSyncVectorIndexSpecSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalVectorIndexStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    creator: z.string().optional(),
-    index_subtype: z.string().optional(),
-    endpoint_id: z.string().optional(),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    index_subtype: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1423,15 +1895,152 @@ export const unmarshalMiniVectorIndexSchema: z.ZodType<MiniVectorIndex> = z
     endpointId: d.endpoint_id,
   }));
 
+export const unmarshalPatchEndpointBudgetPolicyRequestSchema: z.ZodType<PatchEndpointBudgetPolicyRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      budgetPolicyId: d.budget_policy_id,
+    }));
+
 export const unmarshalPatchEndpointBudgetPolicyResponseSchema: z.ZodType<PatchEndpointBudgetPolicyResponse> =
   z
     .object({
-      budget_policy_id: z.string().optional(),
-      effective_budget_policy_id: z.string().optional(),
+      budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_budget_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       budgetPolicyId: d.budget_policy_id,
       effectiveBudgetPolicyId: d.effective_budget_policy_id,
+    }));
+
+export const unmarshalPatchEndpointRequestSchema: z.ZodType<PatchEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target_qps: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      targetQps: d.target_qps,
+    }));
+
+export const unmarshalQueryVectorIndexNextPageRequestSchema: z.ZodType<QueryVectorIndexNextPageRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      endpointName: d.endpoint_name,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalQueryVectorIndexRequestSchema: z.ZodType<QueryVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      filters_json: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_vector: z
+        .array(z.union([z.number(), z.bigint()]).transform(v => Number(v)))
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      score_threshold: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      columns_to_rerank: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      reranker: z
+        .lazy(() => unmarshalRerankerConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      sort_columns: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      facets: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      numResults: d.num_results,
+      columns: d.columns,
+      filtersJson: d.filters_json,
+      queryVector: d.query_vector,
+      queryText: d.query_text,
+      scoreThreshold: d.score_threshold,
+      queryType: d.query_type,
+      columnsToRerank: d.columns_to_rerank,
+      reranker: d.reranker,
+      queryColumns: d.query_columns,
+      sortColumns: d.sort_columns,
+      facets: d.facets,
     }));
 
 export const unmarshalQueryVectorIndexResponseSchema: z.ZodType<QueryVectorIndexResponse> =
@@ -1445,7 +2054,10 @@ export const unmarshalQueryVectorIndexResponseSchema: z.ZodType<QueryVectorIndex
         .lazy(() => unmarshalResultDataSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      next_page_token: z.string().optional(),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       facet_result: z
         .lazy(() => unmarshalFacetResultDataSchema)
         .nullish()
@@ -1458,10 +2070,46 @@ export const unmarshalQueryVectorIndexResponseSchema: z.ZodType<QueryVectorIndex
       facetResult: d.facet_result,
     }));
 
+export const unmarshalRerankerConfigSchema: z.ZodType<RerankerConfig> = z
+  .object({
+    model: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .lazy(() => unmarshalRerankerConfig_RerankerParametersSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    model: d.model,
+    parameters: d.parameters,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalRerankerConfig_RerankerParametersSchema: z.ZodType<RerankerConfig_RerankerParameters> =
+  z
+    .object({
+      columns_to_rerank: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      columnsToRerank: d.columns_to_rerank,
+    }));
+
 export const unmarshalResultDataSchema: z.ZodType<ResultData> = z
   .object({
-    row_count: z.number().optional(),
-    data_array: z.array(z.array(jsonValueSchema)).optional(),
+    row_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_array: z
+      .array(z.array(jsonValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     rowCount: d.row_count,
@@ -1470,10 +2118,24 @@ export const unmarshalResultDataSchema: z.ZodType<ResultData> = z
 
 export const unmarshalResultManifestSchema: z.ZodType<ResultManifest> = z
   .object({
-    column_count: z.number().optional(),
-    columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
-    facet_column_count: z.number().optional(),
-    facet_columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
+    column_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    columns: z
+      .array(z.lazy(() => unmarshalColumnInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    facet_column_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    facet_columns: z
+      .array(z.lazy(() => unmarshalColumnInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     columnCount: d.column_count,
@@ -1482,58 +2144,211 @@ export const unmarshalResultManifestSchema: z.ZodType<ResultManifest> = z
     facetColumns: d.facet_columns,
   }));
 
+export const unmarshalRetrieveUserVisibleMetricsRequestSchema: z.ZodType<RetrieveUserVisibleMetricsRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      start_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      end_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      granularity_in_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metrics: z
+        .array(z.lazy(() => unmarshalMetricSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      startTime: d.start_time,
+      endTime: d.end_time,
+      granularityInSeconds: d.granularity_in_seconds,
+      metrics: d.metrics,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalRetrieveUserVisibleMetricsResponseSchema: z.ZodType<RetrieveUserVisibleMetricsResponse> =
   z
     .object({
       metric_values: z
         .array(z.lazy(() => unmarshalMetricValuesSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       metricValues: d.metric_values,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalScanVectorIndexRequestSchema: z.ZodType<ScanVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_primary_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      numResults: d.num_results,
+      lastPrimaryKey: d.last_primary_key,
+    }));
+
 export const unmarshalScanVectorIndexResponseSchema: z.ZodType<ScanVectorIndexResponse> =
   z
     .object({
-      data: z.array(z.lazy(() => unmarshalStructSchema)).optional(),
-      last_primary_key: z.string().optional(),
+      data: z
+        .array(z.lazy(() => unmarshalStructSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_primary_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       data: d.data,
       lastPrimaryKey: d.last_primary_key,
     }));
 
+export const unmarshalStartEndpointRequestSchema: z.ZodType<StartEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalStopEndpointRequestSchema: z.ZodType<StopEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalStructSchema: z.ZodType<Struct> = z
   .object({
     fields: z
       .array(z.lazy(() => unmarshalMapStringValueEntrySchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     fields: d.fields,
   }));
 
+export const unmarshalSyncVectorIndexRequestSchema: z.ZodType<SyncVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalSyncVectorIndexResponseSchema: z.ZodType<SyncVectorIndexResponse> =
   z.object({});
 
-export const unmarshalUpdateEndpointCustomTagsResponseSchema: z.ZodType<UpdateEndpointCustomTagsResponse> =
+export const unmarshalUpdateEndpointCustomTagsRequestSchema: z.ZodType<UpdateEndpointCustomTagsRequest> =
   z
     .object({
-      name: z.string().optional(),
-      custom_tags: z.array(z.lazy(() => unmarshalCustomTagSchema)).optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .array(z.lazy(() => unmarshalCustomTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
       customTags: d.custom_tags,
     }));
 
+export const unmarshalUpdateEndpointCustomTagsResponseSchema: z.ZodType<UpdateEndpointCustomTagsResponse> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .array(z.lazy(() => unmarshalCustomTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      customTags: d.custom_tags,
+    }));
+
+export const unmarshalUpsertDataVectorIndexRequestSchema: z.ZodType<UpsertDataVectorIndexRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      inputs_json: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      inputsJson: d.inputs_json,
+    }));
+
 export const unmarshalUpsertDataVectorIndexResponseSchema: z.ZodType<UpsertDataVectorIndexResponse> =
   z
     .object({
-      status: z.string().optional(),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       result: z
         .lazy(() => unmarshalUpsertDeleteDataResultSchema)
         .nullish()
@@ -1548,10 +2363,14 @@ export const unmarshalUpsertDeleteDataResultSchema: z.ZodType<UpsertDeleteDataRe
   z
     .object({
       success_row_count: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      failed_primary_keys: z.array(z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      failed_primary_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       successRowCount: d.success_row_count,
@@ -1560,11 +2379,27 @@ export const unmarshalUpsertDeleteDataResultSchema: z.ZodType<UpsertDeleteDataRe
 
 export const unmarshalValueSchema: z.ZodType<Value> = z
   .object({
-    number_value: z.number().optional(),
-    string_value: z.string().optional(),
-    bool_value: z.boolean().optional(),
-    struct_value: z.lazy(() => unmarshalStructSchema).optional(),
-    list_value: z.lazy(() => unmarshalListValueSchema).optional(),
+    number_value: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    string_value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    bool_value: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    struct_value: z
+      .lazy(() => unmarshalStructSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    list_value: z
+      .lazy(() => unmarshalListValueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1594,23 +2429,46 @@ export const unmarshalValueSchema: z.ZodType<Value> = z
 
 export const unmarshalVectorIndexSchema: z.ZodType<VectorIndex> = z
   .object({
-    name: z.string().optional(),
-    endpoint_name: z.string().optional(),
-    primary_key: z.string().optional(),
-    index_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    primary_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    index_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     direct_access_index_spec: z
       .lazy(() => unmarshalDirectAccessVectorIndexSpecSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     delta_sync_index_spec: z
       .lazy(() => unmarshalDeltaSyncVectorIndexSpecSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalVectorIndexStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    creator: z.string().optional(),
-    index_subtype: z.string().optional(),
-    endpoint_id: z.string().optional(),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    index_subtype: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1644,15 +2502,31 @@ export const unmarshalVectorIndexSchema: z.ZodType<VectorIndex> = z
 
 export const unmarshalVectorIndexStatusSchema: z.ZodType<VectorIndexStatus> = z
   .object({
-    detailed_state: z.string().optional(),
-    message: z.string().optional(),
+    detailed_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     indexed_row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    failed_status: z.lazy(() => unmarshalFailedStatusSchema).optional(),
-    ready: z.boolean().optional(),
-    index_url: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    failed_status: z
+      .lazy(() => unmarshalFailedStatusSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    ready: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    index_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     detailedState: d.detailed_state,
@@ -1664,6 +2538,16 @@ export const unmarshalVectorIndexStatusSchema: z.ZodType<VectorIndexStatus> = z
         : undefined,
     ready: d.ready,
     indexUrl: d.index_url,
+  }));
+
+export const marshalColumnInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    typeText: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    type_text: d.typeText,
   }));
 
 export const marshalCreateEndpointRequestSchema: z.ZodType = z
@@ -1728,6 +2612,72 @@ export const marshalCustomTagSchema: z.ZodType = z
   .transform(d => ({
     key: d.key,
     value: d.value,
+  }));
+
+export const marshalDeleteDataVectorIndexRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    primaryKeys: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    primary_keys: d.primaryKeys,
+  }));
+
+export const marshalDeleteDataVectorIndexResponseSchema: z.ZodType = z
+  .object({
+    status: z.string().optional(),
+    result: z.lazy(() => marshalUpsertDeleteDataResultSchema).optional(),
+  })
+  .transform(d => ({
+    status: d.status,
+    result: d.result,
+  }));
+
+export const marshalDeleteEndpointRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteEndpointResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteVectorIndexRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteVectorIndexResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeltaSyncVectorIndexSpecSchema: z.ZodType = z
+  .object({
+    sourceTable: z.string().optional(),
+    embeddingSourceColumns: z
+      .array(z.lazy(() => marshalEmbeddingSourceColumnSchema))
+      .optional(),
+    embeddingVectorColumns: z
+      .array(z.lazy(() => marshalEmbeddingVectorColumnSchema))
+      .optional(),
+    pipelineType: z.string().optional(),
+    pipelineId: z.string().optional(),
+    embeddingWritebackTable: z.string().optional(),
+    columnsToSync: z.array(z.string()).optional(),
+    columnsToIndex: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    source_table: d.sourceTable,
+    embedding_source_columns: d.embeddingSourceColumns,
+    embedding_vector_columns: d.embeddingVectorColumns,
+    pipeline_type: d.pipelineType,
+    pipeline_id: d.pipelineId,
+    embedding_writeback_table: d.embeddingWritebackTable,
+    columns_to_sync: d.columnsToSync,
+    columns_to_index: d.columnsToIndex,
   }));
 
 export const marshalDeltaSyncVectorIndexSpecRequestSchema: z.ZodType = z
@@ -1797,11 +2747,177 @@ export const marshalEmbeddingSourceColumnSchema: z.ZodType = z
 export const marshalEmbeddingVectorColumnSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
-    embeddingDimension: z.number().optional(),
+    embeddingDimension: z.number().int().optional(),
   })
   .transform(d => ({
     name: d.name,
     embedding_dimension: d.embeddingDimension,
+  }));
+
+export const marshalEndpointSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    creator: z.string().optional(),
+    creationTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    endpointType: z.string().optional(),
+    lastUpdatedUser: z.string().optional(),
+    id: z.string().optional(),
+    endpointStatus: z.lazy(() => marshalEndpointStatusSchema).optional(),
+    numIndexes: z.number().int().optional(),
+    budgetPolicyId: z.string().optional(),
+    effectiveBudgetPolicyId: z.string().optional(),
+    customTags: z.array(z.lazy(() => marshalCustomTagSchema)).optional(),
+    scalingInfo: z.lazy(() => marshalEndpointScalingInfoSchema).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    creator: d.creator,
+    creation_timestamp: d.creationTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    endpoint_type: d.endpointType,
+    last_updated_user: d.lastUpdatedUser,
+    id: d.id,
+    endpoint_status: d.endpointStatus,
+    num_indexes: d.numIndexes,
+    budget_policy_id: d.budgetPolicyId,
+    effective_budget_policy_id: d.effectiveBudgetPolicyId,
+    custom_tags: d.customTags,
+    scaling_info: d.scalingInfo,
+  }));
+
+export const marshalEndpointScalingInfoSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+    requestedTargetQps: z.bigint().optional(),
+    estimatedCompletionTimestamp: z.bigint().optional(),
+    phase: z.string().optional(),
+    indexInitializationPercentage: z.number().int().optional(),
+    delayedReason: z.string().optional(),
+    targetQpsChangeAllowedAfterTimestamp: z.bigint().optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    requested_target_qps: d.requestedTargetQps,
+    estimated_completion_timestamp: d.estimatedCompletionTimestamp,
+    phase: d.phase,
+    index_initialization_percentage: d.indexInitializationPercentage,
+    delayed_reason: d.delayedReason,
+    target_qps_change_allowed_after_timestamp:
+      d.targetQpsChangeAllowedAfterTimestamp,
+  }));
+
+export const marshalEndpointStatusSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    message: d.message,
+  }));
+
+export const marshalFacetResultDataSchema: z.ZodType = z
+  .object({
+    facetRowCount: z.number().int().optional(),
+    facetArray: z.array(z.array(jsonValueSchema)).optional(),
+  })
+  .transform(d => ({
+    facet_row_count: d.facetRowCount,
+    facet_array: d.facetArray,
+  }));
+
+export const marshalFailedStatusSchema: z.ZodType = z
+  .object({
+    errorMessage: z.string().optional(),
+    lastProcessedCommitVersion: z.bigint().optional(),
+    lastProcessedCommitTimestamp: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    errorCode: z.string().optional(),
+  })
+  .transform(d => ({
+    error_message: d.errorMessage,
+    last_processed_commit_version: d.lastProcessedCommitVersion,
+    last_processed_commit_timestamp: d.lastProcessedCommitTimestamp,
+    error_code: d.errorCode,
+  }));
+
+export const marshalGetEndpointRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetVectorIndexRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    ensureRerankerCompatible: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    ensure_reranker_compatible: d.ensureRerankerCompatible,
+  }));
+
+export const marshalListEndpointResponseSchema: z.ZodType = z
+  .object({
+    endpoints: z.array(z.lazy(() => marshalEndpointSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    endpoints: d.endpoints,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListEndpointsRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+  }));
+
+export const marshalListValueSchema: z.ZodType = z
+  .object({
+    values: z.array(z.lazy(() => marshalValueSchema)).optional(),
+  })
+  .transform(d => ({
+    values: d.values,
+  }));
+
+export const marshalListVectorIndexRequestSchema: z.ZodType = z
+  .object({
+    endpointName: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    endpoint_name: d.endpointName,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListVectorIndexResponseSchema: z.ZodType = z
+  .object({
+    vectorIndexes: z
+      .array(z.lazy(() => marshalMiniVectorIndexSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    vector_indexes: d.vectorIndexes,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalMapStringValueEntrySchema: z.ZodType = z
+  .object({
+    key: z.string().optional(),
+    value: z.lazy(() => marshalValueSchema).optional(),
+  })
+  .transform(d => ({
+    key: d.key,
+    value: d.value,
   }));
 
 export const marshalMetricSchema: z.ZodType = z
@@ -1826,6 +2942,70 @@ export const marshalMetricLabelSchema: z.ZodType = z
     value: d.value,
   }));
 
+export const marshalMetricValueSchema: z.ZodType = z
+  .object({
+    timestamp: z.bigint().optional(),
+    value: z.number().optional(),
+  })
+  .transform(d => ({
+    timestamp: d.timestamp,
+    value: d.value,
+  }));
+
+export const marshalMetricValuesSchema: z.ZodType = z
+  .object({
+    metric: z.lazy(() => marshalMetricSchema).optional(),
+    values: z.array(z.lazy(() => marshalMetricValueSchema)).optional(),
+  })
+  .transform(d => ({
+    metric: d.metric,
+    values: d.values,
+  }));
+
+export const marshalMiniVectorIndexSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    endpointName: z.string().optional(),
+    primaryKey: z.string().optional(),
+    indexType: z.string().optional(),
+    indexSpec: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('directAccessIndexSpec'),
+          directAccessIndexSpec: z.lazy(
+            () => marshalDirectAccessVectorIndexSpecSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('deltaSyncIndexSpec'),
+          deltaSyncIndexSpec: z.lazy(
+            () => marshalDeltaSyncVectorIndexSpecSchema
+          ),
+        }),
+      ])
+      .optional(),
+    status: z.lazy(() => marshalVectorIndexStatusSchema).optional(),
+    creator: z.string().optional(),
+    indexSubtype: z.string().optional(),
+    endpointId: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    endpoint_name: d.endpointName,
+    primary_key: d.primaryKey,
+    index_type: d.indexType,
+    ...(d.indexSpec?.$case === 'directAccessIndexSpec' && {
+      direct_access_index_spec: d.indexSpec.directAccessIndexSpec,
+    }),
+    ...(d.indexSpec?.$case === 'deltaSyncIndexSpec' && {
+      delta_sync_index_spec: d.indexSpec.deltaSyncIndexSpec,
+    }),
+    status: d.status,
+    creator: d.creator,
+    index_subtype: d.indexSubtype,
+    endpoint_id: d.endpointId,
+  }));
+
 export const marshalPatchEndpointBudgetPolicyRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1834,6 +3014,16 @@ export const marshalPatchEndpointBudgetPolicyRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     budget_policy_id: d.budgetPolicyId,
+  }));
+
+export const marshalPatchEndpointBudgetPolicyResponseSchema: z.ZodType = z
+  .object({
+    budgetPolicyId: z.string().optional(),
+    effectiveBudgetPolicyId: z.string().optional(),
+  })
+  .transform(d => ({
+    budget_policy_id: d.budgetPolicyId,
+    effective_budget_policy_id: d.effectiveBudgetPolicyId,
   }));
 
 export const marshalPatchEndpointRequestSchema: z.ZodType = z
@@ -1861,7 +3051,7 @@ export const marshalQueryVectorIndexNextPageRequestSchema: z.ZodType = z
 export const marshalQueryVectorIndexRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
-    numResults: z.number().optional(),
+    numResults: z.number().int().optional(),
     columns: z.array(z.string()).optional(),
     filtersJson: z.string().optional(),
     queryVector: z.array(z.number()).optional(),
@@ -1890,6 +3080,20 @@ export const marshalQueryVectorIndexRequestSchema: z.ZodType = z
     facets: d.facets,
   }));
 
+export const marshalQueryVectorIndexResponseSchema: z.ZodType = z
+  .object({
+    manifest: z.lazy(() => marshalResultManifestSchema).optional(),
+    result: z.lazy(() => marshalResultDataSchema).optional(),
+    nextPageToken: z.string().optional(),
+    facetResult: z.lazy(() => marshalFacetResultDataSchema).optional(),
+  })
+  .transform(d => ({
+    manifest: d.manifest,
+    result: d.result,
+    next_page_token: d.nextPageToken,
+    facet_result: d.facetResult,
+  }));
+
 export const marshalRerankerConfigSchema: z.ZodType = z
   .object({
     model: z.string().optional(),
@@ -1911,6 +3115,30 @@ export const marshalRerankerConfig_RerankerParametersSchema: z.ZodType = z
     columns_to_rerank: d.columnsToRerank,
   }));
 
+export const marshalResultDataSchema: z.ZodType = z
+  .object({
+    rowCount: z.number().int().optional(),
+    dataArray: z.array(z.array(jsonValueSchema)).optional(),
+  })
+  .transform(d => ({
+    row_count: d.rowCount,
+    data_array: d.dataArray,
+  }));
+
+export const marshalResultManifestSchema: z.ZodType = z
+  .object({
+    columnCount: z.number().int().optional(),
+    columns: z.array(z.lazy(() => marshalColumnInfoSchema)).optional(),
+    facetColumnCount: z.number().int().optional(),
+    facetColumns: z.array(z.lazy(() => marshalColumnInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    column_count: d.columnCount,
+    columns: d.columns,
+    facet_column_count: d.facetColumnCount,
+    facet_columns: d.facetColumns,
+  }));
+
 export const marshalRetrieveUserVisibleMetricsRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1922,7 +3150,7 @@ export const marshalRetrieveUserVisibleMetricsRequestSchema: z.ZodType = z
       .any()
       .transform((d: Temporal.Instant) => d.toString())
       .optional(),
-    granularityInSeconds: z.number().optional(),
+    granularityInSeconds: z.number().int().optional(),
     metrics: z.array(z.lazy(() => marshalMetricSchema)).optional(),
     pageToken: z.string().optional(),
   })
@@ -1935,15 +3163,35 @@ export const marshalRetrieveUserVisibleMetricsRequestSchema: z.ZodType = z
     page_token: d.pageToken,
   }));
 
+export const marshalRetrieveUserVisibleMetricsResponseSchema: z.ZodType = z
+  .object({
+    metricValues: z.array(z.lazy(() => marshalMetricValuesSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    metric_values: d.metricValues,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalScanVectorIndexRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
-    numResults: z.number().optional(),
+    numResults: z.number().int().optional(),
     lastPrimaryKey: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
     num_results: d.numResults,
+    last_primary_key: d.lastPrimaryKey,
+  }));
+
+export const marshalScanVectorIndexResponseSchema: z.ZodType = z
+  .object({
+    data: z.array(z.lazy(() => marshalStructSchema)).optional(),
+    lastPrimaryKey: z.string().optional(),
+  })
+  .transform(d => ({
+    data: d.data,
     last_primary_key: d.lastPrimaryKey,
   }));
 
@@ -1963,6 +3211,14 @@ export const marshalStopEndpointRequestSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalStructSchema: z.ZodType = z
+  .object({
+    fields: z.array(z.lazy(() => marshalMapStringValueEntrySchema)).optional(),
+  })
+  .transform(d => ({
+    fields: d.fields,
+  }));
+
 export const marshalSyncVectorIndexRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1971,7 +3227,19 @@ export const marshalSyncVectorIndexRequestSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalSyncVectorIndexResponseSchema: z.ZodType = z.object({});
+
 export const marshalUpdateEndpointCustomTagsRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    customTags: z.array(z.lazy(() => marshalCustomTagSchema)).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    custom_tags: d.customTags,
+  }));
+
+export const marshalUpdateEndpointCustomTagsResponseSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
     customTags: z.array(z.lazy(() => marshalCustomTagSchema)).optional(),
@@ -1990,3 +3258,808 @@ export const marshalUpsertDataVectorIndexRequestSchema: z.ZodType = z
     name: d.name,
     inputs_json: d.inputsJson,
   }));
+
+export const marshalUpsertDataVectorIndexResponseSchema: z.ZodType = z
+  .object({
+    status: z.string().optional(),
+    result: z.lazy(() => marshalUpsertDeleteDataResultSchema).optional(),
+  })
+  .transform(d => ({
+    status: d.status,
+    result: d.result,
+  }));
+
+export const marshalUpsertDeleteDataResultSchema: z.ZodType = z
+  .object({
+    successRowCount: z.bigint().optional(),
+    failedPrimaryKeys: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    success_row_count: d.successRowCount,
+    failed_primary_keys: d.failedPrimaryKeys,
+  }));
+
+export const marshalValueSchema: z.ZodType = z
+  .object({
+    kind: z
+      .discriminatedUnion('$case', [
+        z.object({$case: z.literal('numberValue'), numberValue: z.number()}),
+        z.object({$case: z.literal('stringValue'), stringValue: z.string()}),
+        z.object({$case: z.literal('boolValue'), boolValue: z.boolean()}),
+        z.object({
+          $case: z.literal('structValue'),
+          structValue: z.lazy(() => marshalStructSchema),
+        }),
+        z.object({
+          $case: z.literal('listValue'),
+          listValue: z.lazy(() => marshalListValueSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.kind?.$case === 'numberValue' && {number_value: d.kind.numberValue}),
+    ...(d.kind?.$case === 'stringValue' && {string_value: d.kind.stringValue}),
+    ...(d.kind?.$case === 'boolValue' && {bool_value: d.kind.boolValue}),
+    ...(d.kind?.$case === 'structValue' && {struct_value: d.kind.structValue}),
+    ...(d.kind?.$case === 'listValue' && {list_value: d.kind.listValue}),
+  }));
+
+export const marshalVectorIndexSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    endpointName: z.string().optional(),
+    primaryKey: z.string().optional(),
+    indexType: z.string().optional(),
+    indexSpec: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('directAccessIndexSpec'),
+          directAccessIndexSpec: z.lazy(
+            () => marshalDirectAccessVectorIndexSpecSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('deltaSyncIndexSpec'),
+          deltaSyncIndexSpec: z.lazy(
+            () => marshalDeltaSyncVectorIndexSpecSchema
+          ),
+        }),
+      ])
+      .optional(),
+    status: z.lazy(() => marshalVectorIndexStatusSchema).optional(),
+    creator: z.string().optional(),
+    indexSubtype: z.string().optional(),
+    endpointId: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    endpoint_name: d.endpointName,
+    primary_key: d.primaryKey,
+    index_type: d.indexType,
+    ...(d.indexSpec?.$case === 'directAccessIndexSpec' && {
+      direct_access_index_spec: d.indexSpec.directAccessIndexSpec,
+    }),
+    ...(d.indexSpec?.$case === 'deltaSyncIndexSpec' && {
+      delta_sync_index_spec: d.indexSpec.deltaSyncIndexSpec,
+    }),
+    status: d.status,
+    creator: d.creator,
+    index_subtype: d.indexSubtype,
+    endpoint_id: d.endpointId,
+  }));
+
+export const marshalVectorIndexStatusSchema: z.ZodType = z
+  .object({
+    detailedState: z.string().optional(),
+    message: z.string().optional(),
+    indexedRowCount: z.bigint().optional(),
+    detailedStatus: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('failedStatus'),
+          failedStatus: z.lazy(() => marshalFailedStatusSchema),
+        }),
+      ])
+      .optional(),
+    ready: z.boolean().optional(),
+    indexUrl: z.string().optional(),
+  })
+  .transform(d => ({
+    detailed_state: d.detailedState,
+    message: d.message,
+    indexed_row_count: d.indexedRowCount,
+    ...(d.detailedStatus?.$case === 'failedStatus' && {
+      failed_status: d.detailedStatus.failedStatus,
+    }),
+    ready: d.ready,
+    index_url: d.indexUrl,
+  }));
+
+/** Converts ColumnInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnInfo): string =>
+    jsonBigint.stringify(marshalColumnInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ColumnInfo =>
+    unmarshalColumnInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateEndpointRequest): string =>
+    jsonBigint.stringify(marshalCreateEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateEndpointRequest =>
+    unmarshalCreateEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateVectorIndexRequest): string =>
+    jsonBigint.stringify(marshalCreateVectorIndexRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateVectorIndexRequest =>
+    unmarshalCreateVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CustomTag messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CustomTag): string =>
+    jsonBigint.stringify(marshalCustomTagSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CustomTag =>
+    unmarshalCustomTagSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteDataVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDataVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDataVectorIndexRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteDataVectorIndexRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteDataVectorIndexRequest =>
+    unmarshalDeleteDataVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteDataVectorIndexResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDataVectorIndexResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDataVectorIndexResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteDataVectorIndexResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteDataVectorIndexResponse =>
+    unmarshalDeleteDataVectorIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteEndpointRequest): string =>
+    jsonBigint.stringify(marshalDeleteEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteEndpointRequest =>
+    unmarshalDeleteEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteEndpointResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteEndpointResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteEndpointResponse): string =>
+    jsonBigint.stringify(marshalDeleteEndpointResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteEndpointResponse =>
+    unmarshalDeleteEndpointResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteVectorIndexRequest): string =>
+    jsonBigint.stringify(marshalDeleteVectorIndexRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteVectorIndexRequest =>
+    unmarshalDeleteVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteVectorIndexResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteVectorIndexResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteVectorIndexResponse): string =>
+    jsonBigint.stringify(marshalDeleteVectorIndexResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteVectorIndexResponse =>
+    unmarshalDeleteVectorIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeltaSyncVectorIndexSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeltaSyncVectorIndexSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeltaSyncVectorIndexSpec): string =>
+    jsonBigint.stringify(marshalDeltaSyncVectorIndexSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeltaSyncVectorIndexSpec =>
+    unmarshalDeltaSyncVectorIndexSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts DeltaSyncVectorIndexSpecRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeltaSyncVectorIndexSpecRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeltaSyncVectorIndexSpecRequest): string =>
+    jsonBigint.stringify(
+      marshalDeltaSyncVectorIndexSpecRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeltaSyncVectorIndexSpecRequest =>
+    unmarshalDeltaSyncVectorIndexSpecRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DirectAccessVectorIndexSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DirectAccessVectorIndexSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DirectAccessVectorIndexSpec): string =>
+    jsonBigint.stringify(
+      marshalDirectAccessVectorIndexSpecSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DirectAccessVectorIndexSpec =>
+    unmarshalDirectAccessVectorIndexSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts EmbeddingSourceColumn messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EmbeddingSourceColumn = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EmbeddingSourceColumn): string =>
+    jsonBigint.stringify(marshalEmbeddingSourceColumnSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EmbeddingSourceColumn =>
+    unmarshalEmbeddingSourceColumnSchema.parse(parseJson(json)),
+};
+
+/** Converts EmbeddingVectorColumn messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EmbeddingVectorColumn = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EmbeddingVectorColumn): string =>
+    jsonBigint.stringify(marshalEmbeddingVectorColumnSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EmbeddingVectorColumn =>
+    unmarshalEmbeddingVectorColumnSchema.parse(parseJson(json)),
+};
+
+/** Converts Endpoint messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Endpoint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Endpoint): string =>
+    jsonBigint.stringify(marshalEndpointSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Endpoint =>
+    unmarshalEndpointSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointScalingInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointScalingInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointScalingInfo): string =>
+    jsonBigint.stringify(marshalEndpointScalingInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointScalingInfo =>
+    unmarshalEndpointScalingInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointStatus): string =>
+    jsonBigint.stringify(marshalEndpointStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointStatus =>
+    unmarshalEndpointStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts FacetResultData messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FacetResultData = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FacetResultData): string =>
+    jsonBigint.stringify(marshalFacetResultDataSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FacetResultData =>
+    unmarshalFacetResultDataSchema.parse(parseJson(json)),
+};
+
+/** Converts FailedStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FailedStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FailedStatus): string =>
+    jsonBigint.stringify(marshalFailedStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FailedStatus =>
+    unmarshalFailedStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts GetEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetEndpointRequest): string =>
+    jsonBigint.stringify(marshalGetEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetEndpointRequest =>
+    unmarshalGetEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetVectorIndexRequest): string =>
+    jsonBigint.stringify(marshalGetVectorIndexRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetVectorIndexRequest =>
+    unmarshalGetVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListEndpointResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListEndpointResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListEndpointResponse): string =>
+    jsonBigint.stringify(marshalListEndpointResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListEndpointResponse =>
+    unmarshalListEndpointResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListEndpointsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListEndpointsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListEndpointsRequest): string =>
+    jsonBigint.stringify(marshalListEndpointsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListEndpointsRequest =>
+    unmarshalListEndpointsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListValue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListValue): string =>
+    jsonBigint.stringify(marshalListValueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListValue =>
+    unmarshalListValueSchema.parse(parseJson(json)),
+};
+
+/** Converts ListVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVectorIndexRequest): string =>
+    jsonBigint.stringify(marshalListVectorIndexRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListVectorIndexRequest =>
+    unmarshalListVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListVectorIndexResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVectorIndexResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVectorIndexResponse): string =>
+    jsonBigint.stringify(marshalListVectorIndexResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListVectorIndexResponse =>
+    unmarshalListVectorIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts MapStringValueEntry messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MapStringValueEntry = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MapStringValueEntry): string =>
+    jsonBigint.stringify(marshalMapStringValueEntrySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MapStringValueEntry =>
+    unmarshalMapStringValueEntrySchema.parse(parseJson(json)),
+};
+
+/** Converts Metric messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Metric = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Metric): string =>
+    jsonBigint.stringify(marshalMetricSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Metric =>
+    unmarshalMetricSchema.parse(parseJson(json)),
+};
+
+/** Converts MetricLabel messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetricLabel = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetricLabel): string =>
+    jsonBigint.stringify(marshalMetricLabelSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MetricLabel =>
+    unmarshalMetricLabelSchema.parse(parseJson(json)),
+};
+
+/** Converts MetricValue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetricValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetricValue): string =>
+    jsonBigint.stringify(marshalMetricValueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MetricValue =>
+    unmarshalMetricValueSchema.parse(parseJson(json)),
+};
+
+/** Converts MetricValues messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetricValues = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetricValues): string =>
+    jsonBigint.stringify(marshalMetricValuesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MetricValues =>
+    unmarshalMetricValuesSchema.parse(parseJson(json)),
+};
+
+/** Converts MiniVectorIndex messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MiniVectorIndex = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MiniVectorIndex): string =>
+    jsonBigint.stringify(marshalMiniVectorIndexSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MiniVectorIndex =>
+    unmarshalMiniVectorIndexSchema.parse(parseJson(json)),
+};
+
+/** Converts PatchEndpointBudgetPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PatchEndpointBudgetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PatchEndpointBudgetPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalPatchEndpointBudgetPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PatchEndpointBudgetPolicyRequest =>
+    unmarshalPatchEndpointBudgetPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts PatchEndpointBudgetPolicyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PatchEndpointBudgetPolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PatchEndpointBudgetPolicyResponse): string =>
+    jsonBigint.stringify(
+      marshalPatchEndpointBudgetPolicyResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PatchEndpointBudgetPolicyResponse =>
+    unmarshalPatchEndpointBudgetPolicyResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts PatchEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PatchEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PatchEndpointRequest): string =>
+    jsonBigint.stringify(marshalPatchEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PatchEndpointRequest =>
+    unmarshalPatchEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts QueryVectorIndexNextPageRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryVectorIndexNextPageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryVectorIndexNextPageRequest): string =>
+    jsonBigint.stringify(
+      marshalQueryVectorIndexNextPageRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): QueryVectorIndexNextPageRequest =>
+    unmarshalQueryVectorIndexNextPageRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts QueryVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryVectorIndexRequest): string =>
+    jsonBigint.stringify(marshalQueryVectorIndexRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): QueryVectorIndexRequest =>
+    unmarshalQueryVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts QueryVectorIndexResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryVectorIndexResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryVectorIndexResponse): string =>
+    jsonBigint.stringify(marshalQueryVectorIndexResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): QueryVectorIndexResponse =>
+    unmarshalQueryVectorIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts RerankerConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RerankerConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RerankerConfig): string =>
+    jsonBigint.stringify(marshalRerankerConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RerankerConfig =>
+    unmarshalRerankerConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts RerankerConfig_RerankerParameters messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RerankerConfig_RerankerParameters = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RerankerConfig_RerankerParameters): string =>
+    jsonBigint.stringify(
+      marshalRerankerConfig_RerankerParametersSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RerankerConfig_RerankerParameters =>
+    unmarshalRerankerConfig_RerankerParametersSchema.parse(parseJson(json)),
+};
+
+/** Converts ResultData messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResultData = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResultData): string =>
+    jsonBigint.stringify(marshalResultDataSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResultData =>
+    unmarshalResultDataSchema.parse(parseJson(json)),
+};
+
+/** Converts ResultManifest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResultManifest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResultManifest): string =>
+    jsonBigint.stringify(marshalResultManifestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResultManifest =>
+    unmarshalResultManifestSchema.parse(parseJson(json)),
+};
+
+/** Converts RetrieveUserVisibleMetricsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RetrieveUserVisibleMetricsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RetrieveUserVisibleMetricsRequest): string =>
+    jsonBigint.stringify(
+      marshalRetrieveUserVisibleMetricsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RetrieveUserVisibleMetricsRequest =>
+    unmarshalRetrieveUserVisibleMetricsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RetrieveUserVisibleMetricsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RetrieveUserVisibleMetricsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RetrieveUserVisibleMetricsResponse): string =>
+    jsonBigint.stringify(
+      marshalRetrieveUserVisibleMetricsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RetrieveUserVisibleMetricsResponse =>
+    unmarshalRetrieveUserVisibleMetricsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ScanVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ScanVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ScanVectorIndexRequest): string =>
+    jsonBigint.stringify(marshalScanVectorIndexRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ScanVectorIndexRequest =>
+    unmarshalScanVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ScanVectorIndexResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ScanVectorIndexResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ScanVectorIndexResponse): string =>
+    jsonBigint.stringify(marshalScanVectorIndexResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ScanVectorIndexResponse =>
+    unmarshalScanVectorIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts StartEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartEndpointRequest): string =>
+    jsonBigint.stringify(marshalStartEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StartEndpointRequest =>
+    unmarshalStartEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts StopEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StopEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StopEndpointRequest): string =>
+    jsonBigint.stringify(marshalStopEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StopEndpointRequest =>
+    unmarshalStopEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Struct messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Struct = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Struct): string =>
+    jsonBigint.stringify(marshalStructSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Struct =>
+    unmarshalStructSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncVectorIndexRequest): string =>
+    jsonBigint.stringify(marshalSyncVectorIndexRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncVectorIndexRequest =>
+    unmarshalSyncVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncVectorIndexResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncVectorIndexResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncVectorIndexResponse): string =>
+    jsonBigint.stringify(marshalSyncVectorIndexResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncVectorIndexResponse =>
+    unmarshalSyncVectorIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateEndpointCustomTagsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateEndpointCustomTagsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateEndpointCustomTagsRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateEndpointCustomTagsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateEndpointCustomTagsRequest =>
+    unmarshalUpdateEndpointCustomTagsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateEndpointCustomTagsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateEndpointCustomTagsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateEndpointCustomTagsResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateEndpointCustomTagsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateEndpointCustomTagsResponse =>
+    unmarshalUpdateEndpointCustomTagsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpsertDataVectorIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpsertDataVectorIndexRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpsertDataVectorIndexRequest): string =>
+    jsonBigint.stringify(
+      marshalUpsertDataVectorIndexRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpsertDataVectorIndexRequest =>
+    unmarshalUpsertDataVectorIndexRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpsertDataVectorIndexResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpsertDataVectorIndexResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpsertDataVectorIndexResponse): string =>
+    jsonBigint.stringify(
+      marshalUpsertDataVectorIndexResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpsertDataVectorIndexResponse =>
+    unmarshalUpsertDataVectorIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpsertDeleteDataResult messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpsertDeleteDataResult = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpsertDeleteDataResult): string =>
+    jsonBigint.stringify(marshalUpsertDeleteDataResultSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpsertDeleteDataResult =>
+    unmarshalUpsertDeleteDataResultSchema.parse(parseJson(json)),
+};
+
+/** Converts Value messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Value = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Value): string =>
+    jsonBigint.stringify(marshalValueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Value =>
+    unmarshalValueSchema.parse(parseJson(json)),
+};
+
+/** Converts VectorIndex messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const VectorIndex = {
+  /** Returns the JSON of the message. */
+  toJson: (message: VectorIndex): string =>
+    jsonBigint.stringify(marshalVectorIndexSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): VectorIndex =>
+    unmarshalVectorIndexSchema.parse(parseJson(json)),
+};
+
+/** Converts VectorIndexStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const VectorIndexStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: VectorIndexStatus): string =>
+    jsonBigint.stringify(marshalVectorIndexStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): VectorIndexStatus =>
+    unmarshalVectorIndexStatusSchema.parse(parseJson(json)),
+};

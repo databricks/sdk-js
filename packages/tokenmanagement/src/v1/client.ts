@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -58,6 +59,7 @@ export class TokenManagementClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -75,7 +77,7 @@ export class TokenManagementClient {
     req: CreateOnBehalfOfTokenRequest,
     options?: CallOptions
   ): Promise<CreateOnBehalfOfTokenResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/token-management/on-behalf-of/tokens`;
     const body = marshalRequest(req, marshalCreateOnBehalfOfTokenRequestSchema);
     let resp: CreateOnBehalfOfTokenResponse | undefined;
@@ -95,7 +97,7 @@ export class TokenManagementClient {
         unmarshalCreateOnBehalfOfTokenResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -107,8 +109,8 @@ export class TokenManagementClient {
     req: RevokeTokenRequest,
     options?: CallOptions
   ): Promise<RevokeTokenResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/token-management/tokens/${req.tokenId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/token-management/tokens/${encodePathVariable(req.tokenId ?? '')}`;
     let resp: RevokeTokenResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -123,7 +125,7 @@ export class TokenManagementClient {
       });
       resp = parseResponse(respBody, unmarshalRevokeTokenResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -135,8 +137,8 @@ export class TokenManagementClient {
     req: GetTokenRequest,
     options?: CallOptions
   ): Promise<GetTokenResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/token-management/tokens/${req.tokenId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/token-management/tokens/${encodePathVariable(req.tokenId ?? '')}`;
     let resp: GetTokenResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -151,7 +153,7 @@ export class TokenManagementClient {
       });
       resp = parseResponse(respBody, unmarshalGetTokenResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -163,7 +165,7 @@ export class TokenManagementClient {
     req: ListTokensRequest,
     options?: CallOptions
   ): Promise<ListTokensResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/token-management/tokens`;
     const params = new URLSearchParams();
     if (req.createdById !== undefined) {
@@ -172,6 +174,7 @@ export class TokenManagementClient {
     if (req.createdByUsername !== undefined) {
       params.append('created_by_username', req.createdByUsername);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListTokensResponse | undefined;
@@ -188,7 +191,7 @@ export class TokenManagementClient {
       });
       resp = parseResponse(respBody, unmarshalListTokensResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -200,8 +203,8 @@ export class TokenManagementClient {
     req: UpdateTokenRequest,
     options?: CallOptions
   ): Promise<AdminTokenInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/token-management/tokens/${req.token?.tokenId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/token-management/tokens/${encodePathVariable(req.token?.tokenId ?? '')}`;
     const body = marshalRequest(req, marshalUpdateTokenRequestSchema);
     let resp: AdminTokenInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -217,7 +220,7 @@ export class TokenManagementClient {
       });
       resp = parseResponse(respBody, unmarshalAdminTokenInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

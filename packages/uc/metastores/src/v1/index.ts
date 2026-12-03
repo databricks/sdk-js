@@ -6,9 +6,8 @@
 
 export {MetastoresClient} from './client';
 
-export {DeltaSharingScope_Enum} from './model';
-
-export type {
+export {
+  DeltaSharingScope_Enum,
   AccountsCreateMetastoreAssignmentRequest,
   AccountsCreateMetastoreAssignmentResponse,
   AccountsCreateMetastoreRequest,

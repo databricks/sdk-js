@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ProvisioningPhase = {
@@ -1037,16 +1080,92 @@ export interface UpdateDatabaseInstanceRequest {
 }
 
 export interface UpdateSyncedDatabaseTableRequest {
-  /** Note that updating a synced database table is not yet supported. */
+  /** The synced database table and requested spec values. */
   syncedTable?: SyncedDatabaseTable | undefined;
-  /** The list of fields to update. Setting this field is not yet supported. */
+  /** The list of fields to update. Updatable paths include spec.accelerated_sync and *. */
   updateMask?: FieldMask<SyncedDatabaseTable> | undefined;
 }
 
+export const unmarshalCreateDatabaseCatalogRequestSchema: z.ZodType<CreateDatabaseCatalogRequest> =
+  z
+    .object({
+      catalog: z
+        .lazy(() => unmarshalDatabaseCatalogSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      catalog: d.catalog,
+    }));
+
+export const unmarshalCreateDatabaseInstanceRequestSchema: z.ZodType<CreateDatabaseInstanceRequest> =
+  z
+    .object({
+      database_instance: z
+        .lazy(() => unmarshalDatabaseInstanceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      databaseInstance: d.database_instance,
+    }));
+
+export const unmarshalCreateDatabaseInstanceRoleRequestSchema: z.ZodType<CreateDatabaseInstanceRoleRequest> =
+  z
+    .object({
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      database_instance_role: z
+        .lazy(() => unmarshalDatabaseInstanceRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      database_instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instanceName: d.instance_name,
+      databaseInstanceRole: d.database_instance_role,
+      databaseInstanceName: d.database_instance_name,
+    }));
+
+export const unmarshalCreateDatabaseTableRequestSchema: z.ZodType<CreateDatabaseTableRequest> =
+  z
+    .object({
+      table: z
+        .lazy(() => unmarshalDatabaseTableSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      table: d.table,
+    }));
+
+export const unmarshalCreateSyncedDatabaseTableRequestSchema: z.ZodType<CreateSyncedDatabaseTableRequest> =
+  z
+    .object({
+      synced_table: z
+        .lazy(() => unmarshalSyncedDatabaseTableSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      syncedTable: d.synced_table,
+    }));
+
 export const unmarshalCustomTagSchema: z.ZodType<CustomTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1055,11 +1174,26 @@ export const unmarshalCustomTagSchema: z.ZodType<CustomTag> = z
 
 export const unmarshalDatabaseCatalogSchema: z.ZodType<DatabaseCatalog> = z
   .object({
-    name: z.string().optional(),
-    database_instance_name: z.string().optional(),
-    database_name: z.string().optional(),
-    uid: z.string().optional(),
-    create_database_if_not_exists: z.boolean().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    database_instance_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    database_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    uid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    create_database_if_not_exists: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1072,11 +1206,15 @@ export const unmarshalDatabaseCatalogSchema: z.ZodType<DatabaseCatalog> = z
 export const unmarshalDatabaseCredentialSchema: z.ZodType<DatabaseCredential> =
   z
     .object({
-      token: z.string().optional(),
+      token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       expiration_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       token: d.token,
@@ -1085,42 +1223,115 @@ export const unmarshalDatabaseCredentialSchema: z.ZodType<DatabaseCredential> =
 
 export const unmarshalDatabaseInstanceSchema: z.ZodType<DatabaseInstance> = z
   .object({
-    uid: z.string().optional(),
-    name: z.string().optional(),
-    creator: z.string().optional(),
-    read_write_dns: z.string().optional(),
+    uid: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    read_write_dns: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    state: z.string().optional(),
-    pg_version: z.string().optional(),
-    capacity: z.string().optional(),
-    effective_capacity: z.string().optional(),
-    stopped: z.boolean().optional(),
-    effective_stopped: z.boolean().optional(),
-    node_count: z.number().optional(),
-    effective_node_count: z.number().optional(),
-    enable_readable_secondaries: z.boolean().optional(),
-    effective_enable_readable_secondaries: z.boolean().optional(),
-    read_only_dns: z.string().optional(),
-    retention_window_in_days: z.number().optional(),
-    effective_retention_window_in_days: z.number().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pg_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    capacity: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_capacity: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    stopped: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_stopped: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    node_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_node_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_readable_secondaries: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_enable_readable_secondaries: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    read_only_dns: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    retention_window_in_days: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_retention_window_in_days: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     parent_instance_ref: z
       .lazy(() => unmarshalDatabaseInstanceRefSchema)
       .nullish()
       .transform(v => v ?? undefined),
     child_instance_refs: z
       .array(z.lazy(() => unmarshalDatabaseInstanceRefSchema))
-      .optional(),
-    enable_pg_native_login: z.boolean().optional(),
-    effective_enable_pg_native_login: z.boolean().optional(),
-    usage_policy_id: z.string().optional(),
-    effective_usage_policy_id: z.string().optional(),
-    custom_tags: z.array(z.lazy(() => unmarshalCustomTagSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_pg_native_login: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_enable_pg_native_login: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_usage_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_tags: z
+      .array(z.lazy(() => unmarshalCustomTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_custom_tags: z
       .array(z.lazy(() => unmarshalCustomTagSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     uid: d.uid,
@@ -1154,14 +1365,27 @@ export const unmarshalDatabaseInstanceSchema: z.ZodType<DatabaseInstance> = z
 export const unmarshalDatabaseInstanceRefSchema: z.ZodType<DatabaseInstanceRef> =
   z
     .object({
-      uid: z.string().optional(),
-      name: z.string().optional(),
-      lsn: z.string().optional(),
-      effective_lsn: z.string().optional(),
+      uid: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      lsn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_lsn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       branch_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       uid: d.uid,
@@ -1174,9 +1398,18 @@ export const unmarshalDatabaseInstanceRefSchema: z.ZodType<DatabaseInstanceRef> 
 export const unmarshalDatabaseInstanceRoleSchema: z.ZodType<DatabaseInstanceRole> =
   z
     .object({
-      name: z.string().optional(),
-      identity_type: z.string().optional(),
-      membership_role: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      identity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      membership_role: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       attributes: z
         .lazy(() => unmarshalDatabaseInstanceRole_AttributesSchema)
         .nullish()
@@ -1185,7 +1418,10 @@ export const unmarshalDatabaseInstanceRoleSchema: z.ZodType<DatabaseInstanceRole
         .lazy(() => unmarshalDatabaseInstanceRole_AttributesSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      instance_name: z.string().optional(),
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1200,9 +1436,18 @@ export const unmarshalDatabaseInstanceRoleSchema: z.ZodType<DatabaseInstanceRole
 export const unmarshalDatabaseInstanceRole_AttributesSchema: z.ZodType<DatabaseInstanceRole_Attributes> =
   z
     .object({
-      createdb: z.boolean().optional(),
-      createrole: z.boolean().optional(),
-      bypassrls: z.boolean().optional(),
+      createdb: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      createrole: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      bypassrls: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       createdb: d.createdb,
@@ -1212,9 +1457,18 @@ export const unmarshalDatabaseInstanceRole_AttributesSchema: z.ZodType<DatabaseI
 
 export const unmarshalDatabaseTableSchema: z.ZodType<DatabaseTable> = z
   .object({
-    name: z.string().optional(),
-    database_instance_name: z.string().optional(),
-    logical_database_name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    database_instance_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    logical_database_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1222,21 +1476,235 @@ export const unmarshalDatabaseTableSchema: z.ZodType<DatabaseTable> = z
     logicalDatabaseName: d.logical_database_name,
   }));
 
+export const unmarshalDeleteDatabaseCatalogRequestSchema: z.ZodType<DeleteDatabaseCatalogRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteDatabaseInstanceRequestSchema: z.ZodType<DeleteDatabaseInstanceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      purge: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      force: d.force,
+      purge: d.purge,
+    }));
+
+export const unmarshalDeleteDatabaseInstanceRoleRequestSchema: z.ZodType<DeleteDatabaseInstanceRoleRequest> =
+  z
+    .object({
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      reassign_owned_to: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allow_missing: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instanceName: d.instance_name,
+      name: d.name,
+      reassignOwnedTo: d.reassign_owned_to,
+      allowMissing: d.allow_missing,
+    }));
+
+export const unmarshalDeleteDatabaseTableRequestSchema: z.ZodType<DeleteDatabaseTableRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteSyncedDatabaseTableRequestSchema: z.ZodType<DeleteSyncedDatabaseTableRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      purge_data: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      purgeData: d.purge_data,
+    }));
+
 export const unmarshalDeltaTableSyncInfoSchema: z.ZodType<DeltaTableSyncInfo> =
   z
     .object({
       delta_commit_version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       delta_commit_timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       deltaCommitVersion: d.delta_commit_version,
       deltaCommitTimestamp: d.delta_commit_timestamp,
+    }));
+
+export const unmarshalFindDatabaseInstanceByUidRequestSchema: z.ZodType<FindDatabaseInstanceByUidRequest> =
+  z
+    .object({
+      uid: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      uid: d.uid,
+    }));
+
+export const unmarshalGenerateDatabaseCredentialRequestSchema: z.ZodType<GenerateDatabaseCredentialRequest> =
+  z
+    .object({
+      request_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      claims: z
+        .array(z.lazy(() => unmarshalRequestedClaimsSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      requestId: d.request_id,
+      instanceNames: d.instance_names,
+      claims: d.claims,
+    }));
+
+export const unmarshalGetDatabaseCatalogRequestSchema: z.ZodType<GetDatabaseCatalogRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetDatabaseInstanceRequestSchema: z.ZodType<GetDatabaseInstanceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetDatabaseInstanceRoleRequestSchema: z.ZodType<GetDatabaseInstanceRoleRequest> =
+  z
+    .object({
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instanceName: d.instance_name,
+      name: d.name,
+    }));
+
+export const unmarshalGetDatabaseTableRequestSchema: z.ZodType<GetDatabaseTableRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetSyncedDatabaseTableRequestSchema: z.ZodType<GetSyncedDatabaseTableRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalListDatabaseCatalogsRequestSchema: z.ZodType<ListDatabaseCatalogsRequest> =
+  z
+    .object({
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instanceName: d.instance_name,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListDatabaseCatalogsResponseSchema: z.ZodType<ListDatabaseCatalogsResponse> =
@@ -1244,12 +1712,39 @@ export const unmarshalListDatabaseCatalogsResponseSchema: z.ZodType<ListDatabase
     .object({
       database_catalogs: z
         .array(z.lazy(() => unmarshalDatabaseCatalogSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       databaseCatalogs: d.database_catalogs,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListDatabaseInstanceRolesRequestSchema: z.ZodType<ListDatabaseInstanceRolesRequest> =
+  z
+    .object({
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instanceName: d.instance_name,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListDatabaseInstanceRolesResponseSchema: z.ZodType<ListDatabaseInstanceRolesResponse> =
@@ -1257,12 +1752,34 @@ export const unmarshalListDatabaseInstanceRolesResponseSchema: z.ZodType<ListDat
     .object({
       database_instance_roles: z
         .array(z.lazy(() => unmarshalDatabaseInstanceRoleSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       databaseInstanceRoles: d.database_instance_roles,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListDatabaseInstancesRequestSchema: z.ZodType<ListDatabaseInstancesRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListDatabaseInstancesResponseSchema: z.ZodType<ListDatabaseInstancesResponse> =
@@ -1270,12 +1787,39 @@ export const unmarshalListDatabaseInstancesResponseSchema: z.ZodType<ListDatabas
     .object({
       database_instances: z
         .array(z.lazy(() => unmarshalDatabaseInstanceSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       databaseInstances: d.database_instances,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListSyncedDatabaseTablesRequestSchema: z.ZodType<ListSyncedDatabaseTablesRequest> =
+  z
+    .object({
+      instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instanceName: d.instance_name,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListSyncedDatabaseTablesResponseSchema: z.ZodType<ListSyncedDatabaseTablesResponse> =
@@ -1283,8 +1827,12 @@ export const unmarshalListSyncedDatabaseTablesResponseSchema: z.ZodType<ListSync
     .object({
       synced_tables: z
         .array(z.lazy(() => unmarshalSyncedDatabaseTableSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       syncedTables: d.synced_tables,
@@ -1293,9 +1841,18 @@ export const unmarshalListSyncedDatabaseTablesResponseSchema: z.ZodType<ListSync
 
 export const unmarshalNewPipelineSpecSchema: z.ZodType<NewPipelineSpec> = z
   .object({
-    storage_catalog: z.string().optional(),
-    storage_schema: z.string().optional(),
-    budget_policy_id: z.string().optional(),
+    storage_catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    budget_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     storageCatalog: d.storage_catalog,
@@ -1303,19 +1860,85 @@ export const unmarshalNewPipelineSpecSchema: z.ZodType<NewPipelineSpec> = z
     budgetPolicyId: d.budget_policy_id,
   }));
 
+export const unmarshalProvisioningInfoSchema: z.ZodType<ProvisioningInfo> =
+  z.object({});
+
+export const unmarshalRequestedClaimsSchema: z.ZodType<RequestedClaims> = z
+  .object({
+    permission_set: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    resources: z
+      .array(z.lazy(() => unmarshalRequestedResourceSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    permissionSet: d.permission_set,
+    resources: d.resources,
+  }));
+
+export const unmarshalRequestedResourceSchema: z.ZodType<RequestedResource> = z
+  .object({
+    unspecified_resource_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .refine(
+    d =>
+      [d.unspecified_resource_name, d.table_name].filter(v => v !== undefined)
+        .length <= 1,
+    {message: 'RequestedResource.ResourceName: multiple oneof members set'}
+  )
+  .transform(d => ({
+    resourceName:
+      d.unspecified_resource_name !== undefined
+        ? {
+            $case: 'unspecifiedResourceName' as const,
+            unspecifiedResourceName: d.unspecified_resource_name,
+          }
+        : d.table_name !== undefined
+          ? {$case: 'tableName' as const, tableName: d.table_name}
+          : undefined,
+  }));
+
 export const unmarshalSyncedDatabaseTableSchema: z.ZodType<SyncedDatabaseTable> =
   z
     .object({
-      name: z.string().optional(),
-      database_instance_name: z.string().optional(),
-      effective_database_instance_name: z.string().optional(),
-      logical_database_name: z.string().optional(),
-      effective_logical_database_name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      database_instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_database_instance_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      logical_database_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_logical_database_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       spec: z
         .lazy(() => unmarshalSyncedTableSpecSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      unity_catalog_provisioning_state: z.string().optional(),
+      unity_catalog_provisioning_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       data_synchronization_status: z
         .lazy(() => unmarshalSyncedTableStatusSchema)
         .nullish()
@@ -1336,13 +1959,15 @@ export const unmarshalSyncedTableContinuousUpdateStatusSchema: z.ZodType<SyncedT
   z
     .object({
       last_processed_commit_version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       initial_pipeline_sync_progress: z
         .lazy(() => unmarshalSyncedTablePipelineProgressSchema)
         .nullish()
@@ -1358,13 +1983,15 @@ export const unmarshalSyncedTableFailedStatusSchema: z.ZodType<SyncedTableFailed
   z
     .object({
       last_processed_commit_version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       lastProcessedCommitVersion: d.last_processed_commit_version,
@@ -1375,20 +2002,34 @@ export const unmarshalSyncedTablePipelineProgressSchema: z.ZodType<SyncedTablePi
   z
     .object({
       latest_version_currently_processing: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       synced_row_count: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       total_row_count: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      sync_progress_completion: z.number().optional(),
-      estimated_completion_time_seconds: z.number().optional(),
-      provisioning_phase: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      sync_progress_completion: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      estimated_completion_time_seconds: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      provisioning_phase: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       latestVersionCurrentlyProcessing: d.latest_version_currently_processing,
@@ -1405,14 +2046,17 @@ export const unmarshalSyncedTablePositionSchema: z.ZodType<SyncedTablePosition> 
       sync_start_timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       sync_end_timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       delta_table_sync_info: z
         .lazy(() => unmarshalDeltaTableSyncInfoSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       syncStartTimestamp: d.sync_start_timestamp,
@@ -1440,20 +2084,42 @@ export const unmarshalSyncedTableProvisioningStatusSchema: z.ZodType<SyncedTable
 
 export const unmarshalSyncedTableSpecSchema: z.ZodType<SyncedTableSpec> = z
   .object({
-    scheduling_policy: z.string().optional(),
-    source_table_full_name: z.string().optional(),
-    primary_key_columns: z.array(z.string()).optional(),
-    timeseries_key: z.string().optional(),
-    existing_pipeline_id: z.string().optional(),
-    create_database_objects_if_missing: z.boolean().optional(),
+    scheduling_policy: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source_table_full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    primary_key_columns: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    timeseries_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    existing_pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    create_database_objects_if_missing: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     new_pipeline_spec: z
       .lazy(() => unmarshalNewPipelineSpecSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    accelerated_sync: z.boolean().optional(),
+    accelerated_sync: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     type_overrides: z
       .array(z.lazy(() => unmarshalSyncedTableSpec_TypeOverrideSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     schedulingPolicy: d.scheduling_policy,
@@ -1471,9 +2137,19 @@ export const unmarshalSyncedTableSpecSchema: z.ZodType<SyncedTableSpec> = z
 export const unmarshalSyncedTableSpec_TypeOverrideSchema: z.ZodType<SyncedTableSpec_TypeOverride> =
   z
     .object({
-      column_name: z.string().optional(),
-      pg_type: z.string().optional(),
-      size: z.number().optional(),
+      column_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      pg_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       columnName: d.column_name,
@@ -1483,21 +2159,34 @@ export const unmarshalSyncedTableSpec_TypeOverrideSchema: z.ZodType<SyncedTableS
 
 export const unmarshalSyncedTableStatusSchema: z.ZodType<SyncedTableStatus> = z
   .object({
-    detailed_state: z.string().optional(),
-    message: z.string().optional(),
+    detailed_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     provisioning_status: z
       .lazy(() => unmarshalSyncedTableProvisioningStatusSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     continuous_update_status: z
       .lazy(() => unmarshalSyncedTableContinuousUpdateStatusSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     triggered_update_status: z
       .lazy(() => unmarshalSyncedTableTriggeredUpdateStatusSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     failed_status: z
       .lazy(() => unmarshalSyncedTableFailedStatusSchema)
-      .optional(),
-    pipeline_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_sync: z
       .lazy(() => unmarshalSyncedTablePositionSchema)
       .nullish()
@@ -1543,13 +2232,15 @@ export const unmarshalSyncedTableTriggeredUpdateStatusSchema: z.ZodType<SyncedTa
   z
     .object({
       last_processed_commit_version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       timestamp: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       triggered_update_progress: z
         .lazy(() => unmarshalSyncedTablePipelineProgressSchema)
         .nullish()
@@ -1560,6 +2251,118 @@ export const unmarshalSyncedTableTriggeredUpdateStatusSchema: z.ZodType<SyncedTa
       timestamp: d.timestamp,
       triggeredUpdateProgress: d.triggered_update_progress,
     }));
+
+export const unmarshalUpdateDatabaseCatalogRequestSchema: z.ZodType<UpdateDatabaseCatalogRequest> =
+  z
+    .object({
+      database_catalog: z
+        .lazy(() => unmarshalDatabaseCatalogSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<DatabaseCatalog>(s, databaseCatalogFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      databaseCatalog: d.database_catalog,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateDatabaseInstanceRequestSchema: z.ZodType<UpdateDatabaseInstanceRequest> =
+  z
+    .object({
+      database_instance: z
+        .lazy(() => unmarshalDatabaseInstanceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<DatabaseInstance>(
+            s,
+            databaseInstanceFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      databaseInstance: d.database_instance,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateSyncedDatabaseTableRequestSchema: z.ZodType<UpdateSyncedDatabaseTableRequest> =
+  z
+    .object({
+      synced_table: z
+        .lazy(() => unmarshalSyncedDatabaseTableSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<SyncedDatabaseTable>(
+            s,
+            syncedDatabaseTableFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      syncedTable: d.synced_table,
+      updateMask: d.update_mask,
+    }));
+
+export const marshalCreateDatabaseCatalogRequestSchema: z.ZodType = z
+  .object({
+    catalog: z.lazy(() => marshalDatabaseCatalogSchema).optional(),
+  })
+  .transform(d => ({
+    catalog: d.catalog,
+  }));
+
+export const marshalCreateDatabaseInstanceRequestSchema: z.ZodType = z
+  .object({
+    databaseInstance: z.lazy(() => marshalDatabaseInstanceSchema).optional(),
+  })
+  .transform(d => ({
+    database_instance: d.databaseInstance,
+  }));
+
+export const marshalCreateDatabaseInstanceRoleRequestSchema: z.ZodType = z
+  .object({
+    instanceName: z.string().optional(),
+    databaseInstanceRole: z
+      .lazy(() => marshalDatabaseInstanceRoleSchema)
+      .optional(),
+    databaseInstanceName: z.string().optional(),
+  })
+  .transform(d => ({
+    instance_name: d.instanceName,
+    database_instance_role: d.databaseInstanceRole,
+    database_instance_name: d.databaseInstanceName,
+  }));
+
+export const marshalCreateDatabaseTableRequestSchema: z.ZodType = z
+  .object({
+    table: z.lazy(() => marshalDatabaseTableSchema).optional(),
+  })
+  .transform(d => ({
+    table: d.table,
+  }));
+
+export const marshalCreateSyncedDatabaseTableRequestSchema: z.ZodType = z
+  .object({
+    syncedTable: z.lazy(() => marshalSyncedDatabaseTableSchema).optional(),
+  })
+  .transform(d => ({
+    synced_table: d.syncedTable,
+  }));
 
 export const marshalCustomTagSchema: z.ZodType = z
   .object({
@@ -1587,6 +2390,19 @@ export const marshalDatabaseCatalogSchema: z.ZodType = z
     create_database_if_not_exists: d.createDatabaseIfNotExists,
   }));
 
+export const marshalDatabaseCredentialSchema: z.ZodType = z
+  .object({
+    token: z.string().optional(),
+    expirationTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    token: d.token,
+    expiration_time: d.expirationTime,
+  }));
+
 export const marshalDatabaseInstanceSchema: z.ZodType = z
   .object({
     uid: z.string().optional(),
@@ -1603,13 +2419,13 @@ export const marshalDatabaseInstanceSchema: z.ZodType = z
     effectiveCapacity: z.string().optional(),
     stopped: z.boolean().optional(),
     effectiveStopped: z.boolean().optional(),
-    nodeCount: z.number().optional(),
-    effectiveNodeCount: z.number().optional(),
+    nodeCount: z.number().int().optional(),
+    effectiveNodeCount: z.number().int().optional(),
     enableReadableSecondaries: z.boolean().optional(),
     effectiveEnableReadableSecondaries: z.boolean().optional(),
     readOnlyDns: z.string().optional(),
-    retentionWindowInDays: z.number().optional(),
-    effectiveRetentionWindowInDays: z.number().optional(),
+    retentionWindowInDays: z.number().int().optional(),
+    effectiveRetentionWindowInDays: z.number().int().optional(),
     parentInstanceRef: z
       .lazy(() => marshalDatabaseInstanceRefSchema)
       .optional(),
@@ -1720,6 +2536,58 @@ export const marshalDatabaseTableSchema: z.ZodType = z
     logical_database_name: d.logicalDatabaseName,
   }));
 
+export const marshalDeleteDatabaseCatalogRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteDatabaseInstanceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    force: z.boolean().optional(),
+    purge: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    force: d.force,
+    purge: d.purge,
+  }));
+
+export const marshalDeleteDatabaseInstanceRoleRequestSchema: z.ZodType = z
+  .object({
+    instanceName: z.string().optional(),
+    name: z.string().optional(),
+    reassignOwnedTo: z.string().optional(),
+    allowMissing: z.boolean().optional(),
+  })
+  .transform(d => ({
+    instance_name: d.instanceName,
+    name: d.name,
+    reassign_owned_to: d.reassignOwnedTo,
+    allow_missing: d.allowMissing,
+  }));
+
+export const marshalDeleteDatabaseTableRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteSyncedDatabaseTableRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    purgeData: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    purge_data: d.purgeData,
+  }));
+
 export const marshalDeltaTableSyncInfoSchema: z.ZodType = z
   .object({
     deltaCommitVersion: z.bigint().optional(),
@@ -1731,6 +2599,14 @@ export const marshalDeltaTableSyncInfoSchema: z.ZodType = z
   .transform(d => ({
     delta_commit_version: d.deltaCommitVersion,
     delta_commit_timestamp: d.deltaCommitTimestamp,
+  }));
+
+export const marshalFindDatabaseInstanceByUidRequestSchema: z.ZodType = z
+  .object({
+    uid: z.string().optional(),
+  })
+  .transform(d => ({
+    uid: d.uid,
   }));
 
 export const marshalGenerateDatabaseCredentialRequestSchema: z.ZodType = z
@@ -1745,6 +2621,142 @@ export const marshalGenerateDatabaseCredentialRequestSchema: z.ZodType = z
     claims: d.claims,
   }));
 
+export const marshalGetDatabaseCatalogRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetDatabaseInstanceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetDatabaseInstanceRoleRequestSchema: z.ZodType = z
+  .object({
+    instanceName: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    instance_name: d.instanceName,
+    name: d.name,
+  }));
+
+export const marshalGetDatabaseTableRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetSyncedDatabaseTableRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalListDatabaseCatalogsRequestSchema: z.ZodType = z
+  .object({
+    instanceName: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    instance_name: d.instanceName,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListDatabaseCatalogsResponseSchema: z.ZodType = z
+  .object({
+    databaseCatalogs: z
+      .array(z.lazy(() => marshalDatabaseCatalogSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    database_catalogs: d.databaseCatalogs,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListDatabaseInstanceRolesRequestSchema: z.ZodType = z
+  .object({
+    instanceName: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    instance_name: d.instanceName,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListDatabaseInstanceRolesResponseSchema: z.ZodType = z
+  .object({
+    databaseInstanceRoles: z
+      .array(z.lazy(() => marshalDatabaseInstanceRoleSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    database_instance_roles: d.databaseInstanceRoles,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListDatabaseInstancesRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListDatabaseInstancesResponseSchema: z.ZodType = z
+  .object({
+    databaseInstances: z
+      .array(z.lazy(() => marshalDatabaseInstanceSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    database_instances: d.databaseInstances,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSyncedDatabaseTablesRequestSchema: z.ZodType = z
+  .object({
+    instanceName: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    instance_name: d.instanceName,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListSyncedDatabaseTablesResponseSchema: z.ZodType = z
+  .object({
+    syncedTables: z
+      .array(z.lazy(() => marshalSyncedDatabaseTableSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    synced_tables: d.syncedTables,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalNewPipelineSpecSchema: z.ZodType = z
   .object({
     storageCatalog: z.string().optional(),
@@ -1756,6 +2768,8 @@ export const marshalNewPipelineSpecSchema: z.ZodType = z
     storage_schema: d.storageSchema,
     budget_policy_id: d.budgetPolicyId,
   }));
+
+export const marshalProvisioningInfoSchema: z.ZodType = z.object({});
 
 export const marshalRequestedClaimsSchema: z.ZodType = z
   .object({
@@ -1928,7 +2942,7 @@ export const marshalSyncedTableSpec_TypeOverrideSchema: z.ZodType = z
   .object({
     columnName: z.string().optional(),
     pgType: z.string().optional(),
-    size: z.number().optional(),
+    size: z.number().int().optional(),
   })
   .transform(d => ({
     column_name: d.columnName,
@@ -2003,6 +3017,45 @@ export const marshalSyncedTableTriggeredUpdateStatusSchema: z.ZodType = z
     last_processed_commit_version: d.lastProcessedCommitVersion,
     timestamp: d.timestamp,
     triggered_update_progress: d.triggeredUpdateProgress,
+  }));
+
+export const marshalUpdateDatabaseCatalogRequestSchema: z.ZodType = z
+  .object({
+    databaseCatalog: z.lazy(() => marshalDatabaseCatalogSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    database_catalog: d.databaseCatalog,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateDatabaseInstanceRequestSchema: z.ZodType = z
+  .object({
+    databaseInstance: z.lazy(() => marshalDatabaseInstanceSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    database_instance: d.databaseInstance,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateSyncedDatabaseTableRequestSchema: z.ZodType = z
+  .object({
+    syncedTable: z.lazy(() => marshalSyncedDatabaseTableSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    synced_table: d.syncedTable,
+    update_mask: d.updateMask,
   }));
 
 const databaseCatalogFieldMaskSchema: FieldMaskSchema = {
@@ -2196,4 +3249,658 @@ const syncedTableTriggeredUpdateStatusFieldMaskSchema: FieldMaskSchema = {
     wire: 'triggered_update_progress',
     children: () => syncedTablePipelineProgressFieldMaskSchema,
   },
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts CreateDatabaseCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDatabaseCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDatabaseCatalogRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateDatabaseCatalogRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateDatabaseCatalogRequest =>
+    unmarshalCreateDatabaseCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateDatabaseInstanceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDatabaseInstanceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDatabaseInstanceRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateDatabaseInstanceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateDatabaseInstanceRequest =>
+    unmarshalCreateDatabaseInstanceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateDatabaseInstanceRoleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDatabaseInstanceRoleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDatabaseInstanceRoleRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateDatabaseInstanceRoleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateDatabaseInstanceRoleRequest =>
+    unmarshalCreateDatabaseInstanceRoleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateDatabaseTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDatabaseTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDatabaseTableRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateDatabaseTableRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateDatabaseTableRequest =>
+    unmarshalCreateDatabaseTableRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateSyncedDatabaseTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSyncedDatabaseTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSyncedDatabaseTableRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateSyncedDatabaseTableRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateSyncedDatabaseTableRequest =>
+    unmarshalCreateSyncedDatabaseTableRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CustomTag messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CustomTag): string =>
+    jsonBigint.stringify(marshalCustomTagSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CustomTag =>
+    unmarshalCustomTagSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabaseCatalog messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabaseCatalog = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabaseCatalog): string =>
+    jsonBigint.stringify(marshalDatabaseCatalogSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabaseCatalog =>
+    unmarshalDatabaseCatalogSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabaseCredential messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabaseCredential = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabaseCredential): string =>
+    jsonBigint.stringify(marshalDatabaseCredentialSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabaseCredential =>
+    unmarshalDatabaseCredentialSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabaseInstance messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabaseInstance = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabaseInstance): string =>
+    jsonBigint.stringify(marshalDatabaseInstanceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabaseInstance =>
+    unmarshalDatabaseInstanceSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabaseInstanceRef messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabaseInstanceRef = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabaseInstanceRef): string =>
+    jsonBigint.stringify(marshalDatabaseInstanceRefSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabaseInstanceRef =>
+    unmarshalDatabaseInstanceRefSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabaseInstanceRole messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabaseInstanceRole = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabaseInstanceRole): string =>
+    jsonBigint.stringify(marshalDatabaseInstanceRoleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabaseInstanceRole =>
+    unmarshalDatabaseInstanceRoleSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabaseInstanceRole_Attributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabaseInstanceRole_Attributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabaseInstanceRole_Attributes): string =>
+    jsonBigint.stringify(
+      marshalDatabaseInstanceRole_AttributesSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabaseInstanceRole_Attributes =>
+    unmarshalDatabaseInstanceRole_AttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabaseTable messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabaseTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabaseTable): string =>
+    jsonBigint.stringify(marshalDatabaseTableSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabaseTable =>
+    unmarshalDatabaseTableSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteDatabaseCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDatabaseCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDatabaseCatalogRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteDatabaseCatalogRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteDatabaseCatalogRequest =>
+    unmarshalDeleteDatabaseCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteDatabaseInstanceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDatabaseInstanceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDatabaseInstanceRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteDatabaseInstanceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteDatabaseInstanceRequest =>
+    unmarshalDeleteDatabaseInstanceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteDatabaseInstanceRoleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDatabaseInstanceRoleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDatabaseInstanceRoleRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteDatabaseInstanceRoleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteDatabaseInstanceRoleRequest =>
+    unmarshalDeleteDatabaseInstanceRoleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteDatabaseTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDatabaseTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDatabaseTableRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteDatabaseTableRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteDatabaseTableRequest =>
+    unmarshalDeleteDatabaseTableRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteSyncedDatabaseTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSyncedDatabaseTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSyncedDatabaseTableRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteSyncedDatabaseTableRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteSyncedDatabaseTableRequest =>
+    unmarshalDeleteSyncedDatabaseTableRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeltaTableSyncInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeltaTableSyncInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeltaTableSyncInfo): string =>
+    jsonBigint.stringify(marshalDeltaTableSyncInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeltaTableSyncInfo =>
+    unmarshalDeltaTableSyncInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts FindDatabaseInstanceByUidRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FindDatabaseInstanceByUidRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FindDatabaseInstanceByUidRequest): string =>
+    jsonBigint.stringify(
+      marshalFindDatabaseInstanceByUidRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FindDatabaseInstanceByUidRequest =>
+    unmarshalFindDatabaseInstanceByUidRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenerateDatabaseCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateDatabaseCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateDatabaseCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalGenerateDatabaseCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateDatabaseCredentialRequest =>
+    unmarshalGenerateDatabaseCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetDatabaseCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDatabaseCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDatabaseCatalogRequest): string =>
+    jsonBigint.stringify(marshalGetDatabaseCatalogRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetDatabaseCatalogRequest =>
+    unmarshalGetDatabaseCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetDatabaseInstanceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDatabaseInstanceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDatabaseInstanceRequest): string =>
+    jsonBigint.stringify(
+      marshalGetDatabaseInstanceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetDatabaseInstanceRequest =>
+    unmarshalGetDatabaseInstanceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetDatabaseInstanceRoleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDatabaseInstanceRoleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDatabaseInstanceRoleRequest): string =>
+    jsonBigint.stringify(
+      marshalGetDatabaseInstanceRoleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetDatabaseInstanceRoleRequest =>
+    unmarshalGetDatabaseInstanceRoleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetDatabaseTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDatabaseTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDatabaseTableRequest): string =>
+    jsonBigint.stringify(marshalGetDatabaseTableRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetDatabaseTableRequest =>
+    unmarshalGetDatabaseTableRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSyncedDatabaseTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSyncedDatabaseTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSyncedDatabaseTableRequest): string =>
+    jsonBigint.stringify(
+      marshalGetSyncedDatabaseTableRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSyncedDatabaseTableRequest =>
+    unmarshalGetSyncedDatabaseTableRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatabaseCatalogsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatabaseCatalogsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatabaseCatalogsRequest): string =>
+    jsonBigint.stringify(
+      marshalListDatabaseCatalogsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatabaseCatalogsRequest =>
+    unmarshalListDatabaseCatalogsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatabaseCatalogsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatabaseCatalogsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatabaseCatalogsResponse): string =>
+    jsonBigint.stringify(
+      marshalListDatabaseCatalogsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatabaseCatalogsResponse =>
+    unmarshalListDatabaseCatalogsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatabaseInstanceRolesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatabaseInstanceRolesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatabaseInstanceRolesRequest): string =>
+    jsonBigint.stringify(
+      marshalListDatabaseInstanceRolesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatabaseInstanceRolesRequest =>
+    unmarshalListDatabaseInstanceRolesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatabaseInstanceRolesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatabaseInstanceRolesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatabaseInstanceRolesResponse): string =>
+    jsonBigint.stringify(
+      marshalListDatabaseInstanceRolesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatabaseInstanceRolesResponse =>
+    unmarshalListDatabaseInstanceRolesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatabaseInstancesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatabaseInstancesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatabaseInstancesRequest): string =>
+    jsonBigint.stringify(
+      marshalListDatabaseInstancesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatabaseInstancesRequest =>
+    unmarshalListDatabaseInstancesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatabaseInstancesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatabaseInstancesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatabaseInstancesResponse): string =>
+    jsonBigint.stringify(
+      marshalListDatabaseInstancesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatabaseInstancesResponse =>
+    unmarshalListDatabaseInstancesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSyncedDatabaseTablesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSyncedDatabaseTablesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSyncedDatabaseTablesRequest): string =>
+    jsonBigint.stringify(
+      marshalListSyncedDatabaseTablesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSyncedDatabaseTablesRequest =>
+    unmarshalListSyncedDatabaseTablesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSyncedDatabaseTablesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSyncedDatabaseTablesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSyncedDatabaseTablesResponse): string =>
+    jsonBigint.stringify(
+      marshalListSyncedDatabaseTablesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSyncedDatabaseTablesResponse =>
+    unmarshalListSyncedDatabaseTablesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts NewPipelineSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NewPipelineSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NewPipelineSpec): string =>
+    jsonBigint.stringify(marshalNewPipelineSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NewPipelineSpec =>
+    unmarshalNewPipelineSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts ProvisioningInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProvisioningInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProvisioningInfo): string =>
+    jsonBigint.stringify(marshalProvisioningInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ProvisioningInfo =>
+    unmarshalProvisioningInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts RequestedClaims messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RequestedClaims = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RequestedClaims): string =>
+    jsonBigint.stringify(marshalRequestedClaimsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RequestedClaims =>
+    unmarshalRequestedClaimsSchema.parse(parseJson(json)),
+};
+
+/** Converts RequestedResource messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RequestedResource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RequestedResource): string =>
+    jsonBigint.stringify(marshalRequestedResourceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RequestedResource =>
+    unmarshalRequestedResourceSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedDatabaseTable messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedDatabaseTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedDatabaseTable): string =>
+    jsonBigint.stringify(marshalSyncedDatabaseTableSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedDatabaseTable =>
+    unmarshalSyncedDatabaseTableSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTableContinuousUpdateStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTableContinuousUpdateStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTableContinuousUpdateStatus): string =>
+    jsonBigint.stringify(
+      marshalSyncedTableContinuousUpdateStatusSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTableContinuousUpdateStatus =>
+    unmarshalSyncedTableContinuousUpdateStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTableFailedStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTableFailedStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTableFailedStatus): string =>
+    jsonBigint.stringify(marshalSyncedTableFailedStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTableFailedStatus =>
+    unmarshalSyncedTableFailedStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTablePipelineProgress messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTablePipelineProgress = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTablePipelineProgress): string =>
+    jsonBigint.stringify(
+      marshalSyncedTablePipelineProgressSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTablePipelineProgress =>
+    unmarshalSyncedTablePipelineProgressSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTablePosition messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTablePosition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTablePosition): string =>
+    jsonBigint.stringify(marshalSyncedTablePositionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTablePosition =>
+    unmarshalSyncedTablePositionSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTableProvisioningStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTableProvisioningStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTableProvisioningStatus): string =>
+    jsonBigint.stringify(
+      marshalSyncedTableProvisioningStatusSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTableProvisioningStatus =>
+    unmarshalSyncedTableProvisioningStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTableSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTableSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTableSpec): string =>
+    jsonBigint.stringify(marshalSyncedTableSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTableSpec =>
+    unmarshalSyncedTableSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTableSpec_TypeOverride messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTableSpec_TypeOverride = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTableSpec_TypeOverride): string =>
+    jsonBigint.stringify(
+      marshalSyncedTableSpec_TypeOverrideSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTableSpec_TypeOverride =>
+    unmarshalSyncedTableSpec_TypeOverrideSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTableStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTableStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTableStatus): string =>
+    jsonBigint.stringify(marshalSyncedTableStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTableStatus =>
+    unmarshalSyncedTableStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts SyncedTableTriggeredUpdateStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SyncedTableTriggeredUpdateStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SyncedTableTriggeredUpdateStatus): string =>
+    jsonBigint.stringify(
+      marshalSyncedTableTriggeredUpdateStatusSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SyncedTableTriggeredUpdateStatus =>
+    unmarshalSyncedTableTriggeredUpdateStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateDatabaseCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDatabaseCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDatabaseCatalogRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateDatabaseCatalogRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateDatabaseCatalogRequest =>
+    unmarshalUpdateDatabaseCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateDatabaseInstanceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDatabaseInstanceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDatabaseInstanceRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateDatabaseInstanceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateDatabaseInstanceRequest =>
+    unmarshalUpdateDatabaseInstanceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateSyncedDatabaseTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSyncedDatabaseTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSyncedDatabaseTableRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateSyncedDatabaseTableRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateSyncedDatabaseTableRequest =>
+    unmarshalUpdateSyncedDatabaseTableRequestSchema.parse(parseJson(json)),
 };

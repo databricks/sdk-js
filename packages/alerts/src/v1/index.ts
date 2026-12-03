@@ -6,9 +6,10 @@
 
 export {AlertsClient} from './client';
 
-export {AlertOperator, AlertState, LifecycleState} from './model';
-
-export type {
+export {
+  AlertOperator,
+  AlertState,
+  LifecycleState,
   Alert,
   AlertCondition,
   AlertOperand,

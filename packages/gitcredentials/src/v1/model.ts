@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 export interface CreateCredentialsRequest {
   /**
@@ -215,18 +258,77 @@ export interface UpdateCredentialsRequest {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface UpdateCredentialsResponse {}
 
+export const unmarshalCreateCredentialsRequestSchema: z.ZodType<CreateCredentialsRequest> =
+  z
+    .object({
+      git_provider: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_username: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      personal_access_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_default_for_provider: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      gitProvider: d.git_provider,
+      gitUsername: d.git_username,
+      personalAccessToken: d.personal_access_token,
+      principalId: d.principal_id,
+      name: d.name,
+      isDefaultForProvider: d.is_default_for_provider,
+      gitEmail: d.git_email,
+    }));
+
 export const unmarshalCreateCredentialsResponseSchema: z.ZodType<CreateCredentialsResponse> =
   z
     .object({
       credential_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      git_provider: z.string().optional(),
-      git_username: z.string().optional(),
-      name: z.string().optional(),
-      is_default_for_provider: z.boolean().optional(),
-      git_email: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_provider: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_username: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_default_for_provider: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       credentialId: d.credential_id,
@@ -240,14 +342,30 @@ export const unmarshalCreateCredentialsResponseSchema: z.ZodType<CreateCredentia
 export const unmarshalCredentialSchema: z.ZodType<Credential> = z
   .object({
     credential_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    git_provider: z.string().optional(),
-    git_username: z.string().optional(),
-    name: z.string().optional(),
-    is_default_for_provider: z.boolean().optional(),
-    git_email: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_provider: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_username: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_default_for_provider: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    git_email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     credentialId: d.credential_id,
@@ -258,21 +376,75 @@ export const unmarshalCredentialSchema: z.ZodType<Credential> = z
     gitEmail: d.git_email,
   }));
 
+export const unmarshalDeleteCredentialsRequestSchema: z.ZodType<DeleteCredentialsRequest> =
+  z
+    .object({
+      id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      principalId: d.principal_id,
+    }));
+
 export const unmarshalDeleteCredentialsResponseSchema: z.ZodType<DeleteCredentialsResponse> =
   z.object({});
+
+export const unmarshalGetCredentialsRequestSchema: z.ZodType<GetCredentialsRequest> =
+  z
+    .object({
+      id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      principalId: d.principal_id,
+    }));
 
 export const unmarshalGetCredentialsResponseSchema: z.ZodType<GetCredentialsResponse> =
   z
     .object({
       credential_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      git_provider: z.string().optional(),
-      git_username: z.string().optional(),
-      name: z.string().optional(),
-      is_default_for_provider: z.boolean().optional(),
-      git_email: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_provider: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_username: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_default_for_provider: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       credentialId: d.credential_id,
@@ -283,13 +455,78 @@ export const unmarshalGetCredentialsResponseSchema: z.ZodType<GetCredentialsResp
       gitEmail: d.git_email,
     }));
 
+export const unmarshalListCredentialsRequestSchema: z.ZodType<ListCredentialsRequest> =
+  z
+    .object({
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      principalId: d.principal_id,
+    }));
+
 export const unmarshalListCredentialsResponseSchema: z.ZodType<ListCredentialsResponse> =
   z
     .object({
-      credentials: z.array(z.lazy(() => unmarshalCredentialSchema)).optional(),
+      credentials: z
+        .array(z.lazy(() => unmarshalCredentialSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       credentials: d.credentials,
+    }));
+
+export const unmarshalUpdateCredentialsRequestSchema: z.ZodType<UpdateCredentialsRequest> =
+  z
+    .object({
+      id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      personal_access_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_provider: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_username: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_default_for_provider: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      git_email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      personalAccessToken: d.personal_access_token,
+      gitProvider: d.git_provider,
+      gitUsername: d.git_username,
+      principalId: d.principal_id,
+      name: d.name,
+      isDefaultForProvider: d.is_default_for_provider,
+      gitEmail: d.git_email,
     }));
 
 export const unmarshalUpdateCredentialsResponseSchema: z.ZodType<UpdateCredentialsResponse> =
@@ -315,6 +552,98 @@ export const marshalCreateCredentialsRequestSchema: z.ZodType = z
     git_email: d.gitEmail,
   }));
 
+export const marshalCreateCredentialsResponseSchema: z.ZodType = z
+  .object({
+    credentialId: z.bigint().optional(),
+    gitProvider: z.string().optional(),
+    gitUsername: z.string().optional(),
+    name: z.string().optional(),
+    isDefaultForProvider: z.boolean().optional(),
+    gitEmail: z.string().optional(),
+  })
+  .transform(d => ({
+    credential_id: d.credentialId,
+    git_provider: d.gitProvider,
+    git_username: d.gitUsername,
+    name: d.name,
+    is_default_for_provider: d.isDefaultForProvider,
+    git_email: d.gitEmail,
+  }));
+
+export const marshalCredentialSchema: z.ZodType = z
+  .object({
+    credentialId: z.bigint().optional(),
+    gitProvider: z.string().optional(),
+    gitUsername: z.string().optional(),
+    name: z.string().optional(),
+    isDefaultForProvider: z.boolean().optional(),
+    gitEmail: z.string().optional(),
+  })
+  .transform(d => ({
+    credential_id: d.credentialId,
+    git_provider: d.gitProvider,
+    git_username: d.gitUsername,
+    name: d.name,
+    is_default_for_provider: d.isDefaultForProvider,
+    git_email: d.gitEmail,
+  }));
+
+export const marshalDeleteCredentialsRequestSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+    principalId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    principal_id: d.principalId,
+  }));
+
+export const marshalDeleteCredentialsResponseSchema: z.ZodType = z.object({});
+
+export const marshalGetCredentialsRequestSchema: z.ZodType = z
+  .object({
+    id: z.bigint().optional(),
+    principalId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    principal_id: d.principalId,
+  }));
+
+export const marshalGetCredentialsResponseSchema: z.ZodType = z
+  .object({
+    credentialId: z.bigint().optional(),
+    gitProvider: z.string().optional(),
+    gitUsername: z.string().optional(),
+    name: z.string().optional(),
+    isDefaultForProvider: z.boolean().optional(),
+    gitEmail: z.string().optional(),
+  })
+  .transform(d => ({
+    credential_id: d.credentialId,
+    git_provider: d.gitProvider,
+    git_username: d.gitUsername,
+    name: d.name,
+    is_default_for_provider: d.isDefaultForProvider,
+    git_email: d.gitEmail,
+  }));
+
+export const marshalListCredentialsRequestSchema: z.ZodType = z
+  .object({
+    principalId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    principal_id: d.principalId,
+  }));
+
+export const marshalListCredentialsResponseSchema: z.ZodType = z
+  .object({
+    credentials: z.array(z.lazy(() => marshalCredentialSchema)).optional(),
+  })
+  .transform(d => ({
+    credentials: d.credentials,
+  }));
+
 export const marshalUpdateCredentialsRequestSchema: z.ZodType = z
   .object({
     id: z.bigint().optional(),
@@ -336,3 +665,126 @@ export const marshalUpdateCredentialsRequestSchema: z.ZodType = z
     is_default_for_provider: d.isDefaultForProvider,
     git_email: d.gitEmail,
   }));
+
+export const marshalUpdateCredentialsResponseSchema: z.ZodType = z.object({});
+
+/** Converts CreateCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCredentialsRequest): string =>
+    jsonBigint.stringify(marshalCreateCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCredentialsRequest =>
+    unmarshalCreateCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCredentialsResponse): string =>
+    jsonBigint.stringify(marshalCreateCredentialsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCredentialsResponse =>
+    unmarshalCreateCredentialsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Credential messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Credential = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Credential): string =>
+    jsonBigint.stringify(marshalCredentialSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Credential =>
+    unmarshalCredentialSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCredentialsRequest): string =>
+    jsonBigint.stringify(marshalDeleteCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCredentialsRequest =>
+    unmarshalDeleteCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCredentialsResponse): string =>
+    jsonBigint.stringify(marshalDeleteCredentialsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCredentialsResponse =>
+    unmarshalDeleteCredentialsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCredentialsRequest): string =>
+    jsonBigint.stringify(marshalGetCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCredentialsRequest =>
+    unmarshalGetCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCredentialsResponse): string =>
+    jsonBigint.stringify(marshalGetCredentialsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCredentialsResponse =>
+    unmarshalGetCredentialsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCredentialsRequest): string =>
+    jsonBigint.stringify(marshalListCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCredentialsRequest =>
+    unmarshalListCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCredentialsResponse): string =>
+    jsonBigint.stringify(marshalListCredentialsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCredentialsResponse =>
+    unmarshalListCredentialsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCredentialsRequest): string =>
+    jsonBigint.stringify(marshalUpdateCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCredentialsRequest =>
+    unmarshalUpdateCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCredentialsResponse): string =>
+    jsonBigint.stringify(marshalUpdateCredentialsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCredentialsResponse =>
+    unmarshalUpdateCredentialsResponseSchema.parse(parseJson(json)),
+};

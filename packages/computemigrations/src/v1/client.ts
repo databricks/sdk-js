@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -61,6 +62,7 @@ export class ComputeMigrationsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -87,8 +89,11 @@ export class ComputeMigrationsClient {
     req: ApproveMigrationExecutionRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/compute-migrations/v1/migrations/${req.migrationId ?? ''}/approveExecution`;
+    if (req.migrationId === undefined) {
+      throw new Error('path parameter "migration_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/approveExecution`;
     const body = marshalRequest(
       req,
       marshalApproveMigrationExecutionRequestSchema
@@ -107,7 +112,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -131,8 +136,11 @@ export class ComputeMigrationsClient {
     req: ApproveMigrationTranslationRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/compute-migrations/v1/migrations/${req.migrationId ?? ''}/approveTranslation`;
+    if (req.migrationId === undefined) {
+      throw new Error('path parameter "migration_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/approveTranslation`;
     const body = marshalRequest(
       req,
       marshalApproveMigrationTranslationRequestSchema
@@ -151,7 +159,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -173,8 +181,11 @@ export class ComputeMigrationsClient {
     req: CancelMigrationRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/compute-migrations/v1/migrations/${req.migrationId ?? ''}/cancel`;
+    if (req.migrationId === undefined) {
+      throw new Error('path parameter "migration_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/cancel`;
     const body = marshalRequest(req, marshalCancelMigrationRequestSchema);
     let resp: Migration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -190,7 +201,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -213,15 +224,22 @@ export class ComputeMigrationsClient {
     req: CreateMigrationRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/compute-migrations/v1/migrations`;
     const params = new URLSearchParams();
     if (req.requestId !== undefined) {
       params.append('request_id', req.requestId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.migration, marshalMigrationSchema);
+    const body =
+      req.migration === undefined
+        ? 'null'
+        : marshalRequest(req.migration, marshalMigrationSchema);
     let resp: Migration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -242,7 +260,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -265,12 +283,16 @@ export class ComputeMigrationsClient {
     req: DeleteMigrationRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/compute-migrations/v1/migrations/${req.migrationId ?? ''}`;
+    if (req.migrationId === undefined) {
+      throw new Error('path parameter "migration_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}`;
     const params = new URLSearchParams();
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Migration | undefined;
@@ -287,7 +309,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -305,8 +327,11 @@ export class ComputeMigrationsClient {
     req: GetMigrationRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/compute-migrations/v1/migrations/${req.migrationId ?? ''}`;
+    if (req.migrationId === undefined) {
+      throw new Error('path parameter "migration_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}`;
     let resp: Migration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -321,7 +346,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -339,7 +364,7 @@ export class ComputeMigrationsClient {
     req: ListMigrationsRequest,
     options?: CallOptions
   ): Promise<ListMigrationsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/compute-migrations/v1/migrations`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -354,6 +379,7 @@ export class ComputeMigrationsClient {
     if (req.states !== undefined) {
       flattenQueryParams('states', req.states, params);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListMigrationsResponse | undefined;
@@ -370,7 +396,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalListMigrationsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -409,8 +435,11 @@ export class ComputeMigrationsClient {
     req: RejectMigrationExecutionRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/compute-migrations/v1/migrations/${req.migrationId ?? ''}/rejectExecution`;
+    if (req.migrationId === undefined) {
+      throw new Error('path parameter "migration_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/rejectExecution`;
     const body = marshalRequest(
       req,
       marshalRejectMigrationExecutionRequestSchema
@@ -429,7 +458,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -451,8 +480,11 @@ export class ComputeMigrationsClient {
     req: RejectMigrationTranslationRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/compute-migrations/v1/migrations/${req.migrationId ?? ''}/rejectTranslation`;
+    if (req.migrationId === undefined) {
+      throw new Error('path parameter "migration_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/rejectTranslation`;
     const body = marshalRequest(
       req,
       marshalRejectMigrationTranslationRequestSchema
@@ -471,7 +503,7 @@ export class ComputeMigrationsClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

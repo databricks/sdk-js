@@ -1,5 +1,25 @@
 # Version changelog
 
+## Release v0.55.0 (2026-12-03)
+
+### New Features and Improvements
+* Each message that can be written as JSON is now also a value with `toJson` and `fromJson` functions: `<Message>.toJson(message)` writes the message as the JSON that the API uses for it, with the fields that a request sends in its URL path or query as regular fields, and `<Message>.fromJson(json)` reads it back. `fromJson` throws if the JSON sets more than one field in a group of mutually exclusive fields. Like `fromJson`, the client now reads a JSON `null` field in a response as unset, and a number of more than 15 characters, such as `0.30000000000000004`, as its value, instead of throwing.
+
+### Bug Fixes
+* Give every call one deadline. The client's `timeout` now bounds the whole call, including its retries and rate limiter waits, instead of each request, and a call's own `timeout` overrides it, also when it is longer. A call that sets neither now ends after 5 minutes. A `timeout` of 0 turns the deadline off.
+* The `timeout` of a download call now stops applying once its response arrives, so it no longer cuts off reads of the returned stream.
+* Percent-encode path parameters, so a `?`, `#`, `%`, `\`, tab, line feed, or trailing space in a value reaches the server instead of changing the request URL.
+* A call now ends at its deadline, or when the caller cancels it, also while it waits for its credentials, and then rejects with the reason of its signal without sending a request. Before, a credentials fetch that never finished, such as one from a token endpoint that never answers, held the call past its deadline for as long as the fetch took.
+* A download's stream now stays readable after the caller aborts the call's `signal`, once the download has returned. The signal stops applying when a successful response arrives, as the `timeout` does. Cancel the stream to stop reading it.
+* A request or a response with a fraction, such as `1.5`, in a 32-bit integer field now throws, instead of sending or reading the number. A response with a 64-bit integer that is not exact now throws, instead of reading a different value: a number that JSON rounds, such as `9007199254740993.0`, or a string of other than digits, such as `"12.5"`.
+* `wait` on a long-running operation or a waiter now throws its `TimeoutError` at once when the wait before the next poll would reach the `timeout`, instead of waiting until the timeout to throw it.
+* `getExportEndpointMetrics`, `getInferenceEndpointSchema` and `httpRequest`, whose responses are streams, now abort their request when the call fails after its response arrives, so the response body no longer stays open until the transport or garbage collection closes it.
+
+### Internal Changes
+* Bump `auth` to v0.56.1.
+* Bump `core` to v0.53.0.
+* Bump `options` to v0.53.0.
+
 ## Release v0.54.5 (2026-11-24)
 
 ### Bug Fixes

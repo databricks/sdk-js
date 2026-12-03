@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /** <Databricks> app. Supported app: custom mcp, custom agent. */
 export interface App {
@@ -314,7 +357,95 @@ export interface Volume {
 
 export const unmarshalAppSchema: z.ZodType<App> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalCreateExampleRequestSchema: z.ZodType<CreateExampleRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      example: z
+        .lazy(() => unmarshalExampleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      example: d.example,
+    }));
+
+export const unmarshalCreateSupervisorAgentRequestSchema: z.ZodType<CreateSupervisorAgentRequest> =
+  z
+    .object({
+      supervisor_agent: z
+        .lazy(() => unmarshalSupervisorAgentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      supervisorAgent: d.supervisor_agent,
+    }));
+
+export const unmarshalCreateToolRequestSchema: z.ZodType<CreateToolRequest> = z
+  .object({
+    parent: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tool: z
+      .lazy(() => unmarshalToolSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    tool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    tool: d.tool,
+    toolId: d.tool_id,
+  }));
+
+export const unmarshalDeleteExampleRequestSchema: z.ZodType<DeleteExampleRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteSupervisorAgentRequestSchema: z.ZodType<DeleteSupervisorAgentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteToolRequestSchema: z.ZodType<DeleteToolRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -322,10 +453,22 @@ export const unmarshalAppSchema: z.ZodType<App> = z
 
 export const unmarshalExampleSchema: z.ZodType<Example> = z
   .object({
-    name: z.string().optional(),
-    question: z.string().optional(),
-    guidelines: z.array(z.string()).optional(),
-    example_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    question: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    guidelines: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    example_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -336,32 +479,122 @@ export const unmarshalExampleSchema: z.ZodType<Example> = z
 
 export const unmarshalGenieSpaceSchema: z.ZodType<GenieSpace> = z
   .object({
-    id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
   }));
 
+export const unmarshalGetExampleRequestSchema: z.ZodType<GetExampleRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalGetSupervisorAgentRequestSchema: z.ZodType<GetSupervisorAgentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetToolRequestSchema: z.ZodType<GetToolRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const unmarshalKnowledgeAssistantSchema: z.ZodType<KnowledgeAssistant> =
   z
     .object({
-      serving_endpoint_name: z.string().optional(),
-      knowledge_assistant_id: z.string().optional(),
+      serving_endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      knowledge_assistant_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       servingEndpointName: d.serving_endpoint_name,
       knowledgeAssistantId: d.knowledge_assistant_id,
     }));
 
+export const unmarshalListExamplesRequestSchema: z.ZodType<ListExamplesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListExamplesResponseSchema: z.ZodType<ListExamplesResponse> =
   z
     .object({
-      examples: z.array(z.lazy(() => unmarshalExampleSchema)).optional(),
-      next_page_token: z.string().optional(),
+      examples: z
+        .array(z.lazy(() => unmarshalExampleSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       examples: d.examples,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListSupervisorAgentsRequestSchema: z.ZodType<ListSupervisorAgentsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListSupervisorAgentsResponseSchema: z.ZodType<ListSupervisorAgentsResponse> =
@@ -369,18 +602,50 @@ export const unmarshalListSupervisorAgentsResponseSchema: z.ZodType<ListSupervis
     .object({
       supervisor_agents: z
         .array(z.lazy(() => unmarshalSupervisorAgentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       supervisorAgents: d.supervisor_agents,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListToolsRequestSchema: z.ZodType<ListToolsRequest> = z
+  .object({
+    parent: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    pageSize: d.page_size,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalListToolsResponseSchema: z.ZodType<ListToolsResponse> = z
   .object({
-    tools: z.array(z.lazy(() => unmarshalToolSchema)).optional(),
-    next_page_token: z.string().optional(),
+    tools: z
+      .array(z.lazy(() => unmarshalToolSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tools: d.tools,
@@ -389,19 +654,47 @@ export const unmarshalListToolsResponseSchema: z.ZodType<ListToolsResponse> = z
 
 export const unmarshalSupervisorAgentSchema: z.ZodType<SupervisorAgent> = z
   .object({
-    name: z.string().optional(),
-    display_name: z.string().optional(),
-    description: z.string().optional(),
-    instructions: z.string().optional(),
-    id: z.string().optional(),
-    supervisor_agent_id: z.string().optional(),
-    creator: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    instructions: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    supervisor_agent_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    endpoint_name: z.string().optional(),
-    experiment_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    experiment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -418,19 +711,50 @@ export const unmarshalSupervisorAgentSchema: z.ZodType<SupervisorAgent> = z
 
 export const unmarshalToolSchema: z.ZodType<Tool> = z
   .object({
-    name: z.string().optional(),
-    id: z.string().optional(),
-    tool_type: z.string().optional(),
-    genie_space: z.lazy(() => unmarshalGenieSpaceSchema).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tool_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    genie_space: z
+      .lazy(() => unmarshalGenieSpaceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     knowledge_assistant: z
       .lazy(() => unmarshalKnowledgeAssistantSchema)
-      .optional(),
-    uc_function: z.lazy(() => unmarshalUcFunctionSchema).optional(),
-    app: z.lazy(() => unmarshalAppSchema).optional(),
-    volume: z.lazy(() => unmarshalVolumeSchema).optional(),
-    uc_connection: z.lazy(() => unmarshalUcConnectionSchema).optional(),
-    description: z.string().optional(),
-    tool_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    uc_function: z
+      .lazy(() => unmarshalUcFunctionSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    app: z
+      .lazy(() => unmarshalAppSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    volume: z
+      .lazy(() => unmarshalVolumeSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    uc_connection: z
+      .lazy(() => unmarshalUcConnectionSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -474,7 +798,10 @@ export const unmarshalToolSchema: z.ZodType<Tool> = z
 
 export const unmarshalUcConnectionSchema: z.ZodType<UcConnection> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -482,13 +809,87 @@ export const unmarshalUcConnectionSchema: z.ZodType<UcConnection> = z
 
 export const unmarshalUcFunctionSchema: z.ZodType<UcFunction> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
   }));
 
+export const unmarshalUpdateExampleRequestSchema: z.ZodType<UpdateExampleRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      example: z
+        .lazy(() => unmarshalExampleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s => fieldMaskFromWire<Example>(s, exampleFieldMaskSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      example: d.example,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateSupervisorAgentRequestSchema: z.ZodType<UpdateSupervisorAgentRequest> =
+  z
+    .object({
+      supervisor_agent: z
+        .lazy(() => unmarshalSupervisorAgentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<SupervisorAgent>(s, supervisorAgentFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      supervisorAgent: d.supervisor_agent,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateToolRequestSchema: z.ZodType<UpdateToolRequest> = z
+  .object({
+    tool: z
+      .lazy(() => unmarshalToolSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_mask: z
+      .string()
+      .transform(s => fieldMaskFromWire<Tool>(s, toolFieldMaskSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    tool: d.tool,
+    updateMask: d.update_mask,
+  }));
+
 export const unmarshalVolumeSchema: z.ZodType<Volume> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalAppSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
   })
@@ -496,7 +897,53 @@ export const unmarshalVolumeSchema: z.ZodType<Volume> = z
     name: d.name,
   }));
 
-export const marshalAppSchema: z.ZodType = z
+export const marshalCreateExampleRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    example: z.lazy(() => marshalExampleSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    example: d.example,
+  }));
+
+export const marshalCreateSupervisorAgentRequestSchema: z.ZodType = z
+  .object({
+    supervisorAgent: z.lazy(() => marshalSupervisorAgentSchema).optional(),
+  })
+  .transform(d => ({
+    supervisor_agent: d.supervisorAgent,
+  }));
+
+export const marshalCreateToolRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    tool: z.lazy(() => marshalToolSchema).optional(),
+    toolId: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    tool: d.tool,
+    tool_id: d.toolId,
+  }));
+
+export const marshalDeleteExampleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteSupervisorAgentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteToolRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
   })
@@ -526,6 +973,30 @@ export const marshalGenieSpaceSchema: z.ZodType = z
     id: d.id,
   }));
 
+export const marshalGetExampleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetSupervisorAgentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetToolRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalKnowledgeAssistantSchema: z.ZodType = z
   .object({
     servingEndpointName: z.string().optional(),
@@ -534,6 +1005,72 @@ export const marshalKnowledgeAssistantSchema: z.ZodType = z
   .transform(d => ({
     serving_endpoint_name: d.servingEndpointName,
     knowledge_assistant_id: d.knowledgeAssistantId,
+  }));
+
+export const marshalListExamplesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListExamplesResponseSchema: z.ZodType = z
+  .object({
+    examples: z.array(z.lazy(() => marshalExampleSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    examples: d.examples,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSupervisorAgentsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSupervisorAgentsResponseSchema: z.ZodType = z
+  .object({
+    supervisorAgents: z
+      .array(z.lazy(() => marshalSupervisorAgentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    supervisor_agents: d.supervisorAgents,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListToolsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListToolsResponseSchema: z.ZodType = z
+  .object({
+    tools: z.array(z.lazy(() => marshalToolSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    tools: d.tools,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalSupervisorAgentSchema: z.ZodType = z
@@ -635,6 +1172,47 @@ export const marshalUcFunctionSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalUpdateExampleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    example: z.lazy(() => marshalExampleSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    example: d.example,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateSupervisorAgentRequestSchema: z.ZodType = z
+  .object({
+    supervisorAgent: z.lazy(() => marshalSupervisorAgentSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    supervisor_agent: d.supervisorAgent,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateToolRequestSchema: z.ZodType = z
+  .object({
+    tool: z.lazy(() => marshalToolSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    tool: d.tool,
+    update_mask: d.updateMask,
+  }));
+
 export const marshalVolumeSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -723,4 +1301,338 @@ const ucFunctionFieldMaskSchema: FieldMaskSchema = {
 
 const volumeFieldMaskSchema: FieldMaskSchema = {
   name: {wire: 'name'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts App messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const App = {
+  /** Returns the JSON of the message. */
+  toJson: (message: App): string =>
+    jsonBigint.stringify(marshalAppSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): App => unmarshalAppSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateExampleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExampleRequest): string =>
+    jsonBigint.stringify(marshalCreateExampleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateExampleRequest =>
+    unmarshalCreateExampleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateSupervisorAgentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSupervisorAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSupervisorAgentRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateSupervisorAgentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateSupervisorAgentRequest =>
+    unmarshalCreateSupervisorAgentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateToolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateToolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateToolRequest): string =>
+    jsonBigint.stringify(marshalCreateToolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateToolRequest =>
+    unmarshalCreateToolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteExampleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExampleRequest): string =>
+    jsonBigint.stringify(marshalDeleteExampleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteExampleRequest =>
+    unmarshalDeleteExampleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteSupervisorAgentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSupervisorAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSupervisorAgentRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteSupervisorAgentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteSupervisorAgentRequest =>
+    unmarshalDeleteSupervisorAgentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteToolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteToolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteToolRequest): string =>
+    jsonBigint.stringify(marshalDeleteToolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteToolRequest =>
+    unmarshalDeleteToolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Example messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Example = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Example): string =>
+    jsonBigint.stringify(marshalExampleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Example =>
+    unmarshalExampleSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieSpace messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieSpace = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieSpace): string =>
+    jsonBigint.stringify(marshalGenieSpaceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieSpace =>
+    unmarshalGenieSpaceSchema.parse(parseJson(json)),
+};
+
+/** Converts GetExampleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExampleRequest): string =>
+    jsonBigint.stringify(marshalGetExampleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetExampleRequest =>
+    unmarshalGetExampleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSupervisorAgentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSupervisorAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSupervisorAgentRequest): string =>
+    jsonBigint.stringify(marshalGetSupervisorAgentRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSupervisorAgentRequest =>
+    unmarshalGetSupervisorAgentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetToolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetToolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetToolRequest): string =>
+    jsonBigint.stringify(marshalGetToolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetToolRequest =>
+    unmarshalGetToolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts KnowledgeAssistant messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const KnowledgeAssistant = {
+  /** Returns the JSON of the message. */
+  toJson: (message: KnowledgeAssistant): string =>
+    jsonBigint.stringify(marshalKnowledgeAssistantSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): KnowledgeAssistant =>
+    unmarshalKnowledgeAssistantSchema.parse(parseJson(json)),
+};
+
+/** Converts ListExamplesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExamplesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExamplesRequest): string =>
+    jsonBigint.stringify(marshalListExamplesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListExamplesRequest =>
+    unmarshalListExamplesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListExamplesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExamplesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExamplesResponse): string =>
+    jsonBigint.stringify(marshalListExamplesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListExamplesResponse =>
+    unmarshalListExamplesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSupervisorAgentsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSupervisorAgentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSupervisorAgentsRequest): string =>
+    jsonBigint.stringify(
+      marshalListSupervisorAgentsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSupervisorAgentsRequest =>
+    unmarshalListSupervisorAgentsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSupervisorAgentsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSupervisorAgentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSupervisorAgentsResponse): string =>
+    jsonBigint.stringify(
+      marshalListSupervisorAgentsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSupervisorAgentsResponse =>
+    unmarshalListSupervisorAgentsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListToolsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListToolsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListToolsRequest): string =>
+    jsonBigint.stringify(marshalListToolsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListToolsRequest =>
+    unmarshalListToolsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListToolsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListToolsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListToolsResponse): string =>
+    jsonBigint.stringify(marshalListToolsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListToolsResponse =>
+    unmarshalListToolsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SupervisorAgent messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SupervisorAgent = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SupervisorAgent): string =>
+    jsonBigint.stringify(marshalSupervisorAgentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SupervisorAgent =>
+    unmarshalSupervisorAgentSchema.parse(parseJson(json)),
+};
+
+/** Converts Tool messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Tool = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Tool): string =>
+    jsonBigint.stringify(marshalToolSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Tool => unmarshalToolSchema.parse(parseJson(json)),
+};
+
+/** Converts UcConnection messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UcConnection = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UcConnection): string =>
+    jsonBigint.stringify(marshalUcConnectionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UcConnection =>
+    unmarshalUcConnectionSchema.parse(parseJson(json)),
+};
+
+/** Converts UcFunction messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UcFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UcFunction): string =>
+    jsonBigint.stringify(marshalUcFunctionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UcFunction =>
+    unmarshalUcFunctionSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateExampleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExampleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExampleRequest): string =>
+    jsonBigint.stringify(marshalUpdateExampleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateExampleRequest =>
+    unmarshalUpdateExampleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateSupervisorAgentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSupervisorAgentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSupervisorAgentRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateSupervisorAgentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateSupervisorAgentRequest =>
+    unmarshalUpdateSupervisorAgentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateToolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateToolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateToolRequest): string =>
+    jsonBigint.stringify(marshalUpdateToolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateToolRequest =>
+    unmarshalUpdateToolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Volume messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Volume = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Volume): string =>
+    jsonBigint.stringify(marshalVolumeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Volume =>
+    unmarshalVolumeSchema.parse(parseJson(json)),
 };

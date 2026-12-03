@@ -9,7 +9,7 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -66,6 +66,7 @@ export class CommandExecutionClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -90,7 +91,7 @@ export class CommandExecutionClient {
     req: CancelCommandRequest,
     options?: CallOptions
   ): Promise<CancelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/1.2/commands/cancel`;
     const body = marshalRequest(req, marshalCancelCommandRequestSchema);
     let resp: CancelResponse | undefined;
@@ -107,7 +108,7 @@ export class CommandExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalCancelResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -157,7 +158,7 @@ export class CommandExecutionClient {
     req: CreateContextRequest,
     options?: CallOptions
   ): Promise<CreateResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/1.2/contexts/create`;
     const body = marshalRequest(req, marshalCreateContextRequestSchema);
     let resp: CreateResponse | undefined;
@@ -174,7 +175,7 @@ export class CommandExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalCreateResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -215,7 +216,7 @@ export class CommandExecutionClient {
     req: DestroyContextRequest,
     options?: CallOptions
   ): Promise<DestroyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/1.2/contexts/destroy`;
     const body = marshalRequest(req, marshalDestroyContextRequestSchema);
     let resp: DestroyResponse | undefined;
@@ -232,7 +233,7 @@ export class CommandExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalDestroyResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -250,7 +251,7 @@ export class CommandExecutionClient {
     req: ExecuteCommandRequest,
     options?: CallOptions
   ): Promise<CreateResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/1.2/commands/execute`;
     const body = marshalRequest(req, marshalExecuteCommandRequestSchema);
     let resp: CreateResponse | undefined;
@@ -267,7 +268,7 @@ export class CommandExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalCreateResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -313,7 +314,7 @@ export class CommandExecutionClient {
     req: GetCommandStatusRequest,
     options?: CallOptions
   ): Promise<GetCommandStatusResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/1.2/commands/status`;
     const params = new URLSearchParams();
     if (req.clusterId !== undefined) {
@@ -325,6 +326,7 @@ export class CommandExecutionClient {
     if (req.commandId !== undefined) {
       params.append('commandId', req.commandId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetCommandStatusResponse | undefined;
@@ -341,7 +343,7 @@ export class CommandExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalGetCommandStatusResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -358,7 +360,7 @@ export class CommandExecutionClient {
     req: GetContextStatusRequest,
     options?: CallOptions
   ): Promise<GetContextStatusResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/1.2/contexts/status`;
     const params = new URLSearchParams();
     if (req.clusterId !== undefined) {
@@ -367,6 +369,7 @@ export class CommandExecutionClient {
     if (req.contextId !== undefined) {
       params.append('contextId', req.contextId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetContextStatusResponse | undefined;
@@ -383,7 +386,7 @@ export class CommandExecutionClient {
       });
       resp = parseResponse(respBody, unmarshalGetContextStatusResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

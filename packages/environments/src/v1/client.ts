@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -67,6 +68,7 @@ export class EnvironmentsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -89,7 +91,10 @@ export class EnvironmentsClient {
     req: CreateWorkspaceBaseEnvironmentRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/environments/v1/workspace-base-environments`;
     const params = new URLSearchParams();
     if (req.workspaceBaseEnvironmentId !== undefined) {
@@ -101,12 +106,16 @@ export class EnvironmentsClient {
     if (req.requestId !== undefined) {
       params.append('request_id', req.requestId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.workspaceBaseEnvironment,
-      marshalWorkspaceBaseEnvironmentSchema
-    );
+    const body =
+      req.workspaceBaseEnvironment === undefined
+        ? 'null'
+        : marshalRequest(
+            req.workspaceBaseEnvironment,
+            marshalWorkspaceBaseEnvironmentSchema
+          );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -127,7 +136,7 @@ export class EnvironmentsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -163,8 +172,11 @@ export class EnvironmentsClient {
     req: DeleteWorkspaceBaseEnvironmentRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/environments/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/environments/v1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -177,7 +189,7 @@ export class EnvironmentsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -190,8 +202,11 @@ export class EnvironmentsClient {
     req: GetDefaultWorkspaceBaseEnvironmentRequest,
     options?: CallOptions
   ): Promise<DefaultWorkspaceBaseEnvironment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/environments/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/environments/v1/${encodePathVariable(req.name)}`;
     let resp: DefaultWorkspaceBaseEnvironment | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -209,7 +224,7 @@ export class EnvironmentsClient {
         unmarshalDefaultWorkspaceBaseEnvironmentSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -228,8 +243,8 @@ export class EnvironmentsClient {
     req: GetOperationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/environments/v1/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/environments/v1/${encodePathVariable(req.name ?? '')}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -244,7 +259,7 @@ export class EnvironmentsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -256,8 +271,11 @@ export class EnvironmentsClient {
     req: GetWorkspaceBaseEnvironmentRequest,
     options?: CallOptions
   ): Promise<WorkspaceBaseEnvironment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/environments/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/environments/v1/${encodePathVariable(req.name)}`;
     let resp: WorkspaceBaseEnvironment | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -272,7 +290,7 @@ export class EnvironmentsClient {
       });
       resp = parseResponse(respBody, unmarshalWorkspaceBaseEnvironmentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -299,7 +317,7 @@ export class EnvironmentsClient {
     req: ListWorkspaceBaseEnvironmentsRequest,
     options?: CallOptions
   ): Promise<ListWorkspaceBaseEnvironmentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/environments/v1/workspace-base-environments`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -308,6 +326,7 @@ export class EnvironmentsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListWorkspaceBaseEnvironmentsResponse | undefined;
@@ -327,7 +346,7 @@ export class EnvironmentsClient {
         unmarshalListWorkspaceBaseEnvironmentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -362,8 +381,11 @@ export class EnvironmentsClient {
     req: RefreshWorkspaceBaseEnvironmentRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/environments/v1/${req.name ?? ''}/refresh`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/environments/v1/${encodePathVariable(req.name)}/refresh`;
     const body = marshalRequest(
       req,
       marshalRefreshWorkspaceBaseEnvironmentRequestSchema
@@ -382,7 +404,7 @@ export class EnvironmentsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -420,18 +442,22 @@ export class EnvironmentsClient {
     req: UpdateDefaultWorkspaceBaseEnvironmentRequest,
     options?: CallOptions
   ): Promise<DefaultWorkspaceBaseEnvironment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/environments/v1/${req.defaultWorkspaceBaseEnvironment?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/environments/v1/${encodePathVariable(req.defaultWorkspaceBaseEnvironment?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.defaultWorkspaceBaseEnvironment,
-      marshalDefaultWorkspaceBaseEnvironmentSchema
-    );
+    const body =
+      req.defaultWorkspaceBaseEnvironment === undefined
+        ? 'null'
+        : marshalRequest(
+            req.defaultWorkspaceBaseEnvironment,
+            marshalDefaultWorkspaceBaseEnvironmentSchema
+          );
     let resp: DefaultWorkspaceBaseEnvironment | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -455,7 +481,7 @@ export class EnvironmentsClient {
         unmarshalDefaultWorkspaceBaseEnvironmentSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -473,12 +499,18 @@ export class EnvironmentsClient {
     req: UpdateWorkspaceBaseEnvironmentRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/environments/v1/${req.name ?? ''}`;
-    const body = marshalRequest(
-      req.workspaceBaseEnvironment,
-      marshalWorkspaceBaseEnvironmentSchema
-    );
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/environments/v1/${encodePathVariable(req.name)}`;
+    const body =
+      req.workspaceBaseEnvironment === undefined
+        ? 'null'
+        : marshalRequest(
+            req.workspaceBaseEnvironment,
+            marshalWorkspaceBaseEnvironmentSchema
+          );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -493,7 +525,7 @@ export class EnvironmentsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

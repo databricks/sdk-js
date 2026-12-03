@@ -6,9 +6,8 @@
 
 export {SoftwareArtifactsClient} from './client';
 
-export {ImageAccelerationDetail_Status} from './model';
-
-export type {
+export {
+  ImageAccelerationDetail_Status,
   DeleteSoftwareArtifactRequest,
   DeleteSoftwareArtifactVersionRequest,
   GetSoftwareArtifactRequest,

@@ -39,9 +39,6 @@ export {
   TikTokAdsOptions_TikTokDataLevel,
   TikTokAdsOptions_TikTokReportType,
   Transformer_Format,
-} from './model';
-
-export type {
   ApiSourceConnectorConfig,
   ApiSourceConnectorOptions,
   ApplyEnvironmentRequest,

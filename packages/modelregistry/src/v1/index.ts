@@ -14,9 +14,6 @@ export {
   RegistryEmailSubscriptionType,
   RegistryWebhookEvent,
   RegistryWebhookStatus,
-} from './model';
-
-export type {
   Activity,
   ApproveTransitionRequest,
   ApproveTransitionResponse,

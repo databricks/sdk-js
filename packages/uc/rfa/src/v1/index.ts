@@ -11,9 +11,6 @@ export {
   PrincipalType,
   SecurableType,
   SpecialDestination,
-} from './model';
-
-export type {
   AccessRequestDestinations,
   BatchCreateAccessRequestsRequest,
   BatchCreateAccessRequestsResponse,

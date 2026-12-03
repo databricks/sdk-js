@@ -14,9 +14,6 @@ export {
   InferenceProblemType,
   RefreshState,
   RefreshTrigger,
-} from './model';
-
-export type {
   AnomalyDetectionConfig,
   CancelRefreshRequest,
   CancelRefreshResponse,

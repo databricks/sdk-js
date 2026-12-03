@@ -1,8 +1,52 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const PolicyType = {
@@ -12,6 +56,7 @@ export const PolicyType = {
   POLICY_TYPE_COLUMN_MASK: 'POLICY_TYPE_COLUMN_MASK',
   POLICY_TYPE_DENY: 'POLICY_TYPE_DENY',
   POLICY_TYPE_GRANT: 'POLICY_TYPE_GRANT',
+  POLICY_TYPE_SERVICE: 'POLICY_TYPE_SERVICE',
 } as const;
 export type PolicyType =
   | (typeof PolicyType)[keyof typeof PolicyType]
@@ -49,6 +94,81 @@ export const SecurableType = {
 } as const;
 export type SecurableType =
   | (typeof SecurableType)[keyof typeof SecurableType]
+  | (string & {});
+
+/** Action taken when a service policy detects a violation. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ServiceOptions_Action = {
+  /** Rejects the request or response. */
+  BLOCK: 'BLOCK',
+  /** Asks the user to approve the MCP tool call before it runs. */
+  ASK: 'ASK',
+  /** Masks the detected data and lets the invocation continue. */
+  MASK: 'MASK',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type ServiceOptions_Action =
+  | (typeof ServiceOptions_Action)[keyof typeof ServiceOptions_Action]
+  | (string & {});
+
+/** Databricks-provided guardrails. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ServiceOptions_Builtin_LlmJudge_Guardrail = {
+  /** Detects unsafe or harmful content. */
+  UNSAFE_CONTENT: 'UNSAFE_CONTENT',
+  /**
+   * Detects attempts to bypass safety instructions. On model services and model provider
+   * services, runs only in the PRE_CALL phase.
+   */
+  JAILBREAK: 'JAILBREAK',
+  /**
+   * Detects hallucinated content in responses. Runs only in the POST_CALL phase. Not
+   * supported for MCP services.
+   */
+  HALLUCINATION: 'HALLUCINATION',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type ServiceOptions_Builtin_LlmJudge_Guardrail =
+  | (typeof ServiceOptions_Builtin_LlmJudge_Guardrail)[keyof typeof ServiceOptions_Builtin_LlmJudge_Guardrail]
+  | (string & {});
+
+/** Point in the service invocation at which the policy runs. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ServiceOptions_ExecutionPhase = {
+  /** Runs on the request before it is sent to the model or tool. */
+  PRE_CALL: 'PRE_CALL',
+  /** Runs on the response before it is returned to the client. */
+  POST_CALL: 'POST_CALL',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type ServiceOptions_ExecutionPhase =
+  | (typeof ServiceOptions_ExecutionPhase)[keyof typeof ServiceOptions_ExecutionPhase]
+  | (string & {});
+
+/** Whether policy outcomes affect the invocation or are only recorded. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ServiceOptions_Mode = {
+  /** Applies the policy outcome to the invocation. */
+  ENFORCE: 'ENFORCE',
+  /** Evaluates the policy and records the outcome without applying it. */
+  LOG: 'LOG',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type ServiceOptions_Mode =
+  | (typeof ServiceOptions_Mode)[keyof typeof ServiceOptions_Mode]
+  | (string & {});
+
+/** Streaming evaluation modes for POST_CALL policies. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ServiceOptions_StreamMode = {
+  /** Evaluates and approves response windows before releasing them to the client. */
+  WINDOWED_SYNC: 'WINDOWED_SYNC',
+  /** Waits for the complete response before evaluating POST_CALL policies. */
+  FULLY_BUFFERED: 'FULLY_BUFFERED',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type ServiceOptions_StreamMode =
+  | (typeof ServiceOptions_StreamMode)[keyof typeof ServiceOptions_StreamMode]
   | (string & {});
 
 export interface ColumnMaskOptions {
@@ -288,6 +408,15 @@ export interface PolicyInfo {
          */
         grant: GrantOptions;
       }
+    | {
+        $case: 'service';
+        /**
+         * Options for service policies. Valid only if `policy_type` is `POLICY_TYPE_SERVICE`.
+         * Required on create and optional on update. When specified on update,
+         * the new options will replace the existing options as a whole.
+         */
+        service: ServiceOptions;
+      }
     | undefined;
   /**
    * Optional list of condition expressions used to match table columns.
@@ -320,6 +449,236 @@ export interface RowFilterOptions {
    * The type of each column should match the positional argument of the row filter function.
    */
   using?: FunctionArgument[] | undefined;
+}
+
+/**
+ * LINT.IfChange(service_policy_limits)
+ * Configuration of a service policy, which evaluates requests to and responses from model services,
+ * model provider services, and MCP services. Exactly one of `builtin`, `custom`, or `external` is
+ * required.
+ */
+export interface ServiceOptions {
+  policy?:
+    | {
+        $case: 'builtin';
+        /** A Databricks-provided policy. */
+        builtin: ServiceOptions_Builtin;
+      }
+    | {
+        $case: 'custom';
+        /** A user-defined policy, such as a Unity Catalog function or an LLM judge with your prompt. */
+        custom: ServiceOptions_Custom;
+      }
+    | {
+        $case: 'external';
+        /** A policy evaluated by a partner or another external provider. */
+        external: ServiceOptions_External;
+      }
+    | undefined;
+  /**
+   * Order in which policies that apply to the same invocation run, from 1 to 100. Lower ranks run
+   * first on the request and last on the response. If unset, the policy runs after all ranked
+   * policies on the request and before them on the response.
+   */
+  rank?: number | undefined;
+  /**
+   * Invocation phases in which the policy runs. SQL and Python function policies must specify
+   * both PRE_CALL and POST_CALL; the function distinguishes them with `event.type`.
+   */
+  phases?: ServiceOptions_ExecutionPhase[] | undefined;
+  /** Whether policy outcomes are enforced or only recorded. */
+  mode?: ServiceOptions_Mode | undefined;
+  /**
+   * Conversation history supplied to the policy evaluator. Supported only for policies on model
+   * services and model provider services, and requires the PRE_CALL phase unless the policy is
+   * external. Not supported for sensitive-data or HALLUCINATION policies. If unset, the entire
+   * conversation is supplied.
+   */
+  conversationWindow?: ServiceOptions_ConversationWindow | undefined;
+  /**
+   * How POST_CALL policies are evaluated on streamed responses. If unset, responses use full
+   * response evaluation (FULLY_BUFFERED) and do not stream. Applies when the policy and request
+   * support streaming evaluation. Not supported for policies on MCP services.
+   */
+  streamMode?: ServiceOptions_StreamMode | undefined;
+}
+
+/** A Databricks-provided policy. Exactly one option is required. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Builtin {
+  options?:
+    | {
+        $case: 'llmJudge';
+        /** A Databricks-provided LLM judge. */
+        llmJudge: ServiceOptions_Builtin_LlmJudge;
+      }
+    | {
+        $case: 'sensitiveData';
+        /** Deterministic sensitive-data detection. */
+        sensitiveData: ServiceOptions_Builtin_SensitiveData;
+      }
+    | undefined;
+}
+
+/** A Databricks-provided LLM judge that checks requests or responses for a guardrail. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Builtin_LlmJudge {
+  /** Databricks-provided guardrail to run. */
+  guardrail?: ServiceOptions_Builtin_LlmJudge_Guardrail | undefined;
+  /**
+   * Resource name of the model service that evaluates the request or response, in the form
+   * `model-services/{catalog}.{schema}.{model_service}`.
+   */
+  modelServiceName?: string | undefined;
+  /**
+   * Whether the referenced model service has been deleted or can no longer be found. If its
+   * name can no longer be determined, `model_service_name` is empty.
+   */
+  isDeleted?: boolean | undefined;
+}
+
+/** Detects selected categories of sensitive data in requests or responses. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Builtin_SensitiveData {
+  /**
+   * One to 15 data classifiers to apply. Classifier names must be unique.
+   * A PATCH request that selects only `service.builtin.sensitive_data.action` in the update
+   * mask can omit this field. The policy keeps its stored classifiers.
+   */
+  classifiers?: ServiceOptions_Builtin_SensitiveData_Classifier[] | undefined;
+  /**
+   * Action taken when a selected data category is detected: BLOCK, MASK, or ASK. ASK is
+   * supported only for MCP services and only in the PRE_CALL phase.
+   */
+  action?: ServiceOptions_Action | undefined;
+}
+
+/** A data classifier that detects one category of sensitive data. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Builtin_SensitiveData_Classifier {
+  /**
+   * Resource name of a built-in data classifier, in the form
+   * `classifiers/system.data_classification.{classifier}`, such as
+   * `classifiers/system.data_classification.us_ssn`. The classifier name must be lowercase.
+   */
+  classifierName?: string | undefined;
+}
+
+/** Limits the conversation history supplied to the policy evaluator. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_ConversationWindow {
+  /**
+   * Maximum number of recent conversation turns made available to the evaluator, from 1 to 100.
+   * Unset means the entire conversation.
+   */
+  maxTurns?: number | undefined;
+}
+
+/**
+ * A user-defined policy. Exactly one of `llm_judge`, `sql_function`, or `python_function` is
+ * required.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Custom {
+  handler?:
+    | {
+        $case: 'llmJudge';
+        /** A Unity Catalog model service that evaluates requests or responses against your prompt. */
+        llmJudge: ServiceOptions_Custom_LlmJudge;
+      }
+    | {
+        $case: 'sqlFunction';
+        /** A SQL Unity Catalog function. */
+        sqlFunction: ServiceOptions_Custom_SqlFunction;
+      }
+    | {
+        $case: 'pythonFunction';
+        /** A Python Unity Catalog function. */
+        pythonFunction: ServiceOptions_Custom_PythonFunction;
+      }
+    | undefined;
+}
+
+/** A Unity Catalog model service that evaluates requests or responses against your prompt. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Custom_LlmJudge {
+  /**
+   * Resource name of the model service that evaluates the request or response, in the form
+   * `model-services/{catalog}.{schema}.{model_service}`.
+   */
+  modelServiceName?: string | undefined;
+  /** Policy prompt evaluated by the LLM judge. Must not exceed 8 KiB. */
+  prompt?: string | undefined;
+  /**
+   * Action taken when the judge detects a violation: BLOCK or ASK. ASK is supported only
+   * for MCP services and only in the PRE_CALL phase.
+   */
+  action?: ServiceOptions_Action | undefined;
+  /**
+   * Whether the referenced model service has been deleted or can no longer be found. If its
+   * name can no longer be determined, `model_service_name` is empty.
+   */
+  isDeleted?: boolean | undefined;
+}
+
+/** A Python Unity Catalog function that evaluates the policy event. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Custom_PythonFunction {
+  /**
+   * Resource name of the existing Python Unity Catalog function, in the form
+   * `functions/{catalog}.{schema}.{function}`.
+   */
+  functionName?: string | undefined;
+  /**
+   * Whether the referenced function has been deleted or can no longer be found. If its name
+   * can no longer be determined, `function_name` is empty.
+   */
+  isDeleted?: boolean | undefined;
+  /**
+   * Configuration supplied to the Python function as its `config` argument. Up to 32 entries
+   * with keys of up to 256 characters; the serialized configuration must not exceed 8 KiB.
+   */
+  config?: Record<string, string> | undefined;
+}
+
+/**
+ * A SQL Unity Catalog function that evaluates the policy event. Model-service events expose
+ * `context.message`; MCP-service events expose `context.tool`.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_Custom_SqlFunction {
+  /**
+   * Resource name of the existing Unity Catalog function, in the form
+   * `functions/{catalog}.{schema}.{function}`. The function must take one VARIANT parameter
+   * (`event`) or two (`event`, `config`) and return VARIANT or STRUCT.
+   */
+  functionName?: string | undefined;
+  /**
+   * Whether the referenced function has been deleted or can no longer be found. If its name
+   * can no longer be determined, `function_name` is empty.
+   */
+  isDeleted?: boolean | undefined;
+}
+
+/** A policy evaluated by an external provider, called through a Unity Catalog connection. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface ServiceOptions_External {
+  /**
+   * Resource name of the Unity Catalog connection used to call the external provider, in the form
+   * `connections/{catalog}.{schema}.{connection}`.
+   */
+  connectionName?: string | undefined;
+  /** Provider-specific configuration supplied on every evaluation, as a JSON object. */
+  policyConfig?: string | undefined;
+  /** Subpath appended to the connection's base URL. If unset, `/` is used. */
+  path?: string | undefined;
+  /** Maximum external evaluation time, from 1ms to 10s. If unset, 5 seconds is used. */
+  timeout?: Temporal.Duration | undefined;
+  /**
+   * Whether the referenced connection has been deleted or can no longer be found. If its name
+   * can no longer be determined, `connection_name` is empty.
+   */
+  isDeleted?: boolean | undefined;
 }
 
 /** An expression that introspects tags at query time. */
@@ -371,9 +730,18 @@ export interface UpdatePolicyRequest {
 
 export const unmarshalColumnMaskOptionsSchema: z.ZodType<ColumnMaskOptions> = z
   .object({
-    function_name: z.string().optional(),
-    on_column: z.string().optional(),
-    using: z.array(z.lazy(() => unmarshalFunctionArgumentSchema)).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    using: z
+      .array(z.lazy(() => unmarshalFunctionArgumentSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
@@ -384,12 +752,52 @@ export const unmarshalColumnMaskOptionsSchema: z.ZodType<ColumnMaskOptions> = z
 export const unmarshalColumnTagValueExtractionSchema: z.ZodType<ColumnTagValueExtraction> =
   z
     .object({
-      column_alias: z.string().optional(),
-      tag_key: z.string().optional(),
+      column_alias: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       columnAlias: d.column_alias,
       tagKey: d.tag_key,
+    }));
+
+export const unmarshalCreatePolicyRequestSchema: z.ZodType<CreatePolicyRequest> =
+  z
+    .object({
+      policy_info: z
+        .lazy(() => unmarshalPolicyInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policyInfo: d.policy_info,
+    }));
+
+export const unmarshalDeletePolicyRequestSchema: z.ZodType<DeletePolicyRequest> =
+  z
+    .object({
+      on_securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_securable_fullname: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onSecurableType: d.on_securable_type,
+      onSecurableFullname: d.on_securable_fullname,
+      name: d.name,
     }));
 
 export const unmarshalDeletePolicyResponseSchema: z.ZodType<DeletePolicyResponse> =
@@ -397,7 +805,10 @@ export const unmarshalDeletePolicyResponseSchema: z.ZodType<DeletePolicyResponse
 
 export const unmarshalDenyOptionsSchema: z.ZodType<DenyOptions> = z
   .object({
-    privileges: z.array(z.string()).optional(),
+    privileges: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     privileges: d.privileges,
@@ -408,7 +819,8 @@ export const unmarshalFunctionArgExpressionSchema: z.ZodType<FunctionArgExpressi
     .object({
       tag_introspection: z
         .lazy(() => unmarshalTagIntrospectionExpressionSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       expr:
@@ -422,11 +834,18 @@ export const unmarshalFunctionArgExpressionSchema: z.ZodType<FunctionArgExpressi
 
 export const unmarshalFunctionArgumentSchema: z.ZodType<FunctionArgument> = z
   .object({
-    alias: z.string().optional(),
-    constant: z.string().optional(),
+    alias: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    constant: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     function_arg_expression: z
       .lazy(() => unmarshalFunctionArgExpressionSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -449,11 +868,38 @@ export const unmarshalFunctionArgumentSchema: z.ZodType<FunctionArgument> = z
             : undefined,
   }));
 
+export const unmarshalGetPolicyRequestSchema: z.ZodType<GetPolicyRequest> = z
+  .object({
+    on_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_securable_fullname: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    onSecurableType: d.on_securable_type,
+    onSecurableFullname: d.on_securable_fullname,
+    name: d.name,
+  }));
+
 export const unmarshalGovernedTagReferenceSchema: z.ZodType<GovernedTagReference> =
   z
     .object({
-      tag_key: z.string().optional(),
-      tag_value: z.string().optional(),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tag_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tagKey: d.tag_key,
@@ -462,17 +908,59 @@ export const unmarshalGovernedTagReferenceSchema: z.ZodType<GovernedTagReference
 
 export const unmarshalGrantOptionsSchema: z.ZodType<GrantOptions> = z
   .object({
-    privileges: z.array(z.string()).optional(),
+    privileges: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     privileges: d.privileges,
   }));
 
+export const unmarshalListPoliciesRequestSchema: z.ZodType<ListPoliciesRequest> =
+  z
+    .object({
+      on_securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_securable_fullname: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_inherited: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onSecurableType: d.on_securable_type,
+      onSecurableFullname: d.on_securable_fullname,
+      includeInherited: d.include_inherited,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListPoliciesResponseSchema: z.ZodType<ListPoliciesResponse> =
   z
     .object({
-      policies: z.array(z.lazy(() => unmarshalPolicyInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      policies: z
+        .array(z.lazy(() => unmarshalPolicyInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policies: d.policies,
@@ -481,8 +969,14 @@ export const unmarshalListPoliciesResponseSchema: z.ZodType<ListPoliciesResponse
 
 export const unmarshalMatchColumnSchema: z.ZodType<MatchColumn> = z
   .object({
-    condition: z.string().optional(),
-    alias: z.string().optional(),
+    condition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    alias: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     condition: d.condition,
@@ -491,38 +985,96 @@ export const unmarshalMatchColumnSchema: z.ZodType<MatchColumn> = z
 
 export const unmarshalPolicyInfoSchema: z.ZodType<PolicyInfo> = z
   .object({
-    id: z.string().optional(),
-    on_securable_type: z.string().optional(),
-    on_securable_fullname: z.string().optional(),
-    name: z.string().optional(),
-    comment: z.string().optional(),
-    to_principals: z.array(z.string()).optional(),
-    except_principals: z.array(z.string()).optional(),
-    for_securable_type: z.string().optional(),
-    when_condition: z.string().optional(),
-    policy_type: z.string().optional(),
-    row_filter: z.lazy(() => unmarshalRowFilterOptionsSchema).optional(),
-    column_mask: z.lazy(() => unmarshalColumnMaskOptionsSchema).optional(),
-    deny: z.lazy(() => unmarshalDenyOptionsSchema).optional(),
-    grant: z.lazy(() => unmarshalGrantOptionsSchema).optional(),
-    match_columns: z.array(z.lazy(() => unmarshalMatchColumnSchema)).optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    on_securable_fullname: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    to_principals: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    except_principals: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    for_securable_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    when_condition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    row_filter: z
+      .lazy(() => unmarshalRowFilterOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    column_mask: z
+      .lazy(() => unmarshalColumnMaskOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    deny: z
+      .lazy(() => unmarshalDenyOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    grant: z
+      .lazy(() => unmarshalGrantOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    service: z
+      .lazy(() => unmarshalServiceOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    match_columns: z
+      .array(z.lazy(() => unmarshalMatchColumnSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     governed_tags: z
       .array(z.lazy(() => unmarshalGovernedTagReferenceSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
-      [d.row_filter, d.column_mask, d.deny, d.grant].filter(
+      [d.row_filter, d.column_mask, d.deny, d.grant, d.service].filter(
         v => v !== undefined
       ).length <= 1,
     {message: 'PolicyInfo.Options: multiple oneof members set'}
@@ -547,7 +1099,9 @@ export const unmarshalPolicyInfoSchema: z.ZodType<PolicyInfo> = z
             ? {$case: 'deny' as const, deny: d.deny}
             : d.grant !== undefined
               ? {$case: 'grant' as const, grant: d.grant}
-              : undefined,
+              : d.service !== undefined
+                ? {$case: 'service' as const, service: d.service}
+                : undefined,
     matchColumns: d.match_columns,
     createdAt: d.created_at,
     createdBy: d.created_by,
@@ -558,21 +1112,336 @@ export const unmarshalPolicyInfoSchema: z.ZodType<PolicyInfo> = z
 
 export const unmarshalRowFilterOptionsSchema: z.ZodType<RowFilterOptions> = z
   .object({
-    function_name: z.string().optional(),
-    using: z.array(z.lazy(() => unmarshalFunctionArgumentSchema)).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    using: z
+      .array(z.lazy(() => unmarshalFunctionArgumentSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
     using: d.using,
   }));
 
+export const unmarshalServiceOptionsSchema: z.ZodType<ServiceOptions> = z
+  .object({
+    builtin: z
+      .lazy(() => unmarshalServiceOptions_BuiltinSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom: z
+      .lazy(() => unmarshalServiceOptions_CustomSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    external: z
+      .lazy(() => unmarshalServiceOptions_ExternalSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    rank: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    phases: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    conversation_window: z
+      .lazy(() => unmarshalServiceOptions_ConversationWindowSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    stream_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .refine(
+    d =>
+      [d.builtin, d.custom, d.external].filter(v => v !== undefined).length <=
+      1,
+    {message: 'ServiceOptions.Policy: multiple oneof members set'}
+  )
+  .transform(d => ({
+    policy:
+      d.builtin !== undefined
+        ? {$case: 'builtin' as const, builtin: d.builtin}
+        : d.custom !== undefined
+          ? {$case: 'custom' as const, custom: d.custom}
+          : d.external !== undefined
+            ? {$case: 'external' as const, external: d.external}
+            : undefined,
+    rank: d.rank,
+    phases: d.phases,
+    mode: d.mode,
+    conversationWindow: d.conversation_window,
+    streamMode: d.stream_mode,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_BuiltinSchema: z.ZodType<ServiceOptions_Builtin> =
+  z
+    .object({
+      llm_judge: z
+        .lazy(() => unmarshalServiceOptions_Builtin_LlmJudgeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      sensitive_data: z
+        .lazy(() => unmarshalServiceOptions_Builtin_SensitiveDataSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.llm_judge, d.sensitive_data].filter(v => v !== undefined).length <=
+        1,
+      {message: 'ServiceOptions_Builtin.Options: multiple oneof members set'}
+    )
+    .transform(d => ({
+      options:
+        d.llm_judge !== undefined
+          ? {$case: 'llmJudge' as const, llmJudge: d.llm_judge}
+          : d.sensitive_data !== undefined
+            ? {$case: 'sensitiveData' as const, sensitiveData: d.sensitive_data}
+            : undefined,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_Builtin_LlmJudgeSchema: z.ZodType<ServiceOptions_Builtin_LlmJudge> =
+  z
+    .object({
+      guardrail: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      model_service_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      guardrail: d.guardrail,
+      modelServiceName: d.model_service_name,
+      isDeleted: d.is_deleted,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_Builtin_SensitiveDataSchema: z.ZodType<ServiceOptions_Builtin_SensitiveData> =
+  z
+    .object({
+      classifiers: z
+        .array(
+          z.lazy(
+            () => unmarshalServiceOptions_Builtin_SensitiveData_ClassifierSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      action: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      classifiers: d.classifiers,
+      action: d.action,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_Builtin_SensitiveData_ClassifierSchema: z.ZodType<ServiceOptions_Builtin_SensitiveData_Classifier> =
+  z
+    .object({
+      classifier_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      classifierName: d.classifier_name,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_ConversationWindowSchema: z.ZodType<ServiceOptions_ConversationWindow> =
+  z
+    .object({
+      max_turns: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      maxTurns: d.max_turns,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_CustomSchema: z.ZodType<ServiceOptions_Custom> =
+  z
+    .object({
+      llm_judge: z
+        .lazy(() => unmarshalServiceOptions_Custom_LlmJudgeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_function: z
+        .lazy(() => unmarshalServiceOptions_Custom_SqlFunctionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      python_function: z
+        .lazy(() => unmarshalServiceOptions_Custom_PythonFunctionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.llm_judge, d.sql_function, d.python_function].filter(
+          v => v !== undefined
+        ).length <= 1,
+      {message: 'ServiceOptions_Custom.Handler: multiple oneof members set'}
+    )
+    .transform(d => ({
+      handler:
+        d.llm_judge !== undefined
+          ? {$case: 'llmJudge' as const, llmJudge: d.llm_judge}
+          : d.sql_function !== undefined
+            ? {$case: 'sqlFunction' as const, sqlFunction: d.sql_function}
+            : d.python_function !== undefined
+              ? {
+                  $case: 'pythonFunction' as const,
+                  pythonFunction: d.python_function,
+                }
+              : undefined,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_Custom_LlmJudgeSchema: z.ZodType<ServiceOptions_Custom_LlmJudge> =
+  z
+    .object({
+      model_service_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      prompt: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      action: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelServiceName: d.model_service_name,
+      prompt: d.prompt,
+      action: d.action,
+      isDeleted: d.is_deleted,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_Custom_PythonFunctionSchema: z.ZodType<ServiceOptions_Custom_PythonFunction> =
+  z
+    .object({
+      function_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      config: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      functionName: d.function_name,
+      isDeleted: d.is_deleted,
+      config: d.config,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_Custom_SqlFunctionSchema: z.ZodType<ServiceOptions_Custom_SqlFunction> =
+  z
+    .object({
+      function_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      functionName: d.function_name,
+      isDeleted: d.is_deleted,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalServiceOptions_ExternalSchema: z.ZodType<ServiceOptions_External> =
+  z
+    .object({
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_config: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      timeout: z
+        .string()
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_deleted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      connectionName: d.connection_name,
+      policyConfig: d.policy_config,
+      path: d.path,
+      timeout: d.timeout,
+      isDeleted: d.is_deleted,
+    }));
+
 export const unmarshalTagIntrospectionExpressionSchema: z.ZodType<TagIntrospectionExpression> =
   z
     .object({
-      tag_value: z.lazy(() => unmarshalTagValueExtractionSchema).optional(),
+      tag_value: z
+        .lazy(() => unmarshalTagValueExtractionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       column_tag_value: z
         .lazy(() => unmarshalColumnTagValueExtractionSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -595,10 +1464,48 @@ export const unmarshalTagIntrospectionExpressionSchema: z.ZodType<TagIntrospecti
 export const unmarshalTagValueExtractionSchema: z.ZodType<TagValueExtraction> =
   z
     .object({
-      tag_key: z.string().optional(),
+      tag_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tagKey: d.tag_key,
+    }));
+
+export const unmarshalUpdatePolicyRequestSchema: z.ZodType<UpdatePolicyRequest> =
+  z
+    .object({
+      on_securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      on_securable_fullname: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_info: z
+        .lazy(() => unmarshalPolicyInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<PolicyInfo>(s, policyInfoFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      onSecurableType: d.on_securable_type,
+      onSecurableFullname: d.on_securable_fullname,
+      name: d.name,
+      policyInfo: d.policy_info,
+      updateMask: d.update_mask,
     }));
 
 export const marshalColumnMaskOptionsSchema: z.ZodType = z
@@ -622,6 +1529,28 @@ export const marshalColumnTagValueExtractionSchema: z.ZodType = z
     column_alias: d.columnAlias,
     tag_key: d.tagKey,
   }));
+
+export const marshalCreatePolicyRequestSchema: z.ZodType = z
+  .object({
+    policyInfo: z.lazy(() => marshalPolicyInfoSchema).optional(),
+  })
+  .transform(d => ({
+    policy_info: d.policyInfo,
+  }));
+
+export const marshalDeletePolicyRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    name: d.name,
+  }));
+
+export const marshalDeletePolicyResponseSchema: z.ZodType = z.object({});
 
 export const marshalDenyOptionsSchema: z.ZodType = z
   .object({
@@ -673,6 +1602,18 @@ export const marshalFunctionArgumentSchema: z.ZodType = z
     }),
   }));
 
+export const marshalGetPolicyRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    name: d.name,
+  }));
+
 export const marshalGovernedTagReferenceSchema: z.ZodType = z
   .object({
     tagKey: z.string().optional(),
@@ -689,6 +1630,32 @@ export const marshalGrantOptionsSchema: z.ZodType = z
   })
   .transform(d => ({
     privileges: d.privileges,
+  }));
+
+export const marshalListPoliciesRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    includeInherited: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    include_inherited: d.includeInherited,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListPoliciesResponseSchema: z.ZodType = z
+  .object({
+    policies: z.array(z.lazy(() => marshalPolicyInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    policies: d.policies,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalMatchColumnSchema: z.ZodType = z
@@ -731,6 +1698,10 @@ export const marshalPolicyInfoSchema: z.ZodType = z
           $case: z.literal('grant'),
           grant: z.lazy(() => marshalGrantOptionsSchema),
         }),
+        z.object({
+          $case: z.literal('service'),
+          service: z.lazy(() => marshalServiceOptionsSchema),
+        }),
       ])
       .optional(),
     matchColumns: z.array(z.lazy(() => marshalMatchColumnSchema)).optional(),
@@ -759,6 +1730,7 @@ export const marshalPolicyInfoSchema: z.ZodType = z
     }),
     ...(d.options?.$case === 'deny' && {deny: d.options.deny}),
     ...(d.options?.$case === 'grant' && {grant: d.options.grant}),
+    ...(d.options?.$case === 'service' && {service: d.options.service}),
     match_columns: d.matchColumns,
     created_at: d.createdAt,
     created_by: d.createdBy,
@@ -775,6 +1747,210 @@ export const marshalRowFilterOptionsSchema: z.ZodType = z
   .transform(d => ({
     function_name: d.functionName,
     using: d.using,
+  }));
+
+export const marshalServiceOptionsSchema: z.ZodType = z
+  .object({
+    policy: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('builtin'),
+          builtin: z.lazy(() => marshalServiceOptions_BuiltinSchema),
+        }),
+        z.object({
+          $case: z.literal('custom'),
+          custom: z.lazy(() => marshalServiceOptions_CustomSchema),
+        }),
+        z.object({
+          $case: z.literal('external'),
+          external: z.lazy(() => marshalServiceOptions_ExternalSchema),
+        }),
+      ])
+      .optional(),
+    rank: z.number().int().optional(),
+    phases: z.array(z.string()).optional(),
+    mode: z.string().optional(),
+    conversationWindow: z
+      .lazy(() => marshalServiceOptions_ConversationWindowSchema)
+      .optional(),
+    streamMode: z.string().optional(),
+  })
+  .transform(d => ({
+    ...(d.policy?.$case === 'builtin' && {builtin: d.policy.builtin}),
+    ...(d.policy?.$case === 'custom' && {custom: d.policy.custom}),
+    ...(d.policy?.$case === 'external' && {external: d.policy.external}),
+    rank: d.rank,
+    phases: d.phases,
+    mode: d.mode,
+    conversation_window: d.conversationWindow,
+    stream_mode: d.streamMode,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_BuiltinSchema: z.ZodType = z
+  .object({
+    options: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('llmJudge'),
+          llmJudge: z.lazy(() => marshalServiceOptions_Builtin_LlmJudgeSchema),
+        }),
+        z.object({
+          $case: z.literal('sensitiveData'),
+          sensitiveData: z.lazy(
+            () => marshalServiceOptions_Builtin_SensitiveDataSchema
+          ),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.options?.$case === 'llmJudge' && {llm_judge: d.options.llmJudge}),
+    ...(d.options?.$case === 'sensitiveData' && {
+      sensitive_data: d.options.sensitiveData,
+    }),
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_Builtin_LlmJudgeSchema: z.ZodType = z
+  .object({
+    guardrail: z.string().optional(),
+    modelServiceName: z.string().optional(),
+    isDeleted: z.boolean().optional(),
+  })
+  .transform(d => ({
+    guardrail: d.guardrail,
+    model_service_name: d.modelServiceName,
+    is_deleted: d.isDeleted,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_Builtin_SensitiveDataSchema: z.ZodType = z
+  .object({
+    classifiers: z
+      .array(
+        z.lazy(
+          () => marshalServiceOptions_Builtin_SensitiveData_ClassifierSchema
+        )
+      )
+      .optional(),
+    action: z.string().optional(),
+  })
+  .transform(d => ({
+    classifiers: d.classifiers,
+    action: d.action,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_Builtin_SensitiveData_ClassifierSchema: z.ZodType =
+  z
+    .object({
+      classifierName: z.string().optional(),
+    })
+    .transform(d => ({
+      classifier_name: d.classifierName,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_ConversationWindowSchema: z.ZodType = z
+  .object({
+    maxTurns: z.number().int().optional(),
+  })
+  .transform(d => ({
+    max_turns: d.maxTurns,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_CustomSchema: z.ZodType = z
+  .object({
+    handler: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('llmJudge'),
+          llmJudge: z.lazy(() => marshalServiceOptions_Custom_LlmJudgeSchema),
+        }),
+        z.object({
+          $case: z.literal('sqlFunction'),
+          sqlFunction: z.lazy(
+            () => marshalServiceOptions_Custom_SqlFunctionSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('pythonFunction'),
+          pythonFunction: z.lazy(
+            () => marshalServiceOptions_Custom_PythonFunctionSchema
+          ),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.handler?.$case === 'llmJudge' && {llm_judge: d.handler.llmJudge}),
+    ...(d.handler?.$case === 'sqlFunction' && {
+      sql_function: d.handler.sqlFunction,
+    }),
+    ...(d.handler?.$case === 'pythonFunction' && {
+      python_function: d.handler.pythonFunction,
+    }),
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_Custom_LlmJudgeSchema: z.ZodType = z
+  .object({
+    modelServiceName: z.string().optional(),
+    prompt: z.string().optional(),
+    action: z.string().optional(),
+    isDeleted: z.boolean().optional(),
+  })
+  .transform(d => ({
+    model_service_name: d.modelServiceName,
+    prompt: d.prompt,
+    action: d.action,
+    is_deleted: d.isDeleted,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_Custom_PythonFunctionSchema: z.ZodType = z
+  .object({
+    functionName: z.string().optional(),
+    isDeleted: z.boolean().optional(),
+    config: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    function_name: d.functionName,
+    is_deleted: d.isDeleted,
+    config: d.config,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_Custom_SqlFunctionSchema: z.ZodType = z
+  .object({
+    functionName: z.string().optional(),
+    isDeleted: z.boolean().optional(),
+  })
+  .transform(d => ({
+    function_name: d.functionName,
+    is_deleted: d.isDeleted,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalServiceOptions_ExternalSchema: z.ZodType = z
+  .object({
+    connectionName: z.string().optional(),
+    policyConfig: z.string().optional(),
+    path: z.string().optional(),
+    timeout: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
+    isDeleted: z.boolean().optional(),
+  })
+  .transform(d => ({
+    connection_name: d.connectionName,
+    policy_config: d.policyConfig,
+    path: d.path,
+    timeout: d.timeout,
+    is_deleted: d.isDeleted,
   }));
 
 export const marshalTagIntrospectionExpressionSchema: z.ZodType = z
@@ -805,6 +1981,25 @@ export const marshalTagValueExtractionSchema: z.ZodType = z
   })
   .transform(d => ({
     tag_key: d.tagKey,
+  }));
+
+export const marshalUpdatePolicyRequestSchema: z.ZodType = z
+  .object({
+    onSecurableType: z.string().optional(),
+    onSecurableFullname: z.string().optional(),
+    name: z.string().optional(),
+    policyInfo: z.lazy(() => marshalPolicyInfoSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    on_securable_type: d.onSecurableType,
+    on_securable_fullname: d.onSecurableFullname,
+    name: d.name,
+    policy_info: d.policyInfo,
+    update_mask: d.updateMask,
   }));
 
 const columnMaskOptionsFieldMaskSchema: FieldMaskSchema = {
@@ -844,6 +2039,7 @@ const policyInfoFieldMaskSchema: FieldMaskSchema = {
     wire: 'row_filter',
     children: () => rowFilterOptionsFieldMaskSchema,
   },
+  service: {wire: 'service', children: () => serviceOptionsFieldMaskSchema},
   toPrincipals: {wire: 'to_principals'},
   updatedAt: {wire: 'updated_at'},
   updatedBy: {wire: 'updated_by'},
@@ -857,4 +2053,526 @@ export function policyInfoFieldMask(...paths: string[]): FieldMask<PolicyInfo> {
 const rowFilterOptionsFieldMaskSchema: FieldMaskSchema = {
   functionName: {wire: 'function_name'},
   using: {wire: 'using'},
+};
+
+const serviceOptionsFieldMaskSchema: FieldMaskSchema = {
+  builtin: {
+    wire: 'builtin',
+    children: () => serviceOptions_BuiltinFieldMaskSchema,
+  },
+  conversationWindow: {
+    wire: 'conversation_window',
+    children: () => serviceOptions_ConversationWindowFieldMaskSchema,
+  },
+  custom: {
+    wire: 'custom',
+    children: () => serviceOptions_CustomFieldMaskSchema,
+  },
+  external: {
+    wire: 'external',
+    children: () => serviceOptions_ExternalFieldMaskSchema,
+  },
+  mode: {wire: 'mode'},
+  phases: {wire: 'phases'},
+  rank: {wire: 'rank'},
+  streamMode: {wire: 'stream_mode'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_BuiltinFieldMaskSchema: FieldMaskSchema = {
+  llmJudge: {
+    wire: 'llm_judge',
+    children: () => serviceOptions_Builtin_LlmJudgeFieldMaskSchema,
+  },
+  sensitiveData: {
+    wire: 'sensitive_data',
+    children: () => serviceOptions_Builtin_SensitiveDataFieldMaskSchema,
+  },
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_Builtin_LlmJudgeFieldMaskSchema: FieldMaskSchema = {
+  guardrail: {wire: 'guardrail'},
+  isDeleted: {wire: 'is_deleted'},
+  modelServiceName: {wire: 'model_service_name'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_Builtin_SensitiveDataFieldMaskSchema: FieldMaskSchema = {
+  action: {wire: 'action'},
+  classifiers: {wire: 'classifiers'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_ConversationWindowFieldMaskSchema: FieldMaskSchema = {
+  maxTurns: {wire: 'max_turns'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_CustomFieldMaskSchema: FieldMaskSchema = {
+  llmJudge: {
+    wire: 'llm_judge',
+    children: () => serviceOptions_Custom_LlmJudgeFieldMaskSchema,
+  },
+  pythonFunction: {
+    wire: 'python_function',
+    children: () => serviceOptions_Custom_PythonFunctionFieldMaskSchema,
+  },
+  sqlFunction: {
+    wire: 'sql_function',
+    children: () => serviceOptions_Custom_SqlFunctionFieldMaskSchema,
+  },
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_Custom_LlmJudgeFieldMaskSchema: FieldMaskSchema = {
+  action: {wire: 'action'},
+  isDeleted: {wire: 'is_deleted'},
+  modelServiceName: {wire: 'model_service_name'},
+  prompt: {wire: 'prompt'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_Custom_PythonFunctionFieldMaskSchema: FieldMaskSchema = {
+  config: {wire: 'config'},
+  functionName: {wire: 'function_name'},
+  isDeleted: {wire: 'is_deleted'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_Custom_SqlFunctionFieldMaskSchema: FieldMaskSchema = {
+  functionName: {wire: 'function_name'},
+  isDeleted: {wire: 'is_deleted'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const serviceOptions_ExternalFieldMaskSchema: FieldMaskSchema = {
+  connectionName: {wire: 'connection_name'},
+  isDeleted: {wire: 'is_deleted'},
+  path: {wire: 'path'},
+  policyConfig: {wire: 'policy_config'},
+  timeout: {wire: 'timeout'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+// Returns a duration's total nanoseconds. A day counts as 24 hours, as in Temporal without
+// a reference date. Throws a RangeError on years, months, or weeks, and on more seconds
+// than a ProtoJSON duration holds.
+export function checkDuration(d: Temporal.Duration): bigint {
+  if (d.years !== 0 || d.months !== 0 || d.weeks !== 0) {
+    throw new RangeError(
+      `Duration ${d.toString()} has years, months, or weeks, which a JSON duration cannot hold`
+    );
+  }
+  const nanos =
+    (((BigInt(d.days) * 24n + BigInt(d.hours)) * 60n + BigInt(d.minutes)) *
+      60n +
+      BigInt(d.seconds)) *
+      1_000_000_000n +
+    BigInt(d.milliseconds) * 1_000_000n +
+    BigInt(d.microseconds) * 1_000n +
+    BigInt(d.nanoseconds);
+  if ((nanos < 0n ? -nanos : nanos) / 1_000_000_000n > 315_576_000_000n) {
+    throw new RangeError(
+      `Duration ${d.toString()} is longer than the 315576000000 seconds of a JSON duration`
+    );
+  }
+  return nanos;
+}
+
+// Writes a duration as ProtoJSON does: its total seconds, with 0, 3, 6, or 9 fractional
+// digits.
+function durationToWire(d: Temporal.Duration): string {
+  const nanos = checkDuration(d);
+  const abs = nanos < 0n ? -nanos : nanos;
+  const seconds = abs / 1_000_000_000n;
+  const fraction = (abs % 1_000_000_000n).toString().padStart(9, '0');
+  let text = seconds.toString();
+  if (fraction !== '000000000') {
+    text +=
+      '.' +
+      fraction.slice(
+        0,
+        fraction.endsWith('000000') ? 3 : fraction.endsWith('000') ? 6 : 9
+      );
+  }
+  return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+/** Converts ColumnMaskOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnMaskOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnMaskOptions): string =>
+    jsonBigint.stringify(marshalColumnMaskOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ColumnMaskOptions =>
+    unmarshalColumnMaskOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts ColumnTagValueExtraction messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnTagValueExtraction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnTagValueExtraction): string =>
+    jsonBigint.stringify(marshalColumnTagValueExtractionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ColumnTagValueExtraction =>
+    unmarshalColumnTagValueExtractionSchema.parse(parseJson(json)),
+};
+
+/** Converts CreatePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePolicyRequest): string =>
+    jsonBigint.stringify(marshalCreatePolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreatePolicyRequest =>
+    unmarshalCreatePolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeletePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePolicyRequest): string =>
+    jsonBigint.stringify(marshalDeletePolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeletePolicyRequest =>
+    unmarshalDeletePolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeletePolicyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePolicyResponse): string =>
+    jsonBigint.stringify(marshalDeletePolicyResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeletePolicyResponse =>
+    unmarshalDeletePolicyResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DenyOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DenyOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DenyOptions): string =>
+    jsonBigint.stringify(marshalDenyOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DenyOptions =>
+    unmarshalDenyOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts FunctionArgExpression messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionArgExpression = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionArgExpression): string =>
+    jsonBigint.stringify(marshalFunctionArgExpressionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FunctionArgExpression =>
+    unmarshalFunctionArgExpressionSchema.parse(parseJson(json)),
+};
+
+/** Converts FunctionArgument messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionArgument = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionArgument): string =>
+    jsonBigint.stringify(marshalFunctionArgumentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FunctionArgument =>
+    unmarshalFunctionArgumentSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPolicyRequest): string =>
+    jsonBigint.stringify(marshalGetPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPolicyRequest =>
+    unmarshalGetPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GovernedTagReference messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GovernedTagReference = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GovernedTagReference): string =>
+    jsonBigint.stringify(marshalGovernedTagReferenceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GovernedTagReference =>
+    unmarshalGovernedTagReferenceSchema.parse(parseJson(json)),
+};
+
+/** Converts GrantOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GrantOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GrantOptions): string =>
+    jsonBigint.stringify(marshalGrantOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GrantOptions =>
+    unmarshalGrantOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPoliciesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPoliciesRequest): string =>
+    jsonBigint.stringify(marshalListPoliciesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPoliciesRequest =>
+    unmarshalListPoliciesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPoliciesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPoliciesResponse): string =>
+    jsonBigint.stringify(marshalListPoliciesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPoliciesResponse =>
+    unmarshalListPoliciesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts MatchColumn messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MatchColumn = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MatchColumn): string =>
+    jsonBigint.stringify(marshalMatchColumnSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MatchColumn =>
+    unmarshalMatchColumnSchema.parse(parseJson(json)),
+};
+
+/** Converts PolicyInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PolicyInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PolicyInfo): string =>
+    jsonBigint.stringify(marshalPolicyInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PolicyInfo =>
+    unmarshalPolicyInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts RowFilterOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RowFilterOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RowFilterOptions): string =>
+    jsonBigint.stringify(marshalRowFilterOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RowFilterOptions =>
+    unmarshalRowFilterOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions): string =>
+    jsonBigint.stringify(marshalServiceOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions =>
+    unmarshalServiceOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Builtin messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Builtin = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Builtin): string =>
+    jsonBigint.stringify(marshalServiceOptions_BuiltinSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Builtin =>
+    unmarshalServiceOptions_BuiltinSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Builtin_LlmJudge messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Builtin_LlmJudge = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Builtin_LlmJudge): string =>
+    jsonBigint.stringify(
+      marshalServiceOptions_Builtin_LlmJudgeSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Builtin_LlmJudge =>
+    unmarshalServiceOptions_Builtin_LlmJudgeSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Builtin_SensitiveData messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Builtin_SensitiveData = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Builtin_SensitiveData): string =>
+    jsonBigint.stringify(
+      marshalServiceOptions_Builtin_SensitiveDataSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Builtin_SensitiveData =>
+    unmarshalServiceOptions_Builtin_SensitiveDataSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Builtin_SensitiveData_Classifier messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Builtin_SensitiveData_Classifier = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Builtin_SensitiveData_Classifier): string =>
+    jsonBigint.stringify(
+      marshalServiceOptions_Builtin_SensitiveData_ClassifierSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Builtin_SensitiveData_Classifier =>
+    unmarshalServiceOptions_Builtin_SensitiveData_ClassifierSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ServiceOptions_ConversationWindow messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_ConversationWindow = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_ConversationWindow): string =>
+    jsonBigint.stringify(
+      marshalServiceOptions_ConversationWindowSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_ConversationWindow =>
+    unmarshalServiceOptions_ConversationWindowSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Custom messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Custom = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Custom): string =>
+    jsonBigint.stringify(marshalServiceOptions_CustomSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Custom =>
+    unmarshalServiceOptions_CustomSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Custom_LlmJudge messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Custom_LlmJudge = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Custom_LlmJudge): string =>
+    jsonBigint.stringify(
+      marshalServiceOptions_Custom_LlmJudgeSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Custom_LlmJudge =>
+    unmarshalServiceOptions_Custom_LlmJudgeSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Custom_PythonFunction messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Custom_PythonFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Custom_PythonFunction): string =>
+    jsonBigint.stringify(
+      marshalServiceOptions_Custom_PythonFunctionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Custom_PythonFunction =>
+    unmarshalServiceOptions_Custom_PythonFunctionSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_Custom_SqlFunction messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_Custom_SqlFunction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_Custom_SqlFunction): string =>
+    jsonBigint.stringify(
+      marshalServiceOptions_Custom_SqlFunctionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_Custom_SqlFunction =>
+    unmarshalServiceOptions_Custom_SqlFunctionSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceOptions_External messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceOptions_External = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceOptions_External): string =>
+    jsonBigint.stringify(marshalServiceOptions_ExternalSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceOptions_External =>
+    unmarshalServiceOptions_ExternalSchema.parse(parseJson(json)),
+};
+
+/** Converts TagIntrospectionExpression messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TagIntrospectionExpression = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TagIntrospectionExpression): string =>
+    jsonBigint.stringify(
+      marshalTagIntrospectionExpressionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TagIntrospectionExpression =>
+    unmarshalTagIntrospectionExpressionSchema.parse(parseJson(json)),
+};
+
+/** Converts TagValueExtraction messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TagValueExtraction = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TagValueExtraction): string =>
+    jsonBigint.stringify(marshalTagValueExtractionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TagValueExtraction =>
+    unmarshalTagValueExtractionSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdatePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePolicyRequest): string =>
+    jsonBigint.stringify(marshalUpdatePolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdatePolicyRequest =>
+    unmarshalUpdatePolicyRequestSchema.parse(parseJson(json)),
 };

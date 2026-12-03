@@ -6,7 +6,7 @@
 
 export {GlobalInitScriptsClient} from './client';
 
-export type {
+export {
   CreateGlobalInitScriptRequest,
   CreateGlobalInitScriptResponse,
   DeleteGlobalInitScriptRequest,

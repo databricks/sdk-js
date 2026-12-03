@@ -2,7 +2,50 @@
 
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /** Auto-tagging mode. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -137,8 +180,14 @@ export interface UpdateCatalogConfigRequest {
 
 export const unmarshalAutoTaggingConfigSchema: z.ZodType<AutoTaggingConfig> = z
   .object({
-    classification_tag: z.string().optional(),
-    auto_tagging_mode: z.string().optional(),
+    classification_tag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    auto_tagging_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     classificationTag: d.classification_tag,
@@ -147,16 +196,22 @@ export const unmarshalAutoTaggingConfigSchema: z.ZodType<AutoTaggingConfig> = z
 
 export const unmarshalCatalogConfigSchema: z.ZodType<CatalogConfig> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     included_schemas: z
       .lazy(() => unmarshalCatalogConfig_SchemaNamesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     excluded_schemas: z
       .lazy(() => unmarshalCatalogConfig_SchemaNamesSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     auto_tag_configs: z
       .array(z.lazy(() => unmarshalAutoTaggingConfigSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -185,14 +240,90 @@ export const unmarshalCatalogConfigSchema: z.ZodType<CatalogConfig> = z
 export const unmarshalCatalogConfig_SchemaNamesSchema: z.ZodType<CatalogConfig_SchemaNames> =
   z
     .object({
-      names: z.array(z.string()).optional(),
+      names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       names: d.names,
     }));
 
+export const unmarshalCreateCatalogConfigRequestSchema: z.ZodType<CreateCatalogConfigRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_config: z
+        .lazy(() => unmarshalCatalogConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      catalogConfig: d.catalog_config,
+    }));
+
+export const unmarshalDeleteCatalogConfigRequestSchema: z.ZodType<DeleteCatalogConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetCatalogConfigRequestSchema: z.ZodType<GetCatalogConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalRescanCatalogRequestSchema: z.ZodType<RescanCatalogRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalRescanCatalogResponseSchema: z.ZodType<RescanCatalogResponse> =
   z.object({});
+
+export const unmarshalUpdateCatalogConfigRequestSchema: z.ZodType<UpdateCatalogConfigRequest> =
+  z
+    .object({
+      catalog_config: z
+        .lazy(() => unmarshalCatalogConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<CatalogConfig>(s, catalogConfigFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      catalogConfig: d.catalog_config,
+      updateMask: d.update_mask,
+    }));
 
 export const marshalAutoTaggingConfigSchema: z.ZodType = z
   .object({
@@ -243,12 +374,53 @@ export const marshalCatalogConfig_SchemaNamesSchema: z.ZodType = z
     names: d.names,
   }));
 
+export const marshalCreateCatalogConfigRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    catalogConfig: z.lazy(() => marshalCatalogConfigSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    catalog_config: d.catalogConfig,
+  }));
+
+export const marshalDeleteCatalogConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetCatalogConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalRescanCatalogRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
+  }));
+
+export const marshalRescanCatalogResponseSchema: z.ZodType = z.object({});
+
+export const marshalUpdateCatalogConfigRequestSchema: z.ZodType = z
+  .object({
+    catalogConfig: z.lazy(() => marshalCatalogConfigSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    catalog_config: d.catalogConfig,
+    update_mask: d.updateMask,
   }));
 
 const catalogConfigFieldMaskSchema: FieldMaskSchema = {
@@ -273,4 +445,138 @@ export function catalogConfigFieldMask(
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 const catalogConfig_SchemaNamesFieldMaskSchema: FieldMaskSchema = {
   names: {wire: 'names'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AutoTaggingConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AutoTaggingConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AutoTaggingConfig): string =>
+    jsonBigint.stringify(marshalAutoTaggingConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AutoTaggingConfig =>
+    unmarshalAutoTaggingConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts CatalogConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CatalogConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CatalogConfig): string =>
+    jsonBigint.stringify(marshalCatalogConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CatalogConfig =>
+    unmarshalCatalogConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts CatalogConfig_SchemaNames messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CatalogConfig_SchemaNames = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CatalogConfig_SchemaNames): string =>
+    jsonBigint.stringify(marshalCatalogConfig_SchemaNamesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CatalogConfig_SchemaNames =>
+    unmarshalCatalogConfig_SchemaNamesSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCatalogConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCatalogConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCatalogConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateCatalogConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCatalogConfigRequest =>
+    unmarshalCreateCatalogConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCatalogConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCatalogConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCatalogConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteCatalogConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCatalogConfigRequest =>
+    unmarshalDeleteCatalogConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCatalogConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCatalogConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCatalogConfigRequest): string =>
+    jsonBigint.stringify(marshalGetCatalogConfigRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCatalogConfigRequest =>
+    unmarshalGetCatalogConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RescanCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RescanCatalogRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RescanCatalogRequest): string =>
+    jsonBigint.stringify(marshalRescanCatalogRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RescanCatalogRequest =>
+    unmarshalRescanCatalogRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RescanCatalogResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RescanCatalogResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RescanCatalogResponse): string =>
+    jsonBigint.stringify(marshalRescanCatalogResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RescanCatalogResponse =>
+    unmarshalRescanCatalogResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCatalogConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCatalogConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCatalogConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateCatalogConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCatalogConfigRequest =>
+    unmarshalUpdateCatalogConfigRequestSchema.parse(parseJson(json)),
 };

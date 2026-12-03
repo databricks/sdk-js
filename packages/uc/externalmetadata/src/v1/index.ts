@@ -6,9 +6,8 @@
 
 export {ExternalMetadataClient} from './client';
 
-export {SystemType} from './model';
-
-export type {
+export {
+  SystemType,
   CreateExternalMetadataRequest,
   DeleteExternalMetadataRequest,
   ExternalMetadata,

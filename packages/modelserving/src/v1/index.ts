@@ -21,9 +21,6 @@ export {
   ExternalFunctionRequest_HttpMethod,
   InferenceEndpointState_ConfigUpdateState,
   InferenceEndpointState_ReadyState,
-} from './model';
-
-export type {
   Ai21LabsConfig,
   AiGatewayConfig,
   AiGatewayRateLimit,
@@ -48,16 +45,13 @@ export type {
   EndpointCoreConfigOutput,
   EndpointCoreConfigSummary,
   EndpointTag,
-  ExportMetricsResponse,
   ExternalFunctionRequest,
-  ExternalFunctionResponse,
   ExternalModel,
   FallbackConfig,
   FoundationModel,
   GetExportEndpointMetricsRequest,
   GetInferenceEndpointRequest,
   GetInferenceEndpointSchemaRequest,
-  GetOpenApiResponse,
   GetServedModelBuildLogsRequest,
   GetServedModelBuildLogsResponse,
   GetServedModelLogsRequest,
@@ -98,4 +92,10 @@ export type {
   UpdateInferenceEndpointNotificationsRequest,
   UpdateInferenceEndpointNotificationsResponse,
   UsageTrackingConfig,
+} from './model';
+
+export type {
+  ExportMetricsResponse,
+  ExternalFunctionResponse,
+  GetOpenApiResponse,
 } from './model';

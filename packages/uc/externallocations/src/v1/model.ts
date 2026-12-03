@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const IsolationMode = {
@@ -344,8 +387,14 @@ export interface UpdateExternalLocationRequest {
 
 export const unmarshalAwsSqsQueueSchema: z.ZodType<AwsSqsQueue> = z
   .object({
-    queue_url: z.string().optional(),
-    managed_resource_id: z.string().optional(),
+    queue_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    managed_resource_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     queueUrl: d.queue_url,
@@ -354,10 +403,22 @@ export const unmarshalAwsSqsQueueSchema: z.ZodType<AwsSqsQueue> = z
 
 export const unmarshalAzureQueueStorageSchema: z.ZodType<AzureQueueStorage> = z
   .object({
-    queue_url: z.string().optional(),
-    subscription_id: z.string().optional(),
-    resource_group: z.string().optional(),
-    managed_resource_id: z.string().optional(),
+    queue_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    subscription_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    resource_group: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    managed_resource_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     queueUrl: d.queue_url,
@@ -366,6 +427,137 @@ export const unmarshalAzureQueueStorageSchema: z.ZodType<AzureQueueStorage> = z
     managedResourceId: d.managed_resource_id,
   }));
 
+export const unmarshalCreateExternalLocationRequestSchema: z.ZodType<CreateExternalLocationRequest> =
+  z
+    .object({
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_file_events: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_event_queue: z
+        .lazy(() => unmarshalFileEventQueueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      encryption_details: z
+        .lazy(() => unmarshalEncryptionDetailsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      fallback: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_enable_file_events: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_file_event_queue: z
+        .lazy(() => unmarshalFileEventQueueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      skipValidation: d.skip_validation,
+      name: d.name,
+      url: d.url,
+      credentialName: d.credential_name,
+      readOnly: d.read_only,
+      comment: d.comment,
+      enableFileEvents: d.enable_file_events,
+      fileEventQueue: d.file_event_queue,
+      owner: d.owner,
+      encryptionDetails: d.encryption_details,
+      metastoreId: d.metastore_id,
+      credentialId: d.credential_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      browseOnly: d.browse_only,
+      isolationMode: d.isolation_mode,
+      fallback: d.fallback,
+      effectiveEnableFileEvents: d.effective_enable_file_events,
+      effectiveFileEventQueue: d.effective_file_event_queue,
+    }));
+
+export const unmarshalDeleteExternalLocationRequestSchema: z.ZodType<DeleteExternalLocationRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      force: d.force,
+    }));
+
 export const unmarshalDeleteExternalLocationResponseSchema: z.ZodType<DeleteExternalLocationResponse> =
   z.object({});
 
@@ -373,7 +565,8 @@ export const unmarshalEncryptionDetailsSchema: z.ZodType<EncryptionDetails> = z
   .object({
     sse_encryption_details: z
       .lazy(() => unmarshalSseEncryptionDetailsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     encryptionDetailsType:
@@ -388,37 +581,84 @@ export const unmarshalEncryptionDetailsSchema: z.ZodType<EncryptionDetails> = z
 export const unmarshalExternalLocationInfoSchema: z.ZodType<ExternalLocationInfo> =
   z
     .object({
-      name: z.string().optional(),
-      url: z.string().optional(),
-      credential_name: z.string().optional(),
-      read_only: z.boolean().optional(),
-      comment: z.string().optional(),
-      enable_file_events: z.boolean().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_file_events: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       file_event_queue: z
         .lazy(() => unmarshalFileEventQueueSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      owner: z.string().optional(),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       encryption_details: z
         .lazy(() => unmarshalEncryptionDetailsSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      metastore_id: z.string().optional(),
-      credential_id: z.string().optional(),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      created_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      updated_by: z.string().optional(),
-      browse_only: z.boolean().optional(),
-      isolation_mode: z.string().optional(),
-      fallback: z.boolean().optional(),
-      effective_enable_file_events: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      fallback: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_enable_file_events: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       effective_file_event_queue: z
         .lazy(() => unmarshalFileEventQueueSchema)
         .nullish()
@@ -449,12 +689,30 @@ export const unmarshalExternalLocationInfoSchema: z.ZodType<ExternalLocationInfo
 
 export const unmarshalFileEventQueueSchema: z.ZodType<FileEventQueue> = z
   .object({
-    provided_aqs: z.lazy(() => unmarshalAzureQueueStorageSchema).optional(),
-    provided_sqs: z.lazy(() => unmarshalAwsSqsQueueSchema).optional(),
-    provided_pubsub: z.lazy(() => unmarshalGcpPubsubSchema).optional(),
-    managed_aqs: z.lazy(() => unmarshalAzureQueueStorageSchema).optional(),
-    managed_sqs: z.lazy(() => unmarshalAwsSqsQueueSchema).optional(),
-    managed_pubsub: z.lazy(() => unmarshalGcpPubsubSchema).optional(),
+    provided_aqs: z
+      .lazy(() => unmarshalAzureQueueStorageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    provided_sqs: z
+      .lazy(() => unmarshalAwsSqsQueueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    provided_pubsub: z
+      .lazy(() => unmarshalGcpPubsubSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    managed_aqs: z
+      .lazy(() => unmarshalAzureQueueStorageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    managed_sqs: z
+      .lazy(() => unmarshalAwsSqsQueueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    managed_pubsub: z
+      .lazy(() => unmarshalGcpPubsubSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -494,21 +752,76 @@ export const unmarshalFileEventQueueSchema: z.ZodType<FileEventQueue> = z
 
 export const unmarshalGcpPubsubSchema: z.ZodType<GcpPubsub> = z
   .object({
-    subscription_name: z.string().optional(),
-    managed_resource_id: z.string().optional(),
+    subscription_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    managed_resource_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     subscriptionName: d.subscription_name,
     managedResourceId: d.managed_resource_id,
   }));
 
+export const unmarshalGetExternalLocationRequestSchema: z.ZodType<GetExternalLocationRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      includeBrowse: d.include_browse,
+    }));
+
+export const unmarshalListExternalLocationsRequestSchema: z.ZodType<ListExternalLocationsRequest> =
+  z
+    .object({
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_unbound: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      includeBrowse: d.include_browse,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+      includeUnbound: d.include_unbound,
+    }));
+
 export const unmarshalListExternalLocationsResponseSchema: z.ZodType<ListExternalLocationsResponse> =
   z
     .object({
       external_locations: z
         .array(z.lazy(() => unmarshalExternalLocationInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       externalLocations: d.external_locations,
@@ -518,12 +831,147 @@ export const unmarshalListExternalLocationsResponseSchema: z.ZodType<ListExterna
 export const unmarshalSseEncryptionDetailsSchema: z.ZodType<SseEncryptionDetails> =
   z
     .object({
-      algorithm: z.string().optional(),
-      aws_kms_key_arn: z.string().optional(),
+      algorithm: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_kms_key_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       algorithm: d.algorithm,
       awsKmsKeyArn: d.aws_kms_key_arn,
+    }));
+
+export const unmarshalUpdateExternalLocationRequestSchema: z.ZodType<UpdateExternalLocationRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_file_events: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_event_queue: z
+        .lazy(() => unmarshalFileEventQueueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      encryption_details: z
+        .lazy(() => unmarshalEncryptionDetailsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      fallback: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_enable_file_events: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      effective_file_event_queue: z
+        .lazy(() => unmarshalFileEventQueueSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      newName: d.new_name,
+      force: d.force,
+      skipValidation: d.skip_validation,
+      name: d.name,
+      url: d.url,
+      credentialName: d.credential_name,
+      readOnly: d.read_only,
+      comment: d.comment,
+      enableFileEvents: d.enable_file_events,
+      fileEventQueue: d.file_event_queue,
+      owner: d.owner,
+      encryptionDetails: d.encryption_details,
+      metastoreId: d.metastore_id,
+      credentialId: d.credential_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      browseOnly: d.browse_only,
+      isolationMode: d.isolation_mode,
+      fallback: d.fallback,
+      effectiveEnableFileEvents: d.effective_enable_file_events,
+      effectiveFileEventQueue: d.effective_file_event_queue,
     }));
 
 export const marshalAwsSqsQueueSchema: z.ZodType = z
@@ -600,6 +1048,20 @@ export const marshalCreateExternalLocationRequestSchema: z.ZodType = z
     effective_file_event_queue: d.effectiveFileEventQueue,
   }));
 
+export const marshalDeleteExternalLocationRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+    force: d.force,
+  }));
+
+export const marshalDeleteExternalLocationResponseSchema: z.ZodType = z.object(
+  {}
+);
+
 export const marshalEncryptionDetailsSchema: z.ZodType = z
   .object({
     encryptionDetailsType: z
@@ -615,6 +1077,54 @@ export const marshalEncryptionDetailsSchema: z.ZodType = z
     ...(d.encryptionDetailsType?.$case === 'sseEncryptionDetails' && {
       sse_encryption_details: d.encryptionDetailsType.sseEncryptionDetails,
     }),
+  }));
+
+export const marshalExternalLocationInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    url: z.string().optional(),
+    credentialName: z.string().optional(),
+    readOnly: z.boolean().optional(),
+    comment: z.string().optional(),
+    enableFileEvents: z.boolean().optional(),
+    fileEventQueue: z.lazy(() => marshalFileEventQueueSchema).optional(),
+    owner: z.string().optional(),
+    encryptionDetails: z.lazy(() => marshalEncryptionDetailsSchema).optional(),
+    metastoreId: z.string().optional(),
+    credentialId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    browseOnly: z.boolean().optional(),
+    isolationMode: z.string().optional(),
+    fallback: z.boolean().optional(),
+    effectiveEnableFileEvents: z.boolean().optional(),
+    effectiveFileEventQueue: z
+      .lazy(() => marshalFileEventQueueSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    url: d.url,
+    credential_name: d.credentialName,
+    read_only: d.readOnly,
+    comment: d.comment,
+    enable_file_events: d.enableFileEvents,
+    file_event_queue: d.fileEventQueue,
+    owner: d.owner,
+    encryption_details: d.encryptionDetails,
+    metastore_id: d.metastoreId,
+    credential_id: d.credentialId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    browse_only: d.browseOnly,
+    isolation_mode: d.isolationMode,
+    fallback: d.fallback,
+    effective_enable_file_events: d.effectiveEnableFileEvents,
+    effective_file_event_queue: d.effectiveFileEventQueue,
   }));
 
 export const marshalFileEventQueueSchema: z.ZodType = z
@@ -683,6 +1193,42 @@ export const marshalGcpPubsubSchema: z.ZodType = z
     managed_resource_id: d.managedResourceId,
   }));
 
+export const marshalGetExternalLocationRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+    include_browse: d.includeBrowse,
+  }));
+
+export const marshalListExternalLocationsRequestSchema: z.ZodType = z
+  .object({
+    includeBrowse: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    includeUnbound: z.boolean().optional(),
+  })
+  .transform(d => ({
+    include_browse: d.includeBrowse,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+    include_unbound: d.includeUnbound,
+  }));
+
+export const marshalListExternalLocationsResponseSchema: z.ZodType = z
+  .object({
+    externalLocations: z
+      .array(z.lazy(() => marshalExternalLocationInfoSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    external_locations: d.externalLocations,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalSseEncryptionDetailsSchema: z.ZodType = z
   .object({
     algorithm: z.string().optional(),
@@ -748,3 +1294,171 @@ export const marshalUpdateExternalLocationRequestSchema: z.ZodType = z
     effective_enable_file_events: d.effectiveEnableFileEvents,
     effective_file_event_queue: d.effectiveFileEventQueue,
   }));
+
+/** Converts AwsSqsQueue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AwsSqsQueue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AwsSqsQueue): string =>
+    jsonBigint.stringify(marshalAwsSqsQueueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AwsSqsQueue =>
+    unmarshalAwsSqsQueueSchema.parse(parseJson(json)),
+};
+
+/** Converts AzureQueueStorage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureQueueStorage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureQueueStorage): string =>
+    jsonBigint.stringify(marshalAzureQueueStorageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureQueueStorage =>
+    unmarshalAzureQueueStorageSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateExternalLocationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateExternalLocationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateExternalLocationRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateExternalLocationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateExternalLocationRequest =>
+    unmarshalCreateExternalLocationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteExternalLocationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExternalLocationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExternalLocationRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteExternalLocationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteExternalLocationRequest =>
+    unmarshalDeleteExternalLocationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteExternalLocationResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteExternalLocationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteExternalLocationResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteExternalLocationResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteExternalLocationResponse =>
+    unmarshalDeleteExternalLocationResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts EncryptionDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EncryptionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EncryptionDetails): string =>
+    jsonBigint.stringify(marshalEncryptionDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EncryptionDetails =>
+    unmarshalEncryptionDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts ExternalLocationInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLocationInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLocationInfo): string =>
+    jsonBigint.stringify(marshalExternalLocationInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ExternalLocationInfo =>
+    unmarshalExternalLocationInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts FileEventQueue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileEventQueue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileEventQueue): string =>
+    jsonBigint.stringify(marshalFileEventQueueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FileEventQueue =>
+    unmarshalFileEventQueueSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpPubsub messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpPubsub = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpPubsub): string =>
+    jsonBigint.stringify(marshalGcpPubsubSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpPubsub =>
+    unmarshalGcpPubsubSchema.parse(parseJson(json)),
+};
+
+/** Converts GetExternalLocationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetExternalLocationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetExternalLocationRequest): string =>
+    jsonBigint.stringify(
+      marshalGetExternalLocationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetExternalLocationRequest =>
+    unmarshalGetExternalLocationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListExternalLocationsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExternalLocationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExternalLocationsRequest): string =>
+    jsonBigint.stringify(
+      marshalListExternalLocationsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListExternalLocationsRequest =>
+    unmarshalListExternalLocationsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListExternalLocationsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListExternalLocationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListExternalLocationsResponse): string =>
+    jsonBigint.stringify(
+      marshalListExternalLocationsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListExternalLocationsResponse =>
+    unmarshalListExternalLocationsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SseEncryptionDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SseEncryptionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SseEncryptionDetails): string =>
+    jsonBigint.stringify(marshalSseEncryptionDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SseEncryptionDetails =>
+    unmarshalSseEncryptionDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateExternalLocationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateExternalLocationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateExternalLocationRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateExternalLocationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateExternalLocationRequest =>
+    unmarshalUpdateExternalLocationRequestSchema.parse(parseJson(json)),
+};

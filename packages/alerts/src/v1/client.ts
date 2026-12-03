@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -55,6 +56,7 @@ export class AlertsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -72,7 +74,7 @@ export class AlertsClient {
     req: CreateAlertRequest,
     options?: CallOptions
   ): Promise<Alert> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/alerts`;
     const body = marshalRequest(req, marshalCreateAlertRequestSchema);
     let resp: Alert | undefined;
@@ -89,7 +91,7 @@ export class AlertsClient {
       });
       resp = parseResponse(respBody, unmarshalAlertSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -98,8 +100,8 @@ export class AlertsClient {
 
   /** Gets an alert. */
   async getAlert(req: GetAlertRequest, options?: CallOptions): Promise<Alert> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/alerts/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/alerts/${encodePathVariable(req.id ?? '')}`;
     let resp: Alert | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -114,7 +116,7 @@ export class AlertsClient {
       });
       resp = parseResponse(respBody, unmarshalAlertSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -126,7 +128,7 @@ export class AlertsClient {
     req: ListAlertsRequest,
     options?: CallOptions
   ): Promise<ListAlertsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/alerts`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -135,6 +137,7 @@ export class AlertsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAlertsResponse | undefined;
@@ -151,7 +154,7 @@ export class AlertsClient {
       });
       resp = parseResponse(respBody, unmarshalListAlertsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -180,8 +183,8 @@ export class AlertsClient {
     req: TrashAlertRequest,
     options?: CallOptions
   ): Promise<Empty> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/alerts/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/alerts/${encodePathVariable(req.id ?? '')}`;
     let resp: Empty | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -196,7 +199,7 @@ export class AlertsClient {
       });
       resp = parseResponse(respBody, unmarshalEmptySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -211,8 +214,8 @@ export class AlertsClient {
     req: UpdateAlertRequest,
     options?: CallOptions
   ): Promise<Alert> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/alerts/${req.id ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/alerts/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(req, marshalUpdateAlertRequestSchema);
     let resp: Alert | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -228,7 +231,7 @@ export class AlertsClient {
       });
       resp = parseResponse(respBody, unmarshalAlertSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

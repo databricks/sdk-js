@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -90,6 +91,7 @@ export class AiGatewayClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -117,7 +119,7 @@ export class AiGatewayClient {
     req: CreateMcpServiceRequest,
     options?: CallOptions
   ): Promise<McpService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/mcp-services`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -126,9 +128,13 @@ export class AiGatewayClient {
     if (req.mcpServiceId !== undefined) {
       params.append('mcp_service_id', req.mcpServiceId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.mcpService, marshalMcpServiceSchema);
+    const body =
+      req.mcpService === undefined
+        ? 'null'
+        : marshalRequest(req.mcpService, marshalMcpServiceSchema);
     let resp: McpService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -149,7 +155,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalMcpServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -167,12 +173,18 @@ export class AiGatewayClient {
     req: CreateMcpServiceUserMappedCredentialRequest,
     options?: CallOptions
   ): Promise<McpServiceUserMappedCredential> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}/user-credentials`;
-    const body = marshalRequest(
-      req.login,
-      marshalMcpServiceUserMappedCredentialLoginSchema
-    );
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}/user-credentials`;
+    const body =
+      req.login === undefined
+        ? 'null'
+        : marshalRequest(
+            req.login,
+            marshalMcpServiceUserMappedCredentialLoginSchema
+          );
     let resp: McpServiceUserMappedCredential | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -190,7 +202,7 @@ export class AiGatewayClient {
         unmarshalMcpServiceUserMappedCredentialSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -214,7 +226,7 @@ export class AiGatewayClient {
     req: CreateModelProviderServiceRequest,
     options?: CallOptions
   ): Promise<ModelProviderService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/model-provider-services`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -223,12 +235,16 @@ export class AiGatewayClient {
     if (req.modelProviderServiceId !== undefined) {
       params.append('model_provider_service_id', req.modelProviderServiceId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.modelProviderService,
-      marshalModelProviderServiceSchema
-    );
+    const body =
+      req.modelProviderService === undefined
+        ? 'null'
+        : marshalRequest(
+            req.modelProviderService,
+            marshalModelProviderServiceSchema
+          );
     let resp: ModelProviderService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -249,7 +265,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalModelProviderServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -273,7 +289,7 @@ export class AiGatewayClient {
     req: CreateModelServiceRequest,
     options?: CallOptions
   ): Promise<ModelService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/model-services`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -282,9 +298,13 @@ export class AiGatewayClient {
     if (req.modelServiceId !== undefined) {
       params.append('model_service_id', req.modelServiceId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.modelService, marshalModelServiceSchema);
+    const body =
+      req.modelService === undefined
+        ? 'null'
+        : marshalRequest(req.modelService, marshalModelServiceSchema);
     let resp: ModelService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -305,7 +325,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalModelServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -336,7 +356,7 @@ export class AiGatewayClient {
     req: CreateSkillRequest,
     options?: CallOptions
   ): Promise<Skill> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/skills`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -345,9 +365,13 @@ export class AiGatewayClient {
     if (req.skillId !== undefined) {
       params.append('skill_id', req.skillId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.skill, marshalSkillSchema);
+    const body =
+      req.skill === undefined
+        ? 'null'
+        : marshalRequest(req.skill, marshalSkillSchema);
     let resp: Skill | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -368,7 +392,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalSkillSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -387,8 +411,11 @@ export class AiGatewayClient {
     req: DeleteMcpServiceRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.etag !== undefined) {
       params.append(
@@ -396,6 +423,7 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -410,7 +438,7 @@ export class AiGatewayClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -423,8 +451,11 @@ export class AiGatewayClient {
     req: DeleteMcpServiceUserMappedCredentialRequest,
     options?: CallOptions
   ): Promise<DeleteMcpServiceUserMappedCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}/user-credentials`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}/user-credentials`;
     let resp: DeleteMcpServiceUserMappedCredentialResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -442,7 +473,7 @@ export class AiGatewayClient {
         unmarshalDeleteMcpServiceUserMappedCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -462,8 +493,11 @@ export class AiGatewayClient {
     req: DeleteModelProviderServiceRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.etag !== undefined) {
       params.append(
@@ -471,6 +505,7 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -485,7 +520,7 @@ export class AiGatewayClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -500,8 +535,11 @@ export class AiGatewayClient {
     req: DeleteModelServiceRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.etag !== undefined) {
       params.append(
@@ -509,6 +547,7 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -523,7 +562,7 @@ export class AiGatewayClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -539,8 +578,11 @@ export class AiGatewayClient {
     req: DeleteSkillRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.etag !== undefined) {
       params.append(
@@ -548,6 +590,7 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -562,7 +605,7 @@ export class AiGatewayClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -583,8 +626,11 @@ export class AiGatewayClient {
     req: FinalizeSkillRequest,
     options?: CallOptions
   ): Promise<Skill> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}/finalize`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}/finalize`;
     let resp: Skill | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -599,7 +645,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalSkillSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -617,8 +663,11 @@ export class AiGatewayClient {
     req: GetMcpServiceRequest,
     options?: CallOptions
   ): Promise<McpService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     let resp: McpService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -633,7 +682,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalMcpServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -654,8 +703,11 @@ export class AiGatewayClient {
     req: GetMcpServiceUserMappedCredentialRequest,
     options?: CallOptions
   ): Promise<McpServiceUserMappedCredential> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}/user-credentials`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}/user-credentials`;
     let resp: McpServiceUserMappedCredential | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -673,7 +725,7 @@ export class AiGatewayClient {
         unmarshalMcpServiceUserMappedCredentialSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -691,8 +743,11 @@ export class AiGatewayClient {
     req: GetModelProviderServiceRequest,
     options?: CallOptions
   ): Promise<ModelProviderService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     let resp: ModelProviderService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -707,7 +762,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalModelProviderServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -725,8 +780,11 @@ export class AiGatewayClient {
     req: GetModelServiceRequest,
     options?: CallOptions
   ): Promise<ModelService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     let resp: ModelService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -741,7 +799,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalModelServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -756,8 +814,11 @@ export class AiGatewayClient {
    * `USE_SCHEMA` on the parent schema.
    */
   async getSkill(req: GetSkillRequest, options?: CallOptions): Promise<Skill> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}`;
     let resp: Skill | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -772,7 +833,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalSkillSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -792,7 +853,7 @@ export class AiGatewayClient {
     req: ListMcpServicesRequest,
     options?: CallOptions
   ): Promise<ListMcpServicesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/mcp-services`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -807,6 +868,7 @@ export class AiGatewayClient {
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListMcpServicesResponse | undefined;
@@ -823,7 +885,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalListMcpServicesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -860,7 +922,7 @@ export class AiGatewayClient {
     req: ListModelProviderServicesRequest,
     options?: CallOptions
   ): Promise<ListModelProviderServicesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/model-provider-services`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -875,6 +937,7 @@ export class AiGatewayClient {
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListModelProviderServicesResponse | undefined;
@@ -894,7 +957,7 @@ export class AiGatewayClient {
         unmarshalListModelProviderServicesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -931,7 +994,7 @@ export class AiGatewayClient {
     req: ListModelServicesRequest,
     options?: CallOptions
   ): Promise<ListModelServicesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/model-services`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -946,6 +1009,7 @@ export class AiGatewayClient {
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListModelServicesResponse | undefined;
@@ -962,7 +1026,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalListModelServicesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -999,7 +1063,7 @@ export class AiGatewayClient {
     req: ListSkillsRequest,
     options?: CallOptions
   ): Promise<ListSkillsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/skills`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -1011,6 +1075,7 @@ export class AiGatewayClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSkillsResponse | undefined;
@@ -1027,7 +1092,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalListSkillsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1066,8 +1131,8 @@ export class AiGatewayClient {
     req: UpdateMcpServiceRequest,
     options?: CallOptions
   ): Promise<McpService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.mcpService?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.mcpService?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -1078,9 +1143,13 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.mcpService, marshalMcpServiceSchema);
+    const body =
+      req.mcpService === undefined
+        ? 'null'
+        : marshalRequest(req.mcpService, marshalMcpServiceSchema);
     let resp: McpService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1101,7 +1170,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalMcpServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1126,8 +1195,8 @@ export class AiGatewayClient {
     req: UpdateModelProviderServiceRequest,
     options?: CallOptions
   ): Promise<ModelProviderService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.modelProviderService?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.modelProviderService?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -1138,12 +1207,16 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.modelProviderService,
-      marshalModelProviderServiceSchema
-    );
+    const body =
+      req.modelProviderService === undefined
+        ? 'null'
+        : marshalRequest(
+            req.modelProviderService,
+            marshalModelProviderServiceSchema
+          );
     let resp: ModelProviderService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1164,7 +1237,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalModelProviderServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1190,8 +1263,8 @@ export class AiGatewayClient {
     req: UpdateModelServiceRequest,
     options?: CallOptions
   ): Promise<ModelService> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.modelService?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.modelService?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -1202,9 +1275,13 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.modelService, marshalModelServiceSchema);
+    const body =
+      req.modelService === undefined
+        ? 'null'
+        : marshalRequest(req.modelService, marshalModelServiceSchema);
     let resp: ModelService | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1225,7 +1302,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalModelServiceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1234,10 +1311,10 @@ export class AiGatewayClient {
 
   /**
    * Updates a skill. Only fields named in `update_mask` are changed; currently
-   * only `comment` is supported. The resource name is immutable. Optionally
-   * supply an `etag` to make the update conditional on the skill not having
-   * changed since it was read. Bundle files, grants, tags, and ownership are
-   * unchanged.
+   * `comment` is supported.
+   * The resource name is immutable. Optionally supply an `etag` to make the update
+   * conditional on the skill not having changed since it was read. Bundle files,
+   * grants, and tags are unchanged.
    *
    * To update the bundle, add, overwrite (`overwrite=true`), or delete files
    * under `/Skills/{catalog}/{schema}/{skill}/` with the Files API, then call
@@ -1253,8 +1330,8 @@ export class AiGatewayClient {
     req: UpdateSkillRequest,
     options?: CallOptions
   ): Promise<Skill> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/${req.skill?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.skill?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -1265,9 +1342,13 @@ export class AiGatewayClient {
         btoa(Array.from(req.etag, b => String.fromCharCode(b)).join(''))
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.skill, marshalSkillSchema);
+    const body =
+      req.skill === undefined
+        ? 'null'
+        : marshalRequest(req.skill, marshalSkillSchema);
     let resp: Skill | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1288,7 +1369,7 @@ export class AiGatewayClient {
       });
       resp = parseResponse(respBody, unmarshalSkillSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

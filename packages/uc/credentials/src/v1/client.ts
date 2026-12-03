@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -116,6 +117,7 @@ export class CredentialsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -140,8 +142,14 @@ export class CredentialsClient {
     req: AccountsCreateStorageCredentialRequest,
     options?: CallOptions
   ): Promise<AccountsCreateStorageCredentialResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}/storage-credentials`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/storage-credentials`;
     const body = marshalRequest(
       req,
       marshalAccountsCreateStorageCredentialRequestSchema
@@ -160,7 +168,7 @@ export class CredentialsClient {
         unmarshalAccountsCreateStorageCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -172,12 +180,22 @@ export class CredentialsClient {
     req: AccountsDeleteStorageCredentialRequest,
     options?: CallOptions
   ): Promise<AccountsDeleteStorageCredentialResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}/storage-credentials/${req.nameArg ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/storage-credentials/${encodePathVariable(req.nameArg)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: AccountsDeleteStorageCredentialResponse | undefined;
@@ -194,7 +212,7 @@ export class CredentialsClient {
         unmarshalAccountsDeleteStorageCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -209,8 +227,17 @@ export class CredentialsClient {
     req: AccountsGetStorageCredentialRequest,
     options?: CallOptions
   ): Promise<AccountsGetStorageCredentialResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}/storage-credentials/${req.nameArg ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/storage-credentials/${encodePathVariable(req.nameArg)}`;
     let resp: AccountsGetStorageCredentialResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -225,7 +252,7 @@ export class CredentialsClient {
         unmarshalAccountsGetStorageCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -237,8 +264,14 @@ export class CredentialsClient {
     req: AccountsListStorageCredentialsRequest,
     options?: CallOptions
   ): Promise<AccountsListStorageCredentialsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}/storage-credentials`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/storage-credentials`;
     let resp: AccountsListStorageCredentialsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -253,7 +286,7 @@ export class CredentialsClient {
         unmarshalAccountsListStorageCredentialsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -268,8 +301,17 @@ export class CredentialsClient {
     req: AccountsUpdateStorageCredentialRequest,
     options?: CallOptions
   ): Promise<AccountsUpdateStorageCredentialResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/metastores/${req.metastoreId ?? ''}/storage-credentials/${req.nameArg ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.metastoreId === undefined) {
+      throw new Error('path parameter "metastore_id" is required');
+    }
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/storage-credentials/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(
       req,
       marshalAccountsUpdateStorageCredentialRequestSchema
@@ -288,7 +330,7 @@ export class CredentialsClient {
         unmarshalAccountsUpdateStorageCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -306,7 +348,7 @@ export class CredentialsClient {
     req: CreateCredentialRequest,
     options?: CallOptions
   ): Promise<StorageCredentialInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/credentials`;
     const body = marshalRequest(req, marshalCreateCredentialRequestSchema);
     let resp: StorageCredentialInfo | undefined;
@@ -323,7 +365,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageCredentialInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -339,7 +381,7 @@ export class CredentialsClient {
     req: CreateStorageCredentialRequest,
     options?: CallOptions
   ): Promise<StorageCredentialInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/storage-credentials`;
     const body = marshalRequest(
       req,
@@ -359,7 +401,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageCredentialInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -371,12 +413,16 @@ export class CredentialsClient {
     req: DeleteCredentialRequest,
     options?: CallOptions
   ): Promise<DeleteCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/credentials/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/credentials/${encodePathVariable(req.nameArg)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteCredentialResponse | undefined;
@@ -393,7 +439,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteCredentialResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -405,12 +451,16 @@ export class CredentialsClient {
     req: DeleteStorageCredentialRequest,
     options?: CallOptions
   ): Promise<DeleteStorageCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/storage-credentials/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/storage-credentials/${encodePathVariable(req.nameArg)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteStorageCredentialResponse | undefined;
@@ -430,7 +480,7 @@ export class CredentialsClient {
         unmarshalDeleteStorageCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -451,7 +501,7 @@ export class CredentialsClient {
     req: GenerateTemporaryPathCredentialRequest,
     options?: CallOptions
   ): Promise<GenerateTemporaryPathCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/unity-catalog/temporary-path-credentials`;
     const body = marshalRequest(
       req,
@@ -474,7 +524,7 @@ export class CredentialsClient {
         unmarshalGenerateTemporaryPathCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -489,7 +539,7 @@ export class CredentialsClient {
     req: GenerateTemporaryServiceCredentialRequest,
     options?: CallOptions
   ): Promise<TemporaryCredentials> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/temporary-service-credentials`;
     const body = marshalRequest(
       req,
@@ -509,7 +559,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalTemporaryCredentialsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -526,7 +576,7 @@ export class CredentialsClient {
     req: GenerateTemporaryTableCredentialRequest,
     options?: CallOptions
   ): Promise<GenerateTemporaryTableCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/unity-catalog/temporary-table-credentials`;
     const body = marshalRequest(
       req,
@@ -549,7 +599,7 @@ export class CredentialsClient {
         unmarshalGenerateTemporaryTableCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -566,7 +616,7 @@ export class CredentialsClient {
     req: GenerateTemporaryVolumeCredentialRequest,
     options?: CallOptions
   ): Promise<GenerateTemporaryVolumeCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/unity-catalog/temporary-volume-credentials`;
     const body = marshalRequest(
       req,
@@ -589,7 +639,7 @@ export class CredentialsClient {
         unmarshalGenerateTemporaryVolumeCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -604,8 +654,11 @@ export class CredentialsClient {
     req: GetCredentialRequest,
     options?: CallOptions
   ): Promise<StorageCredentialInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/credentials/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/credentials/${encodePathVariable(req.nameArg)}`;
     let resp: StorageCredentialInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -620,7 +673,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageCredentialInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -635,8 +688,11 @@ export class CredentialsClient {
     req: GetStorageCredentialRequest,
     options?: CallOptions
   ): Promise<StorageCredentialInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/storage-credentials/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/storage-credentials/${encodePathVariable(req.nameArg)}`;
     let resp: StorageCredentialInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -651,7 +707,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageCredentialInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -672,7 +728,7 @@ export class CredentialsClient {
     req: ListCredentialsRequest,
     options?: CallOptions
   ): Promise<ListCredentialsRequest_Response> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/credentials`;
     const params = new URLSearchParams();
     if (req.includeUnbound !== undefined) {
@@ -684,6 +740,7 @@ export class CredentialsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCredentialsRequest_Response | undefined;
@@ -703,7 +760,7 @@ export class CredentialsClient {
         unmarshalListCredentialsRequest_ResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -742,7 +799,7 @@ export class CredentialsClient {
     req: ListStorageCredentialsRequest,
     options?: CallOptions
   ): Promise<ListStorageCredentialsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/storage-credentials`;
     const params = new URLSearchParams();
     if (req.includeUnbound !== undefined) {
@@ -754,6 +811,7 @@ export class CredentialsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListStorageCredentialsResponse | undefined;
@@ -773,7 +831,7 @@ export class CredentialsClient {
         unmarshalListStorageCredentialsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -807,8 +865,11 @@ export class CredentialsClient {
     req: UpdateCredentialRequest,
     options?: CallOptions
   ): Promise<StorageCredentialInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/credentials/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/credentials/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(req, marshalUpdateCredentialRequestSchema);
     let resp: StorageCredentialInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -824,7 +885,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageCredentialInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -841,8 +902,11 @@ export class CredentialsClient {
     req: UpdateStorageCredentialRequest,
     options?: CallOptions
   ): Promise<StorageCredentialInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/storage-credentials/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/storage-credentials/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(
       req,
       marshalUpdateStorageCredentialRequestSchema
@@ -861,7 +925,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalStorageCredentialInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -882,7 +946,7 @@ export class CredentialsClient {
     req: ValidateCredentialRequest,
     options?: CallOptions
   ): Promise<ValidateCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/validate-credentials`;
     const body = marshalRequest(req, marshalValidateCredentialRequestSchema);
     let resp: ValidateCredentialResponse | undefined;
@@ -899,7 +963,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalValidateCredentialResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -919,7 +983,7 @@ export class CredentialsClient {
     req: ValidateStorageCredentialRequest,
     options?: CallOptions
   ): Promise<ValidateStorageCredentialResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/validate-storage-credentials`;
     const body = marshalRequest(
       req,
@@ -942,7 +1006,7 @@ export class CredentialsClient {
         unmarshalValidateStorageCredentialResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -960,8 +1024,11 @@ export class CredentialsClient {
     req: CreateCredentialsRequest,
     options?: CallOptions
   ): Promise<Credentials> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/credentials`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/credentials`;
     const body = marshalRequest(req, marshalCreateCredentialsRequestSchema);
     let resp: Credentials | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -974,7 +1041,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalCredentialsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -986,8 +1053,14 @@ export class CredentialsClient {
     req: DeleteCredentialsRequest,
     options?: CallOptions
   ): Promise<Credentials> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/credentials/${req.credentialsId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.credentialsId === undefined) {
+      throw new Error('path parameter "credentials_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/credentials/${encodePathVariable(req.credentialsId)}`;
     let resp: Credentials | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -999,7 +1072,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalCredentialsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1011,8 +1084,14 @@ export class CredentialsClient {
     req: GetCredentialsRequest,
     options?: CallOptions
   ): Promise<Credentials> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/credentials/${req.credentialsId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.credentialsId === undefined) {
+      throw new Error('path parameter "credentials_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/credentials/${encodePathVariable(req.credentialsId)}`;
     let resp: Credentials | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1024,7 +1103,7 @@ export class CredentialsClient {
       });
       resp = parseResponse(respBody, unmarshalCredentialsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1036,8 +1115,11 @@ export class CredentialsClient {
     req: ListCredentialsPublicRequest,
     options?: CallOptions
   ): Promise<ListCredentialsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/credentials`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/credentials`;
     let resp: ListCredentialsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1054,7 +1136,7 @@ export class CredentialsClient {
         ),
       };
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -52,6 +53,7 @@ export class DataClassificationClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -75,9 +77,15 @@ export class DataClassificationClient {
     req: CreateCatalogConfigRequest,
     options?: CallOptions
   ): Promise<CatalogConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/data-classification/v1/${req.parent ?? ''}/config`;
-    const body = marshalRequest(req.catalogConfig, marshalCatalogConfigSchema);
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/data-classification/v1/${encodePathVariable(req.parent)}/config`;
+    const body =
+      req.catalogConfig === undefined
+        ? 'null'
+        : marshalRequest(req.catalogConfig, marshalCatalogConfigSchema);
     let resp: CatalogConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -92,7 +100,7 @@ export class DataClassificationClient {
       });
       resp = parseResponse(respBody, unmarshalCatalogConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -110,8 +118,11 @@ export class DataClassificationClient {
     req: DeleteCatalogConfigRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/data-classification/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/data-classification/v1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -124,7 +135,7 @@ export class DataClassificationClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Get the Data Classification configuration for a catalog. */
@@ -132,8 +143,11 @@ export class DataClassificationClient {
     req: GetCatalogConfigRequest,
     options?: CallOptions
   ): Promise<CatalogConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/data-classification/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/data-classification/v1/${encodePathVariable(req.name)}`;
     let resp: CatalogConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -148,7 +162,7 @@ export class DataClassificationClient {
       });
       resp = parseResponse(respBody, unmarshalCatalogConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -170,8 +184,11 @@ export class DataClassificationClient {
     req: RescanCatalogRequest,
     options?: CallOptions
   ): Promise<RescanCatalogResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/data-classification/v1/${req.name ?? ''}/rescan`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/data-classification/v1/${encodePathVariable(req.name)}/rescan`;
     const body = marshalRequest(req, marshalRescanCatalogRequestSchema);
     let resp: RescanCatalogResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -187,7 +204,7 @@ export class DataClassificationClient {
       });
       resp = parseResponse(respBody, unmarshalRescanCatalogResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -204,15 +221,19 @@ export class DataClassificationClient {
     req: UpdateCatalogConfigRequest,
     options?: CallOptions
   ): Promise<CatalogConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/data-classification/v1/${req.catalogConfig?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/data-classification/v1/${encodePathVariable(req.catalogConfig?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.catalogConfig, marshalCatalogConfigSchema);
+    const body =
+      req.catalogConfig === undefined
+        ? 'null'
+        : marshalRequest(req.catalogConfig, marshalCatalogConfigSchema);
     let resp: CatalogConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -233,7 +254,7 @@ export class DataClassificationClient {
       });
       resp = parseResponse(respBody, unmarshalCatalogConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

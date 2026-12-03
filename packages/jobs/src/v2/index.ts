@@ -67,9 +67,6 @@ export {
   TableTriggerConfiguration_Condition,
   TerminationCode_Code,
   TerminationType_Type,
-} from './model';
-
-export type {
   AccessControlRequest,
   Adlsgen2Info,
   AiClassifyFunction,
