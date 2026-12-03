@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -46,6 +47,7 @@ export class ArtifactAllowlistsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -67,8 +69,8 @@ export class ArtifactAllowlistsClient {
     req: GetArtifactAllowlistRequest,
     options?: CallOptions
   ): Promise<ArtifactAllowlistInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/artifact-allowlists/${req.artifactType ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/artifact-allowlists/${encodePathVariable(req.artifactType ?? '')}`;
     let resp: ArtifactAllowlistInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -83,7 +85,7 @@ export class ArtifactAllowlistsClient {
       });
       resp = parseResponse(respBody, unmarshalArtifactAllowlistInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -100,8 +102,8 @@ export class ArtifactAllowlistsClient {
     req: SetArtifactAllowlistRequest,
     options?: CallOptions
   ): Promise<ArtifactAllowlistInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/artifact-allowlists/${req.artifactType ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/artifact-allowlists/${encodePathVariable(req.artifactType ?? '')}`;
     const body = marshalRequest(req, marshalSetArtifactAllowlistRequestSchema);
     let resp: ArtifactAllowlistInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -117,7 +119,7 @@ export class ArtifactAllowlistsClient {
       });
       resp = parseResponse(respBody, unmarshalArtifactAllowlistInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

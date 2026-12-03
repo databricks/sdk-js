@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /** Compute mode for the datasource's ingestion job. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -1294,7 +1337,10 @@ export interface ResourceStatus {
    */
   lifecycleState?: ResourceStatus_Lifecycle | undefined;
   runState?: ResourceStatus_RunState | undefined;
-  /** Most recent error message, if any. Pairs with `run_state = FAILED`. */
+  /**
+   * Most recent error message or inactive event recovery capture diagnostic, if any.
+   * A capture diagnostic does not change the job or pipeline's `run_state`.
+   */
   lastErrorMessage?: string | undefined;
   createTime?: Temporal.Instant | undefined;
   /** When the most recent run started. Pairs with `run_state = RUNNING`. */
@@ -1944,22 +1990,36 @@ export interface WebhookExportConfig {
 
 export const unmarshalAlertConfigSchema: z.ZodType<AlertConfig> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    etag: z.string().optional(),
-    default_security_alert_collation_window: z.string().optional(),
-    default_system_alert_collation_window: z.string().optional(),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_security_alert_collation_window: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_system_alert_collation_window: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     security_alert_export_config: z
       .lazy(() => unmarshalExportConfigSchema)
       .nullish()
@@ -1968,8 +2028,14 @@ export const unmarshalAlertConfigSchema: z.ZodType<AlertConfig> = z
       .lazy(() => unmarshalExportConfigSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    effective_default_security_alert_collation_window: z.string().optional(),
-    effective_default_system_alert_collation_window: z.string().optional(),
+    effective_default_security_alert_collation_window: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_default_system_alert_collation_window: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1990,12 +2056,30 @@ export const unmarshalAlertConfigSchema: z.ZodType<AlertConfig> = z
 
 export const unmarshalAutoLoaderSchema: z.ZodType<AutoLoader> = z
   .object({
-    format: z.string().optional(),
-    location: z.string().optional(),
-    format_options: z.record(z.string(), z.string()).optional(),
-    service_credentials: z.string().optional(),
-    aws_secret_scope: z.string().optional(),
-    override_partition_columns: z.array(z.string()).optional(),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    format_options: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_credentials: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    aws_secret_scope: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    override_partition_columns: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     raw_table: z
       .lazy(() => unmarshalTableNameSchema)
       .nullish()
@@ -2004,13 +2088,22 @@ export const unmarshalAutoLoaderSchema: z.ZodType<AutoLoader> = z
       .lazy(() => unmarshalEnvelopeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    queue_url: z.string().optional(),
+    queue_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_raw_table: z
       .lazy(() => unmarshalTableNameSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    include_existing_files: z.boolean().optional(),
-    effective_include_existing_files: z.boolean().optional(),
+    include_existing_files: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_include_existing_files: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2045,14 +2138,27 @@ export const unmarshalAutoLoaderSchema: z.ZodType<AutoLoader> = z
 
 export const unmarshalBuiltinParserSchema: z.ZodType<BuiltinParser> = z
   .object({
-    name: z.string().optional(),
-    parser_id: z.string().optional(),
-    parser_name: z.string().optional(),
-    tags: z.array(z.lazy(() => unmarshalParserTagSchema)).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parser_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parser_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalParserTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     latest_version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2065,15 +2171,31 @@ export const unmarshalBuiltinParserSchema: z.ZodType<BuiltinParser> = z
 export const unmarshalBuiltinParserVersionSchema: z.ZodType<BuiltinParserVersion> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       version: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      spec: z.string().optional(),
-      parser_name: z.string().optional(),
-      tags: z.array(z.lazy(() => unmarshalParserTagSchema)).optional(),
-      description: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      spec: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parser_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalParserTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2087,7 +2209,10 @@ export const unmarshalBuiltinParserVersionSchema: z.ZodType<BuiltinParserVersion
 export const unmarshalCloudWatchLogsEnvelopeSchema: z.ZodType<CloudWatchLogsEnvelope> =
   z
     .object({
-      header_retention: z.boolean().optional(),
+      header_retention: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       headerRetention: d.header_retention,
@@ -2095,21 +2220,32 @@ export const unmarshalCloudWatchLogsEnvelopeSchema: z.ZodType<CloudWatchLogsEnve
 
 export const unmarshalCommonConfigSchema: z.ZodType<CommonConfig> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    etag: z.string().optional(),
-    per_resource_permissions_enabled: z.boolean().optional(),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    per_resource_permissions_enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2123,37 +2259,125 @@ export const unmarshalCommonConfigSchema: z.ZodType<CommonConfig> = z
 export const unmarshalContentPackReferenceSchema: z.ZodType<ContentPackReference> =
   z
     .object({
-      uuid: z.string().optional(),
-      version: z.string().optional(),
+      uuid: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       uuid: d.uuid,
       version: d.version,
     }));
 
+export const unmarshalCreateDatasourceRequestSchema: z.ZodType<CreateDatasourceRequest> =
+  z
+    .object({
+      datasource: z
+        .lazy(() => unmarshalDatasourceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      datasource: d.datasource,
+    }));
+
+export const unmarshalCreateParserRequestSchema: z.ZodType<CreateParserRequest> =
+  z
+    .object({
+      parser: z
+        .lazy(() => unmarshalParserSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parser: d.parser,
+    }));
+
+export const unmarshalCreateParserVersionRequestSchema: z.ZodType<CreateParserVersionRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parser_version: z
+        .lazy(() => unmarshalParserVersionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      parserVersion: d.parser_version,
+    }));
+
+export const unmarshalCreateRuleRequestSchema: z.ZodType<CreateRuleRequest> = z
+  .object({
+    rule: z
+      .lazy(() => unmarshalRuleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    rule: d.rule,
+  }));
+
 export const unmarshalDatasourceSchema: z.ZodType<Datasource> = z
   .object({
-    name: z.string().optional(),
-    datasource_id: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    effective_catalog_name: z.string().optional(),
-    effective_schema_name: z.string().optional(),
-    datasource_name: z.string().optional(),
-    effective_datasource_name: z.string().optional(),
-    description: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    datasource_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    datasource_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_datasource_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     created_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
@@ -2162,31 +2386,62 @@ export const unmarshalDatasourceSchema: z.ZodType<Datasource> = z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    etag: z.string().optional(),
-    annotations: z.record(z.string(), z.string()).optional(),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    annotations: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     owner: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    run_as_principal: z.string().optional(),
-    effective_run_as_principal: z.string().optional(),
-    autoloader: z.lazy(() => unmarshalAutoLoaderSchema).optional(),
+    run_as_principal: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_run_as_principal: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    autoloader: z
+      .lazy(() => unmarshalAutoLoaderSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     unity_catalog_connection: z
       .lazy(() => unmarshalUnityCatalogConnectionSchema)
-      .optional(),
-    existing_table: z.lazy(() => unmarshalExistingTableSchema).optional(),
-    parsers: z.array(z.lazy(() => unmarshalParserRefSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    existing_table: z
+      .lazy(() => unmarshalExistingTableSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    parsers: z
+      .array(z.lazy(() => unmarshalParserRefSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     schedule: z
       .lazy(() => unmarshalScheduleSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    compute_mode: z.string().optional(),
+    compute_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalDatasourceStatusSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    warehouse_id: z.string().optional(),
-    compute_workspace_id: z.string().optional(),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2236,23 +2491,40 @@ export const unmarshalDatasourceSchema: z.ZodType<Datasource> = z
 
 export const unmarshalDatasourceConfigSchema: z.ZodType<DatasourceConfig> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    etag: z.string().optional(),
-    default_compute_mode: z.string().optional(),
-    default_folder: z.string().optional(),
-    effective_default_folder: z.string().optional(),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_compute_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_folder: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_default_folder: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2281,12 +2553,63 @@ export const unmarshalDatasourceStatusSchema: z.ZodType<DatasourceStatus> = z
     ingestionPipeline: d.ingestion_pipeline,
   }));
 
+export const unmarshalDeleteDatasourceRequestSchema: z.ZodType<DeleteDatasourceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteParserRequestSchema: z.ZodType<DeleteParserRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteParserVersionRequestSchema: z.ZodType<DeleteParserVersionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteRuleRequestSchema: z.ZodType<DeleteRuleRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const unmarshalEnvelopeSchema: z.ZodType<Envelope> = z
   .object({
-    json_array: z.lazy(() => unmarshalJsonArrayEnvelopeSchema).optional(),
+    json_array: z
+      .lazy(() => unmarshalJsonArrayEnvelopeSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     cloud_watch_logs: z
       .lazy(() => unmarshalCloudWatchLogsEnvelopeSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2308,13 +2631,34 @@ export const unmarshalEnvelopeSchema: z.ZodType<Envelope> = z
 
 export const unmarshalExistingTableSchema: z.ZodType<ExistingTable> = z
   .object({
-    name: z.string().optional(),
-    catalog: z.string().optional(),
-    schema: z.string().optional(),
-    include_existing_rows: z.boolean().optional(),
-    effective_catalog: z.string().optional(),
-    effective_schema: z.string().optional(),
-    effective_name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_existing_rows: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_catalog: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2328,13 +2672,34 @@ export const unmarshalExistingTableSchema: z.ZodType<ExistingTable> = z
 
 export const unmarshalExportConfigSchema: z.ZodType<ExportConfig> = z
   .object({
-    enabled: z.boolean().optional(),
-    webhook: z.lazy(() => unmarshalWebhookExportConfigSchema).optional(),
-    jira: z.lazy(() => unmarshalJiraExportConfigSchema).optional(),
-    slack: z.lazy(() => unmarshalSlackExportConfigSchema).optional(),
-    tines: z.lazy(() => unmarshalTinesExportConfigSchema).optional(),
-    service_now: z.lazy(() => unmarshalServiceNowExportConfigSchema).optional(),
-    workspace_id: z.string().optional(),
+    enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    webhook: z
+      .lazy(() => unmarshalWebhookExportConfigSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    jira: z
+      .lazy(() => unmarshalJiraExportConfigSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    slack: z
+      .lazy(() => unmarshalSlackExportConfigSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    tines: z
+      .lazy(() => unmarshalTinesExportConfigSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_now: z
+      .lazy(() => unmarshalServiceNowExportConfigSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2360,13 +2725,146 @@ export const unmarshalExportConfigSchema: z.ZodType<ExportConfig> = z
     workspaceId: d.workspace_id,
   }));
 
+export const unmarshalGetAlertConfigRequestSchema: z.ZodType<GetAlertConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetBuiltinParserRequestSchema: z.ZodType<GetBuiltinParserRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetBuiltinParserVersionRequestSchema: z.ZodType<GetBuiltinParserVersionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetCommonConfigRequestSchema: z.ZodType<GetCommonConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetDatasourceConfigRequestSchema: z.ZodType<GetDatasourceConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetDatasourceRequestSchema: z.ZodType<GetDatasourceRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetParserRequestSchema: z.ZodType<GetParserRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const unmarshalGetParserVersionRequestSchema: z.ZodType<GetParserVersionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetRuleConfigRequestSchema: z.ZodType<GetRuleConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetRuleRequestSchema: z.ZodType<GetRuleRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const unmarshalJiraExportConfigSchema: z.ZodType<JiraExportConfig> = z
   .object({
-    instance_url: z.string().optional(),
-    project_key: z.string().optional(),
-    user_email: z.string().optional(),
-    default_issue_type: z.string().optional(),
-    api_token_uc_secret: z.string().optional(),
+    instance_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    project_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_issue_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    api_token_uc_secret: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     instanceUrl: d.instance_url,
@@ -2378,23 +2876,76 @@ export const unmarshalJiraExportConfigSchema: z.ZodType<JiraExportConfig> = z
 
 export const unmarshalJsonArrayEnvelopeSchema: z.ZodType<JsonArrayEnvelope> = z
   .object({
-    path: z.string().optional(),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     path: d.path,
   }));
+
+export const unmarshalListBuiltinParserVersionsRequestSchema: z.ZodType<ListBuiltinParserVersionsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
 
 export const unmarshalListBuiltinParserVersionsResponseSchema: z.ZodType<ListBuiltinParserVersionsResponse> =
   z
     .object({
       builtin_parser_versions: z
         .array(z.lazy(() => unmarshalBuiltinParserVersionSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       builtinParserVersions: d.builtin_parser_versions,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListBuiltinParsersRequestSchema: z.ZodType<ListBuiltinParsersRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      filter: d.filter,
     }));
 
 export const unmarshalListBuiltinParsersResponseSchema: z.ZodType<ListBuiltinParsersResponse> =
@@ -2402,23 +2953,94 @@ export const unmarshalListBuiltinParsersResponseSchema: z.ZodType<ListBuiltinPar
     .object({
       builtin_parsers: z
         .array(z.lazy(() => unmarshalBuiltinParserSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       builtinParsers: d.builtin_parsers,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListDatasourcesRequestSchema: z.ZodType<ListDatasourcesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      filter: d.filter,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      view: d.view,
+    }));
+
 export const unmarshalListDatasourcesResponseSchema: z.ZodType<ListDatasourcesResponse> =
   z
     .object({
-      datasources: z.array(z.lazy(() => unmarshalDatasourceSchema)).optional(),
-      next_page_token: z.string().optional(),
+      datasources: z
+        .array(z.lazy(() => unmarshalDatasourceSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       datasources: d.datasources,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListParserVersionsRequestSchema: z.ZodType<ListParserVersionsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListParserVersionsResponseSchema: z.ZodType<ListParserVersionsResponse> =
@@ -2426,29 +3048,115 @@ export const unmarshalListParserVersionsResponseSchema: z.ZodType<ListParserVers
     .object({
       parser_versions: z
         .array(z.lazy(() => unmarshalParserVersionSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parserVersions: d.parser_versions,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListParsersRequestSchema: z.ZodType<ListParsersRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      filter: d.filter,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+    }));
+
 export const unmarshalListParsersResponseSchema: z.ZodType<ListParsersResponse> =
   z
     .object({
-      parsers: z.array(z.lazy(() => unmarshalParserSchema)).optional(),
-      next_page_token: z.string().optional(),
+      parsers: z
+        .array(z.lazy(() => unmarshalParserSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parsers: d.parsers,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListRulesRequestSchema: z.ZodType<ListRulesRequest> = z
+  .object({
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    filter: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    view: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pageSize: d.page_size,
+    pageToken: d.page_token,
+    filter: d.filter,
+    catalogName: d.catalog_name,
+    schemaName: d.schema_name,
+    view: d.view,
+  }));
+
 export const unmarshalListRulesResponseSchema: z.ZodType<ListRulesResponse> = z
   .object({
-    rules: z.array(z.lazy(() => unmarshalRuleSchema)).optional(),
-    next_page_token: z.string().optional(),
+    rules: z
+      .array(z.lazy(() => unmarshalRuleSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     rules: d.rules,
@@ -2457,19 +3165,36 @@ export const unmarshalListRulesResponseSchema: z.ZodType<ListRulesResponse> = z
 
 export const unmarshalParserSchema: z.ZodType<Parser> = z
   .object({
-    name: z.string().optional(),
-    parser_id: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    parser_name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parser_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parser_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     latest_version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     created_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
@@ -2478,10 +3203,22 @@ export const unmarshalParserSchema: z.ZodType<Parser> = z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    effective_catalog_name: z.string().optional(),
-    effective_schema_name: z.string().optional(),
-    spec: z.string().optional(),
-    description: z.string().optional(),
+    effective_catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spec: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2501,8 +3238,14 @@ export const unmarshalParserSchema: z.ZodType<Parser> = z
 
 export const unmarshalParserRefSchema: z.ZodType<ParserRef> = z
   .object({
-    id: z.string().optional(),
-    version: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     target_table: z
       .lazy(() => unmarshalTableNameSchema)
       .nullish()
@@ -2521,8 +3264,14 @@ export const unmarshalParserRefSchema: z.ZodType<ParserRef> = z
 
 export const unmarshalParserTagSchema: z.ZodType<ParserTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -2531,22 +3280,36 @@ export const unmarshalParserTagSchema: z.ZodType<ParserTag> = z
 
 export const unmarshalParserVersionSchema: z.ZodType<ParserVersion> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    spec: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    spec: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     created_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    description: z.string().optional(),
-    parser_name: z.string().optional(),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parser_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2560,10 +3323,22 @@ export const unmarshalParserVersionSchema: z.ZodType<ParserVersion> = z
 
 export const unmarshalPrincipalSchema: z.ZodType<Principal> = z
   .object({
-    id: z.string().optional(),
-    principal_type: z.string().optional(),
-    email: z.string().optional(),
-    display_name: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    principal_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -2574,27 +3349,46 @@ export const unmarshalPrincipalSchema: z.ZodType<Principal> = z
 
 export const unmarshalResourceStatusSchema: z.ZodType<ResourceStatus> = z
   .object({
-    job_id: z.string().optional(),
-    lifecycle_state: z.string().optional(),
-    run_state: z.string().optional(),
-    last_error_message: z.string().optional(),
+    job_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lifecycle_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_error_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_start_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_complete_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_status_change_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    pipeline_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    pipeline_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobId: d.job_id,
@@ -2610,27 +3404,57 @@ export const unmarshalResourceStatusSchema: z.ZodType<ResourceStatus> = z
 
 export const unmarshalRuleSchema: z.ZodType<Rule> = z
   .object({
-    name: z.string().optional(),
-    rule_id: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    effective_catalog_name: z.string().optional(),
-    effective_schema_name: z.string().optional(),
-    rule_name: z.string().optional(),
-    effective_rule_name: z.string().optional(),
-    description: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    rule_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    rule_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_rule_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     created_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
@@ -2639,27 +3463,66 @@ export const unmarshalRuleSchema: z.ZodType<Rule> = z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    etag: z.string().optional(),
-    annotations: z.record(z.string(), z.string()).optional(),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    annotations: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     owner: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    run_as_principal: z.string().optional(),
-    effective_run_as_principal: z.string().optional(),
-    category: z.string().optional(),
-    severity: z.string().optional(),
-    fidelity: z.string().optional(),
-    objective: z.string().optional(),
-    mitre: z.array(z.lazy(() => unmarshalRuleMitreMappingSchema)).optional(),
-    deduplication: z.string().optional(),
-    deduplication_time_window: z.string().optional(),
+    run_as_principal: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_run_as_principal: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    category: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    severity: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    fidelity: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    objective: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    mitre: z
+      .array(z.lazy(() => unmarshalRuleMitreMappingSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    deduplication: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    deduplication_time_window: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     schedule: z
       .lazy(() => unmarshalRuleScheduleSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    batch: z.lazy(() => unmarshalRuleInputBatchSchema).optional(),
-    streaming: z.lazy(() => unmarshalRuleInputStreamingSchema).optional(),
+    batch: z
+      .lazy(() => unmarshalRuleInputBatchSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    streaming: z
+      .lazy(() => unmarshalRuleInputStreamingSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     output: z
       .lazy(() => unmarshalRuleOutputSchema)
       .nullish()
@@ -2671,15 +3534,28 @@ export const unmarshalRuleSchema: z.ZodType<Rule> = z
     suppress_until_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     original_content_pack: z
       .lazy(() => unmarshalContentPackReferenceSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    compute_workspace_id: z.string().optional(),
-    content_resource_id: z.string().optional(),
-    references: z.array(z.string()).optional(),
-    runbook: z.string().optional(),
+    compute_workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    content_resource_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    references: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    runbook: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     timerange: z
       .lazy(() => unmarshalRuleTimeRangeSchema)
       .nullish()
@@ -2736,29 +3612,52 @@ export const unmarshalRuleSchema: z.ZodType<Rule> = z
 
 export const unmarshalRuleConfigSchema: z.ZodType<RuleConfig> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_by: z
       .lazy(() => unmarshalPrincipalSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    etag: z.string().optional(),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     default_schedule: z
       .lazy(() => unmarshalRuleScheduleSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    detection_categories: z.array(z.string()).optional(),
-    default_signal_collation_window: z.string().optional(),
-    default_folder: z.string().optional(),
-    effective_detection_categories: z.array(z.string()).optional(),
-    effective_default_folder: z.string().optional(),
+    detection_categories: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_signal_collation_window: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_folder: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_detection_categories: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_default_folder: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2776,9 +3675,18 @@ export const unmarshalRuleConfigSchema: z.ZodType<RuleConfig> = z
 
 export const unmarshalRuleInputBatchSchema: z.ZodType<RuleInputBatch> = z
   .object({
-    sql: z.lazy(() => unmarshalRuleInputBatchSqlSchema).optional(),
-    custom: z.lazy(() => unmarshalRuleInputCustomNotebookSchema).optional(),
-    warehouse_id: z.string().optional(),
+    sql: z
+      .lazy(() => unmarshalRuleInputBatchSqlSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom: z
+      .lazy(() => unmarshalRuleInputCustomNotebookSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.sql, d.custom].filter(v => v !== undefined).length <= 1, {
     message: 'RuleInputBatch.Shape: multiple oneof members set',
@@ -2795,9 +3703,18 @@ export const unmarshalRuleInputBatchSchema: z.ZodType<RuleInputBatch> = z
 
 export const unmarshalRuleInputBatchSqlSchema: z.ZodType<RuleInputBatchSql> = z
   .object({
-    default_catalog_name: z.string().optional(),
-    default_schema_name: z.string().optional(),
-    query: z.string().optional(),
+    default_catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    query: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     defaultCatalogName: d.default_catalog_name,
@@ -2808,8 +3725,14 @@ export const unmarshalRuleInputBatchSqlSchema: z.ZodType<RuleInputBatchSql> = z
 export const unmarshalRuleInputCustomNotebookSchema: z.ZodType<RuleInputCustomNotebook> =
   z
     .object({
-      notebook: z.string().optional(),
-      options: z.record(z.string(), z.string()).optional(),
+      notebook: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       notebook: d.notebook,
@@ -2835,12 +3758,30 @@ export const unmarshalRuleInputStreamingSchema: z.ZodType<RuleInputStreaming> =
 
 export const unmarshalRuleMitreMappingSchema: z.ZodType<RuleMitreMapping> = z
   .object({
-    taxonomy: z.string().optional(),
-    tactic: z.string().optional(),
-    technique_id: z.string().optional(),
-    technique: z.string().optional(),
-    sub_technique_id: z.string().optional(),
-    sub_technique: z.string().optional(),
+    taxonomy: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tactic: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    technique_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    technique: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sub_technique_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sub_technique: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     taxonomy: d.taxonomy,
@@ -2853,10 +3794,22 @@ export const unmarshalRuleMitreMappingSchema: z.ZodType<RuleMitreMapping> = z
 
 export const unmarshalRuleOutputSchema: z.ZodType<RuleOutput> = z
   .object({
-    summary: z.string().optional(),
-    context: z.record(z.string(), z.string()).optional(),
-    default_context: z.boolean().optional(),
-    event_time_column: z.string().optional(),
+    summary: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    context: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_context: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    event_time_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     summary: d.summary,
@@ -2867,9 +3820,18 @@ export const unmarshalRuleOutputSchema: z.ZodType<RuleOutput> = z
 
 export const unmarshalRuleScheduleSchema: z.ZodType<RuleSchedule> = z
   .object({
-    at_least_every: z.string().optional(),
-    cron_expression: z.string().optional(),
-    enabled: z.boolean().optional(),
+    at_least_every: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cron_expression: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2892,7 +3854,10 @@ export const unmarshalRuleScheduleSchema: z.ZodType<RuleSchedule> = z
 
 export const unmarshalRuleTimeRangeSchema: z.ZodType<RuleTimeRange> = z
   .object({
-    extend_lookback: z.string().optional(),
+    extend_lookback: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     extendLookback: d.extend_lookback,
@@ -2900,11 +3865,26 @@ export const unmarshalRuleTimeRangeSchema: z.ZodType<RuleTimeRange> = z
 
 export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
   .object({
-    at_least_every: z.string().optional(),
-    cron_expression: z.string().optional(),
-    continuous: z.boolean().optional(),
-    compute_group: z.string().optional(),
-    enabled: z.boolean().optional(),
+    at_least_every: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cron_expression: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    continuous: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_group: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2932,9 +3912,18 @@ export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
 export const unmarshalServiceNowExportConfigSchema: z.ZodType<ServiceNowExportConfig> =
   z
     .object({
-      instance_id: z.string().optional(),
-      client_id: z.string().optional(),
-      client_secret_uc_secret: z.string().optional(),
+      instance_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_secret_uc_secret: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       instanceId: d.instance_id,
@@ -2944,8 +3933,14 @@ export const unmarshalServiceNowExportConfigSchema: z.ZodType<ServiceNowExportCo
 
 export const unmarshalSlackExportConfigSchema: z.ZodType<SlackExportConfig> = z
   .object({
-    channel: z.string().optional(),
-    bot_token_uc_secret: z.string().optional(),
+    channel: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    bot_token_uc_secret: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     channel: d.channel,
@@ -2955,7 +3950,10 @@ export const unmarshalSlackExportConfigSchema: z.ZodType<SlackExportConfig> = z
 export const unmarshalStreamingPredicateSchema: z.ZodType<StreamingPredicate> =
   z
     .object({
-      expression: z.string().optional(),
+      expression: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       expression: d.expression,
@@ -2963,7 +3961,10 @@ export const unmarshalStreamingPredicateSchema: z.ZodType<StreamingPredicate> =
 
 export const unmarshalStreamingSourceSchema: z.ZodType<StreamingSource> = z
   .object({
-    table: z.string().optional(),
+    table: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     table: d.table,
@@ -2971,9 +3972,18 @@ export const unmarshalStreamingSourceSchema: z.ZodType<StreamingSource> = z
 
 export const unmarshalTableNameSchema: z.ZodType<TableName> = z
   .object({
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    table_name: z.string().optional(),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     catalogName: d.catalog_name,
@@ -2983,9 +3993,18 @@ export const unmarshalTableNameSchema: z.ZodType<TableName> = z
 
 export const unmarshalTinesExportConfigSchema: z.ZodType<TinesExportConfig> = z
   .object({
-    webhook_uri: z.string().optional(),
-    webhook_secret_uc_secret: z.string().optional(),
-    export_updates: z.boolean().optional(),
+    webhook_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    webhook_secret_uc_secret: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    export_updates: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     webhookUri: d.webhook_uri,
@@ -2996,17 +4015,28 @@ export const unmarshalTinesExportConfigSchema: z.ZodType<TinesExportConfig> = z
 export const unmarshalUnityCatalogConnectionSchema: z.ZodType<UnityCatalogConnection> =
   z
     .object({
-      connection_name: z.string().optional(),
-      connector: z.string().optional(),
-      configuration: z.record(z.string(), z.string()).optional(),
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connector: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      configuration: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       start_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       effective_start_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       connectionName: d.connection_name,
@@ -3016,11 +4046,167 @@ export const unmarshalUnityCatalogConnectionSchema: z.ZodType<UnityCatalogConnec
       effectiveStartTime: d.effective_start_time,
     }));
 
+export const unmarshalUpdateAlertConfigRequestSchema: z.ZodType<UpdateAlertConfigRequest> =
+  z
+    .object({
+      alert_config: z
+        .lazy(() => unmarshalAlertConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<AlertConfig>(s, alertConfigFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      alertConfig: d.alert_config,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateCommonConfigRequestSchema: z.ZodType<UpdateCommonConfigRequest> =
+  z
+    .object({
+      common_config: z
+        .lazy(() => unmarshalCommonConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<CommonConfig>(s, commonConfigFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      commonConfig: d.common_config,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateDatasourceConfigRequestSchema: z.ZodType<UpdateDatasourceConfigRequest> =
+  z
+    .object({
+      datasource_config: z
+        .lazy(() => unmarshalDatasourceConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<DatasourceConfig>(
+            s,
+            datasourceConfigFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      datasourceConfig: d.datasource_config,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateDatasourceRequestSchema: z.ZodType<UpdateDatasourceRequest> =
+  z
+    .object({
+      datasource: z
+        .lazy(() => unmarshalDatasourceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<Datasource>(s, datasourceFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      datasource: d.datasource,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateRuleConfigRequestSchema: z.ZodType<UpdateRuleConfigRequest> =
+  z
+    .object({
+      rule_config: z
+        .lazy(() => unmarshalRuleConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<RuleConfig>(s, ruleConfigFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      ruleConfig: d.rule_config,
+      updateMask: d.update_mask,
+      etag: d.etag,
+    }));
+
+export const unmarshalUpdateRuleRequestSchema: z.ZodType<UpdateRuleRequest> = z
+  .object({
+    rule: z
+      .lazy(() => unmarshalRuleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_mask: z
+      .string()
+      .transform(s => fieldMaskFromWire<Rule>(s, ruleFieldMaskSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    rule: d.rule,
+    updateMask: d.update_mask,
+    etag: d.etag,
+  }));
+
 export const unmarshalWebhookExportConfigSchema: z.ZodType<WebhookExportConfig> =
   z
     .object({
-      url: z.string().optional(),
-      export_updates: z.boolean().optional(),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      export_updates: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       url: d.url,
@@ -3107,6 +4293,40 @@ export const marshalAutoLoaderSchema: z.ZodType = z
     effective_include_existing_files: d.effectiveIncludeExistingFiles,
   }));
 
+export const marshalBuiltinParserSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    parserId: z.string().optional(),
+    parserName: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalParserTagSchema)).optional(),
+    latestVersion: z.bigint().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    parser_id: d.parserId,
+    parser_name: d.parserName,
+    tags: d.tags,
+    latest_version: d.latestVersion,
+  }));
+
+export const marshalBuiltinParserVersionSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.bigint().optional(),
+    spec: z.string().optional(),
+    parserName: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalParserTagSchema)).optional(),
+    description: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+    spec: d.spec,
+    parser_name: d.parserName,
+    tags: d.tags,
+    description: d.description,
+  }));
+
 export const marshalCloudWatchLogsEnvelopeSchema: z.ZodType = z
   .object({
     headerRetention: z.boolean().optional(),
@@ -3144,6 +4364,40 @@ export const marshalContentPackReferenceSchema: z.ZodType = z
   .transform(d => ({
     uuid: d.uuid,
     version: d.version,
+  }));
+
+export const marshalCreateDatasourceRequestSchema: z.ZodType = z
+  .object({
+    datasource: z.lazy(() => marshalDatasourceSchema).optional(),
+  })
+  .transform(d => ({
+    datasource: d.datasource,
+  }));
+
+export const marshalCreateParserRequestSchema: z.ZodType = z
+  .object({
+    parser: z.lazy(() => marshalParserSchema).optional(),
+  })
+  .transform(d => ({
+    parser: d.parser,
+  }));
+
+export const marshalCreateParserVersionRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    parserVersion: z.lazy(() => marshalParserVersionSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    parser_version: d.parserVersion,
+  }));
+
+export const marshalCreateRuleRequestSchema: z.ZodType = z
+  .object({
+    rule: z.lazy(() => marshalRuleSchema).optional(),
+  })
+  .transform(d => ({
+    rule: d.rule,
   }));
 
 export const marshalDatasourceSchema: z.ZodType = z
@@ -3270,6 +4524,38 @@ export const marshalDatasourceStatusSchema: z.ZodType = z
     ingestion_pipeline: d.ingestionPipeline,
   }));
 
+export const marshalDeleteDatasourceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteParserRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteParserVersionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteRuleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalEnvelopeSchema: z.ZodType = z
   .object({
     kind: z
@@ -3353,6 +4639,86 @@ export const marshalExportConfigSchema: z.ZodType = z
     workspace_id: d.workspaceId,
   }));
 
+export const marshalGetAlertConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetBuiltinParserRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetBuiltinParserVersionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetCommonConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetDatasourceConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetDatasourceRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetParserRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetParserVersionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetRuleConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetRuleRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalJiraExportConfigSchema: z.ZodType = z
   .object({
     instanceUrl: z.string().optional(),
@@ -3375,6 +4741,160 @@ export const marshalJsonArrayEnvelopeSchema: z.ZodType = z
   })
   .transform(d => ({
     path: d.path,
+  }));
+
+export const marshalListBuiltinParserVersionsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListBuiltinParserVersionsResponseSchema: z.ZodType = z
+  .object({
+    builtinParserVersions: z
+      .array(z.lazy(() => marshalBuiltinParserVersionSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    builtin_parser_versions: d.builtinParserVersions,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListBuiltinParsersRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    filter: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    filter: d.filter,
+  }));
+
+export const marshalListBuiltinParsersResponseSchema: z.ZodType = z
+  .object({
+    builtinParsers: z
+      .array(z.lazy(() => marshalBuiltinParserSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    builtin_parsers: d.builtinParsers,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListDatasourcesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    filter: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    filter: d.filter,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    view: d.view,
+  }));
+
+export const marshalListDatasourcesResponseSchema: z.ZodType = z
+  .object({
+    datasources: z.array(z.lazy(() => marshalDatasourceSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    datasources: d.datasources,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListParserVersionsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListParserVersionsResponseSchema: z.ZodType = z
+  .object({
+    parserVersions: z
+      .array(z.lazy(() => marshalParserVersionSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parser_versions: d.parserVersions,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListParsersRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    filter: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    filter: d.filter,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+  }));
+
+export const marshalListParsersResponseSchema: z.ZodType = z
+  .object({
+    parsers: z.array(z.lazy(() => marshalParserSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parsers: d.parsers,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListRulesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    filter: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    filter: d.filter,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    view: d.view,
+  }));
+
+export const marshalListRulesResponseSchema: z.ZodType = z
+  .object({
+    rules: z.array(z.lazy(() => marshalRuleSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    rules: d.rules,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalParserSchema: z.ZodType = z
@@ -3424,6 +4944,16 @@ export const marshalParserRefSchema: z.ZodType = z
     version: d.version,
     target_table: d.targetTable,
     effective_target_table: d.effectiveTargetTable,
+  }));
+
+export const marshalParserTagSchema: z.ZodType = z
+  .object({
+    key: z.string().optional(),
+    value: z.string().optional(),
+  })
+  .transform(d => ({
+    key: d.key,
+    value: d.value,
   }));
 
 export const marshalParserVersionSchema: z.ZodType = z
@@ -3861,6 +5391,96 @@ export const marshalUnityCatalogConnectionSchema: z.ZodType = z
     effective_start_time: d.effectiveStartTime,
   }));
 
+export const marshalUpdateAlertConfigRequestSchema: z.ZodType = z
+  .object({
+    alertConfig: z.lazy(() => marshalAlertConfigSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    alert_config: d.alertConfig,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateCommonConfigRequestSchema: z.ZodType = z
+  .object({
+    commonConfig: z.lazy(() => marshalCommonConfigSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    common_config: d.commonConfig,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateDatasourceConfigRequestSchema: z.ZodType = z
+  .object({
+    datasourceConfig: z.lazy(() => marshalDatasourceConfigSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    datasource_config: d.datasourceConfig,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateDatasourceRequestSchema: z.ZodType = z
+  .object({
+    datasource: z.lazy(() => marshalDatasourceSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    datasource: d.datasource,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateRuleConfigRequestSchema: z.ZodType = z
+  .object({
+    ruleConfig: z.lazy(() => marshalRuleConfigSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    rule_config: d.ruleConfig,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
+export const marshalUpdateRuleRequestSchema: z.ZodType = z
+  .object({
+    rule: z.lazy(() => marshalRuleSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    rule: d.rule,
+    update_mask: d.updateMask,
+    etag: d.etag,
+  }));
+
 export const marshalWebhookExportConfigSchema: z.ZodType = z
   .object({
     url: z.string().optional(),
@@ -4254,4 +5874,886 @@ const unityCatalogConnectionFieldMaskSchema: FieldMaskSchema = {
 const webhookExportConfigFieldMaskSchema: FieldMaskSchema = {
   exportUpdates: {wire: 'export_updates'},
   url: {wire: 'url'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AlertConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AlertConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AlertConfig): string =>
+    jsonBigint.stringify(marshalAlertConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AlertConfig =>
+    unmarshalAlertConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts AutoLoader messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AutoLoader = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AutoLoader): string =>
+    jsonBigint.stringify(marshalAutoLoaderSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AutoLoader =>
+    unmarshalAutoLoaderSchema.parse(parseJson(json)),
+};
+
+/** Converts BuiltinParser messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BuiltinParser = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BuiltinParser): string =>
+    jsonBigint.stringify(marshalBuiltinParserSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BuiltinParser =>
+    unmarshalBuiltinParserSchema.parse(parseJson(json)),
+};
+
+/** Converts BuiltinParserVersion messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BuiltinParserVersion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BuiltinParserVersion): string =>
+    jsonBigint.stringify(marshalBuiltinParserVersionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BuiltinParserVersion =>
+    unmarshalBuiltinParserVersionSchema.parse(parseJson(json)),
+};
+
+/** Converts CloudWatchLogsEnvelope messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CloudWatchLogsEnvelope = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CloudWatchLogsEnvelope): string =>
+    jsonBigint.stringify(marshalCloudWatchLogsEnvelopeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CloudWatchLogsEnvelope =>
+    unmarshalCloudWatchLogsEnvelopeSchema.parse(parseJson(json)),
+};
+
+/** Converts CommonConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CommonConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CommonConfig): string =>
+    jsonBigint.stringify(marshalCommonConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CommonConfig =>
+    unmarshalCommonConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ContentPackReference messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContentPackReference = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContentPackReference): string =>
+    jsonBigint.stringify(marshalContentPackReferenceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ContentPackReference =>
+    unmarshalContentPackReferenceSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateDatasourceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDatasourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDatasourceRequest): string =>
+    jsonBigint.stringify(marshalCreateDatasourceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateDatasourceRequest =>
+    unmarshalCreateDatasourceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateParserRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateParserRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateParserRequest): string =>
+    jsonBigint.stringify(marshalCreateParserRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateParserRequest =>
+    unmarshalCreateParserRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateParserVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateParserVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateParserVersionRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateParserVersionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateParserVersionRequest =>
+    unmarshalCreateParserVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRuleRequest): string =>
+    jsonBigint.stringify(marshalCreateRuleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateRuleRequest =>
+    unmarshalCreateRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Datasource messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Datasource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Datasource): string =>
+    jsonBigint.stringify(marshalDatasourceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Datasource =>
+    unmarshalDatasourceSchema.parse(parseJson(json)),
+};
+
+/** Converts DatasourceConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasourceConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasourceConfig): string =>
+    jsonBigint.stringify(marshalDatasourceConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatasourceConfig =>
+    unmarshalDatasourceConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts DatasourceStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasourceStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasourceStatus): string =>
+    jsonBigint.stringify(marshalDatasourceStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatasourceStatus =>
+    unmarshalDatasourceStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteDatasourceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteDatasourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteDatasourceRequest): string =>
+    jsonBigint.stringify(marshalDeleteDatasourceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteDatasourceRequest =>
+    unmarshalDeleteDatasourceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteParserRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteParserRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteParserRequest): string =>
+    jsonBigint.stringify(marshalDeleteParserRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteParserRequest =>
+    unmarshalDeleteParserRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteParserVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteParserVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteParserVersionRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteParserVersionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteParserVersionRequest =>
+    unmarshalDeleteParserVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRuleRequest): string =>
+    jsonBigint.stringify(marshalDeleteRuleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRuleRequest =>
+    unmarshalDeleteRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Envelope messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Envelope = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Envelope): string =>
+    jsonBigint.stringify(marshalEnvelopeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Envelope =>
+    unmarshalEnvelopeSchema.parse(parseJson(json)),
+};
+
+/** Converts ExistingTable messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExistingTable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExistingTable): string =>
+    jsonBigint.stringify(marshalExistingTableSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ExistingTable =>
+    unmarshalExistingTableSchema.parse(parseJson(json)),
+};
+
+/** Converts ExportConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExportConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExportConfig): string =>
+    jsonBigint.stringify(marshalExportConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ExportConfig =>
+    unmarshalExportConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAlertConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAlertConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAlertConfigRequest): string =>
+    jsonBigint.stringify(marshalGetAlertConfigRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAlertConfigRequest =>
+    unmarshalGetAlertConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetBuiltinParserRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBuiltinParserRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBuiltinParserRequest): string =>
+    jsonBigint.stringify(marshalGetBuiltinParserRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetBuiltinParserRequest =>
+    unmarshalGetBuiltinParserRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetBuiltinParserVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBuiltinParserVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBuiltinParserVersionRequest): string =>
+    jsonBigint.stringify(
+      marshalGetBuiltinParserVersionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetBuiltinParserVersionRequest =>
+    unmarshalGetBuiltinParserVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCommonConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCommonConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCommonConfigRequest): string =>
+    jsonBigint.stringify(marshalGetCommonConfigRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCommonConfigRequest =>
+    unmarshalGetCommonConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetDatasourceConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDatasourceConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDatasourceConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalGetDatasourceConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetDatasourceConfigRequest =>
+    unmarshalGetDatasourceConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetDatasourceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDatasourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDatasourceRequest): string =>
+    jsonBigint.stringify(marshalGetDatasourceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetDatasourceRequest =>
+    unmarshalGetDatasourceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetParserRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetParserRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetParserRequest): string =>
+    jsonBigint.stringify(marshalGetParserRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetParserRequest =>
+    unmarshalGetParserRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetParserVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetParserVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetParserVersionRequest): string =>
+    jsonBigint.stringify(marshalGetParserVersionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetParserVersionRequest =>
+    unmarshalGetParserVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRuleConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRuleConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRuleConfigRequest): string =>
+    jsonBigint.stringify(marshalGetRuleConfigRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRuleConfigRequest =>
+    unmarshalGetRuleConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRuleRequest): string =>
+    jsonBigint.stringify(marshalGetRuleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRuleRequest =>
+    unmarshalGetRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts JiraExportConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JiraExportConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JiraExportConfig): string =>
+    jsonBigint.stringify(marshalJiraExportConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): JiraExportConfig =>
+    unmarshalJiraExportConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts JsonArrayEnvelope messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JsonArrayEnvelope = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JsonArrayEnvelope): string =>
+    jsonBigint.stringify(marshalJsonArrayEnvelopeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): JsonArrayEnvelope =>
+    unmarshalJsonArrayEnvelopeSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBuiltinParserVersionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBuiltinParserVersionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBuiltinParserVersionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListBuiltinParserVersionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBuiltinParserVersionsRequest =>
+    unmarshalListBuiltinParserVersionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBuiltinParserVersionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBuiltinParserVersionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBuiltinParserVersionsResponse): string =>
+    jsonBigint.stringify(
+      marshalListBuiltinParserVersionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBuiltinParserVersionsResponse =>
+    unmarshalListBuiltinParserVersionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBuiltinParsersRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBuiltinParsersRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBuiltinParsersRequest): string =>
+    jsonBigint.stringify(marshalListBuiltinParsersRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBuiltinParsersRequest =>
+    unmarshalListBuiltinParsersRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBuiltinParsersResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBuiltinParsersResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBuiltinParsersResponse): string =>
+    jsonBigint.stringify(
+      marshalListBuiltinParsersResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBuiltinParsersResponse =>
+    unmarshalListBuiltinParsersResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatasourcesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatasourcesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatasourcesRequest): string =>
+    jsonBigint.stringify(marshalListDatasourcesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatasourcesRequest =>
+    unmarshalListDatasourcesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDatasourcesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDatasourcesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDatasourcesResponse): string =>
+    jsonBigint.stringify(marshalListDatasourcesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDatasourcesResponse =>
+    unmarshalListDatasourcesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListParserVersionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListParserVersionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListParserVersionsRequest): string =>
+    jsonBigint.stringify(marshalListParserVersionsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListParserVersionsRequest =>
+    unmarshalListParserVersionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListParserVersionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListParserVersionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListParserVersionsResponse): string =>
+    jsonBigint.stringify(
+      marshalListParserVersionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListParserVersionsResponse =>
+    unmarshalListParserVersionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListParsersRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListParsersRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListParsersRequest): string =>
+    jsonBigint.stringify(marshalListParsersRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListParsersRequest =>
+    unmarshalListParsersRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListParsersResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListParsersResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListParsersResponse): string =>
+    jsonBigint.stringify(marshalListParsersResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListParsersResponse =>
+    unmarshalListParsersResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRulesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRulesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRulesRequest): string =>
+    jsonBigint.stringify(marshalListRulesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRulesRequest =>
+    unmarshalListRulesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRulesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRulesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRulesResponse): string =>
+    jsonBigint.stringify(marshalListRulesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRulesResponse =>
+    unmarshalListRulesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Parser messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Parser = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Parser): string =>
+    jsonBigint.stringify(marshalParserSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Parser =>
+    unmarshalParserSchema.parse(parseJson(json)),
+};
+
+/** Converts ParserRef messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ParserRef = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ParserRef): string =>
+    jsonBigint.stringify(marshalParserRefSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ParserRef =>
+    unmarshalParserRefSchema.parse(parseJson(json)),
+};
+
+/** Converts ParserTag messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ParserTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ParserTag): string =>
+    jsonBigint.stringify(marshalParserTagSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ParserTag =>
+    unmarshalParserTagSchema.parse(parseJson(json)),
+};
+
+/** Converts ParserVersion messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ParserVersion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ParserVersion): string =>
+    jsonBigint.stringify(marshalParserVersionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ParserVersion =>
+    unmarshalParserVersionSchema.parse(parseJson(json)),
+};
+
+/** Converts Principal messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Principal = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Principal): string =>
+    jsonBigint.stringify(marshalPrincipalSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Principal =>
+    unmarshalPrincipalSchema.parse(parseJson(json)),
+};
+
+/** Converts ResourceStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResourceStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResourceStatus): string =>
+    jsonBigint.stringify(marshalResourceStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResourceStatus =>
+    unmarshalResourceStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts Rule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Rule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Rule): string =>
+    jsonBigint.stringify(marshalRuleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Rule => unmarshalRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleConfig): string =>
+    jsonBigint.stringify(marshalRuleConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleConfig =>
+    unmarshalRuleConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleInputBatch messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleInputBatch = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleInputBatch): string =>
+    jsonBigint.stringify(marshalRuleInputBatchSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleInputBatch =>
+    unmarshalRuleInputBatchSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleInputBatchSql messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleInputBatchSql = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleInputBatchSql): string =>
+    jsonBigint.stringify(marshalRuleInputBatchSqlSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleInputBatchSql =>
+    unmarshalRuleInputBatchSqlSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleInputCustomNotebook messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleInputCustomNotebook = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleInputCustomNotebook): string =>
+    jsonBigint.stringify(marshalRuleInputCustomNotebookSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleInputCustomNotebook =>
+    unmarshalRuleInputCustomNotebookSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleInputStreaming messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleInputStreaming = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleInputStreaming): string =>
+    jsonBigint.stringify(marshalRuleInputStreamingSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleInputStreaming =>
+    unmarshalRuleInputStreamingSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleMitreMapping messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleMitreMapping = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleMitreMapping): string =>
+    jsonBigint.stringify(marshalRuleMitreMappingSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleMitreMapping =>
+    unmarshalRuleMitreMappingSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleOutput messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleOutput): string =>
+    jsonBigint.stringify(marshalRuleOutputSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleOutput =>
+    unmarshalRuleOutputSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleSchedule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleSchedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleSchedule): string =>
+    jsonBigint.stringify(marshalRuleScheduleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleSchedule =>
+    unmarshalRuleScheduleSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleTimeRange messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleTimeRange = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleTimeRange): string =>
+    jsonBigint.stringify(marshalRuleTimeRangeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleTimeRange =>
+    unmarshalRuleTimeRangeSchema.parse(parseJson(json)),
+};
+
+/** Converts Schedule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schedule): string =>
+    jsonBigint.stringify(marshalScheduleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schedule =>
+    unmarshalScheduleSchema.parse(parseJson(json)),
+};
+
+/** Converts ServiceNowExportConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServiceNowExportConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServiceNowExportConfig): string =>
+    jsonBigint.stringify(marshalServiceNowExportConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServiceNowExportConfig =>
+    unmarshalServiceNowExportConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts SlackExportConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SlackExportConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SlackExportConfig): string =>
+    jsonBigint.stringify(marshalSlackExportConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SlackExportConfig =>
+    unmarshalSlackExportConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts StreamingPredicate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StreamingPredicate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StreamingPredicate): string =>
+    jsonBigint.stringify(marshalStreamingPredicateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StreamingPredicate =>
+    unmarshalStreamingPredicateSchema.parse(parseJson(json)),
+};
+
+/** Converts StreamingSource messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StreamingSource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StreamingSource): string =>
+    jsonBigint.stringify(marshalStreamingSourceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StreamingSource =>
+    unmarshalStreamingSourceSchema.parse(parseJson(json)),
+};
+
+/** Converts TableName messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableName = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableName): string =>
+    jsonBigint.stringify(marshalTableNameSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TableName =>
+    unmarshalTableNameSchema.parse(parseJson(json)),
+};
+
+/** Converts TinesExportConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TinesExportConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TinesExportConfig): string =>
+    jsonBigint.stringify(marshalTinesExportConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TinesExportConfig =>
+    unmarshalTinesExportConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts UnityCatalogConnection messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UnityCatalogConnection = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UnityCatalogConnection): string =>
+    jsonBigint.stringify(marshalUnityCatalogConnectionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UnityCatalogConnection =>
+    unmarshalUnityCatalogConnectionSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAlertConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAlertConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAlertConfigRequest): string =>
+    jsonBigint.stringify(marshalUpdateAlertConfigRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAlertConfigRequest =>
+    unmarshalUpdateAlertConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCommonConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCommonConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCommonConfigRequest): string =>
+    jsonBigint.stringify(marshalUpdateCommonConfigRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCommonConfigRequest =>
+    unmarshalUpdateCommonConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateDatasourceConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDatasourceConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDatasourceConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateDatasourceConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateDatasourceConfigRequest =>
+    unmarshalUpdateDatasourceConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateDatasourceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDatasourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDatasourceRequest): string =>
+    jsonBigint.stringify(marshalUpdateDatasourceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateDatasourceRequest =>
+    unmarshalUpdateDatasourceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRuleConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRuleConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRuleConfigRequest): string =>
+    jsonBigint.stringify(marshalUpdateRuleConfigRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRuleConfigRequest =>
+    unmarshalUpdateRuleConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRuleRequest): string =>
+    jsonBigint.stringify(marshalUpdateRuleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRuleRequest =>
+    unmarshalUpdateRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts WebhookExportConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WebhookExportConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WebhookExportConfig): string =>
+    jsonBigint.stringify(marshalWebhookExportConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WebhookExportConfig =>
+    unmarshalWebhookExportConfigSchema.parse(parseJson(json)),
 };

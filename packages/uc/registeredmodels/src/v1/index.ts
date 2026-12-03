@@ -6,9 +6,8 @@
 
 export {RegisteredModelsClient} from './client';
 
-export {ModelVersionStatus} from './model';
-
-export type {
+export {
+  ModelVersionStatus,
   ConnectionDependency,
   CreateRegisteredModelRequest,
   CredentialDependency,

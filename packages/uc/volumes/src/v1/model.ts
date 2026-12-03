@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const SseEncryptionAlgorithm = {
@@ -238,6 +281,112 @@ export interface VolumeInfo {
   browseOnly?: boolean | undefined;
 }
 
+export const unmarshalCreateVolumeRequestSchema: z.ZodType<CreateVolumeRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      volume_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      volume_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      access_point: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      encryption_details: z
+        .lazy(() => unmarshalEncryptionDetailsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      volumeType: d.volume_type,
+      storageLocation: d.storage_location,
+      owner: d.owner,
+      comment: d.comment,
+      fullName: d.full_name,
+      volumeId: d.volume_id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      accessPoint: d.access_point,
+      encryptionDetails: d.encryption_details,
+      browseOnly: d.browse_only,
+    }));
+
+export const unmarshalDeleteVolumeRequestSchema: z.ZodType<DeleteVolumeRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+    }));
+
 export const unmarshalDeleteVolumeResponseSchema: z.ZodType<DeleteVolumeResponse> =
   z.object({});
 
@@ -245,7 +394,8 @@ export const unmarshalEncryptionDetailsSchema: z.ZodType<EncryptionDetails> = z
   .object({
     sse_encryption_details: z
       .lazy(() => unmarshalSseEncryptionDetailsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     encryptionDetailsType:
@@ -257,11 +407,66 @@ export const unmarshalEncryptionDetailsSchema: z.ZodType<EncryptionDetails> = z
         : undefined,
   }));
 
+export const unmarshalGetVolumeRequestSchema: z.ZodType<GetVolumeRequest> = z
+  .object({
+    full_name_arg: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_browse: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    fullNameArg: d.full_name_arg,
+    includeBrowse: d.include_browse,
+  }));
+
+export const unmarshalListVolumesRequestSchema: z.ZodType<ListVolumesRequest> =
+  z
+    .object({
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_browse: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      includeBrowse: d.include_browse,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListVolumesResponseSchema: z.ZodType<ListVolumesResponse> =
   z
     .object({
-      volumes: z.array(z.lazy(() => unmarshalVolumeInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      volumes: z
+        .array(z.lazy(() => unmarshalVolumeInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       volumes: d.volumes,
@@ -271,42 +476,196 @@ export const unmarshalListVolumesResponseSchema: z.ZodType<ListVolumesResponse> 
 export const unmarshalSseEncryptionDetailsSchema: z.ZodType<SseEncryptionDetails> =
   z
     .object({
-      algorithm: z.string().optional(),
-      aws_kms_key_arn: z.string().optional(),
+      algorithm: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_kms_key_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       algorithm: d.algorithm,
       awsKmsKeyArn: d.aws_kms_key_arn,
     }));
 
+export const unmarshalUpdateVolumeRequestSchema: z.ZodType<UpdateVolumeRequest> =
+  z
+    .object({
+      full_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      volume_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      volume_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      access_point: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      encryption_details: z
+        .lazy(() => unmarshalEncryptionDetailsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      browse_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      fullNameArg: d.full_name_arg,
+      newName: d.new_name,
+      name: d.name,
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      volumeType: d.volume_type,
+      storageLocation: d.storage_location,
+      owner: d.owner,
+      comment: d.comment,
+      fullName: d.full_name,
+      volumeId: d.volume_id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      accessPoint: d.access_point,
+      encryptionDetails: d.encryption_details,
+      browseOnly: d.browse_only,
+    }));
+
 export const unmarshalVolumeInfoSchema: z.ZodType<VolumeInfo> = z
   .object({
-    name: z.string().optional(),
-    catalog_name: z.string().optional(),
-    schema_name: z.string().optional(),
-    volume_type: z.string().optional(),
-    storage_location: z.string().optional(),
-    owner: z.string().optional(),
-    comment: z.string().optional(),
-    full_name: z.string().optional(),
-    volume_id: z.string().optional(),
-    metastore_id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    catalog_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    volume_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    volume_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    access_point: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    access_point: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     encryption_details: z
       .lazy(() => unmarshalEncryptionDetailsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    browse_only: z.boolean().optional(),
+    browse_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -368,6 +727,16 @@ export const marshalCreateVolumeRequestSchema: z.ZodType = z
     browse_only: d.browseOnly,
   }));
 
+export const marshalDeleteVolumeRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+  }));
+
+export const marshalDeleteVolumeResponseSchema: z.ZodType = z.object({});
+
 export const marshalEncryptionDetailsSchema: z.ZodType = z
   .object({
     encryptionDetailsType: z
@@ -383,6 +752,42 @@ export const marshalEncryptionDetailsSchema: z.ZodType = z
     ...(d.encryptionDetailsType?.$case === 'sseEncryptionDetails' && {
       sse_encryption_details: d.encryptionDetailsType.sseEncryptionDetails,
     }),
+  }));
+
+export const marshalGetVolumeRequestSchema: z.ZodType = z
+  .object({
+    fullNameArg: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+  })
+  .transform(d => ({
+    full_name_arg: d.fullNameArg,
+    include_browse: d.includeBrowse,
+  }));
+
+export const marshalListVolumesRequestSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    includeBrowse: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    include_browse: d.includeBrowse,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListVolumesResponseSchema: z.ZodType = z
+  .object({
+    volumes: z.array(z.lazy(() => marshalVolumeInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    volumes: d.volumes,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalSseEncryptionDetailsSchema: z.ZodType = z
@@ -438,3 +843,153 @@ export const marshalUpdateVolumeRequestSchema: z.ZodType = z
     encryption_details: d.encryptionDetails,
     browse_only: d.browseOnly,
   }));
+
+export const marshalVolumeInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    volumeType: z.string().optional(),
+    storageLocation: z.string().optional(),
+    owner: z.string().optional(),
+    comment: z.string().optional(),
+    fullName: z.string().optional(),
+    volumeId: z.string().optional(),
+    metastoreId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    accessPoint: z.string().optional(),
+    encryptionDetails: z.lazy(() => marshalEncryptionDetailsSchema).optional(),
+    browseOnly: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    volume_type: d.volumeType,
+    storage_location: d.storageLocation,
+    owner: d.owner,
+    comment: d.comment,
+    full_name: d.fullName,
+    volume_id: d.volumeId,
+    metastore_id: d.metastoreId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    access_point: d.accessPoint,
+    encryption_details: d.encryptionDetails,
+    browse_only: d.browseOnly,
+  }));
+
+/** Converts CreateVolumeRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateVolumeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateVolumeRequest): string =>
+    jsonBigint.stringify(marshalCreateVolumeRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateVolumeRequest =>
+    unmarshalCreateVolumeRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteVolumeRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteVolumeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteVolumeRequest): string =>
+    jsonBigint.stringify(marshalDeleteVolumeRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteVolumeRequest =>
+    unmarshalDeleteVolumeRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteVolumeResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteVolumeResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteVolumeResponse): string =>
+    jsonBigint.stringify(marshalDeleteVolumeResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteVolumeResponse =>
+    unmarshalDeleteVolumeResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts EncryptionDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EncryptionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EncryptionDetails): string =>
+    jsonBigint.stringify(marshalEncryptionDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EncryptionDetails =>
+    unmarshalEncryptionDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts GetVolumeRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetVolumeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetVolumeRequest): string =>
+    jsonBigint.stringify(marshalGetVolumeRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetVolumeRequest =>
+    unmarshalGetVolumeRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListVolumesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVolumesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVolumesRequest): string =>
+    jsonBigint.stringify(marshalListVolumesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListVolumesRequest =>
+    unmarshalListVolumesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListVolumesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVolumesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVolumesResponse): string =>
+    jsonBigint.stringify(marshalListVolumesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListVolumesResponse =>
+    unmarshalListVolumesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SseEncryptionDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SseEncryptionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SseEncryptionDetails): string =>
+    jsonBigint.stringify(marshalSseEncryptionDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SseEncryptionDetails =>
+    unmarshalSseEncryptionDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateVolumeRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateVolumeRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateVolumeRequest): string =>
+    jsonBigint.stringify(marshalUpdateVolumeRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateVolumeRequest =>
+    unmarshalUpdateVolumeRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts VolumeInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const VolumeInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: VolumeInfo): string =>
+    jsonBigint.stringify(marshalVolumeInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): VolumeInfo =>
+    unmarshalVolumeInfoSchema.parse(parseJson(json)),
+};

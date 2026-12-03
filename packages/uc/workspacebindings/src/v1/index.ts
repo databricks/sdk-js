@@ -6,9 +6,8 @@
 
 export {WorkspaceBindingsClient} from './client';
 
-export {BindingType} from './model';
-
-export type {
+export {
+  BindingType,
   GetCatalogWorkspaceBindingsRequest,
   GetCatalogWorkspaceBindingsResponse,
   GetWorkspaceBindingsRequest,

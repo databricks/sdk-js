@@ -10,14 +10,12 @@ export {
   ChatMessageRole,
   EmbeddingsV1ResponseEmbeddingElementObject,
   QueryEndpointResponseObject,
-} from './model';
-
-export type {
   ChatMessage,
   DataframeSplitInput,
   EmbeddingsV1ResponseEmbeddingElement,
   ExternalModelUsageElement,
   QueryEndpointRequest,
-  QueryEndpointResponse,
   V1ResponseChoiceElement,
 } from './model';
+
+export type {QueryEndpointResponse} from './model';

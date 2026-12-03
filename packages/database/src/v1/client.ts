@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -95,6 +96,7 @@ export class DatabaseClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -117,9 +119,12 @@ export class DatabaseClient {
     req: CreateDatabaseCatalogRequest,
     options?: CallOptions
   ): Promise<DatabaseCatalog> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/database/catalogs`;
-    const body = marshalRequest(req.catalog, marshalDatabaseCatalogSchema);
+    const body =
+      req.catalog === undefined
+        ? 'null'
+        : marshalRequest(req.catalog, marshalDatabaseCatalogSchema);
     let resp: DatabaseCatalog | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -134,7 +139,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseCatalogSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -151,12 +156,12 @@ export class DatabaseClient {
     req: CreateDatabaseInstanceRequest,
     options?: CallOptions
   ): Promise<DatabaseInstance> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/database/instances`;
-    const body = marshalRequest(
-      req.databaseInstance,
-      marshalDatabaseInstanceSchema
-    );
+    const body =
+      req.databaseInstance === undefined
+        ? 'null'
+        : marshalRequest(req.databaseInstance, marshalDatabaseInstanceSchema);
     let resp: DatabaseInstance | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -171,7 +176,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseInstanceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -205,18 +210,22 @@ export class DatabaseClient {
     req: CreateDatabaseInstanceRoleRequest,
     options?: CallOptions
   ): Promise<DatabaseInstanceRole> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.instanceName ?? ''}/roles`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.instanceName ?? '')}/roles`;
     const params = new URLSearchParams();
     if (req.databaseInstanceName !== undefined) {
       params.append('database_instance_name', req.databaseInstanceName);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.databaseInstanceRole,
-      marshalDatabaseInstanceRoleSchema
-    );
+    const body =
+      req.databaseInstanceRole === undefined
+        ? 'null'
+        : marshalRequest(
+            req.databaseInstanceRole,
+            marshalDatabaseInstanceRoleSchema
+          );
     let resp: DatabaseInstanceRole | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -237,7 +246,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseInstanceRoleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -256,9 +265,12 @@ export class DatabaseClient {
     req: CreateDatabaseTableRequest,
     options?: CallOptions
   ): Promise<DatabaseTable> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/database/tables`;
-    const body = marshalRequest(req.table, marshalDatabaseTableSchema);
+    const body =
+      req.table === undefined
+        ? 'null'
+        : marshalRequest(req.table, marshalDatabaseTableSchema);
     let resp: DatabaseTable | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -273,7 +285,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseTableSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -294,12 +306,12 @@ export class DatabaseClient {
     req: CreateSyncedDatabaseTableRequest,
     options?: CallOptions
   ): Promise<SyncedDatabaseTable> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/database/synced_tables`;
-    const body = marshalRequest(
-      req.syncedTable,
-      marshalSyncedDatabaseTableSchema
-    );
+    const body =
+      req.syncedTable === undefined
+        ? 'null'
+        : marshalRequest(req.syncedTable, marshalSyncedDatabaseTableSchema);
     let resp: SyncedDatabaseTable | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -314,7 +326,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalSyncedDatabaseTableSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -332,8 +344,11 @@ export class DatabaseClient {
     req: DeleteDatabaseCatalogRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/catalogs/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/catalogs/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -346,7 +361,7 @@ export class DatabaseClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -359,8 +374,8 @@ export class DatabaseClient {
     req: DeleteDatabaseInstanceRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
@@ -368,6 +383,7 @@ export class DatabaseClient {
     if (req.purge !== undefined) {
       params.append('purge', String(req.purge));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -382,7 +398,7 @@ export class DatabaseClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -395,8 +411,14 @@ export class DatabaseClient {
     req: DeleteDatabaseInstanceRoleRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.instanceName ?? ''}/roles/${req.name ?? ''}`;
+    if (req.instanceName === undefined) {
+      throw new Error('path parameter "instance_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.instanceName)}/roles/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.reassignOwnedTo !== undefined) {
       params.append('reassign_owned_to', req.reassignOwnedTo);
@@ -404,6 +426,7 @@ export class DatabaseClient {
     if (req.allowMissing !== undefined) {
       params.append('allow_missing', String(req.allowMissing));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -418,7 +441,7 @@ export class DatabaseClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -431,8 +454,11 @@ export class DatabaseClient {
     req: DeleteDatabaseTableRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/tables/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/tables/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -445,7 +471,7 @@ export class DatabaseClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -458,12 +484,16 @@ export class DatabaseClient {
     req: DeleteSyncedDatabaseTableRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/synced_tables/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/synced_tables/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.purgeData !== undefined) {
       params.append('purge_data', String(req.purgeData));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -478,7 +508,7 @@ export class DatabaseClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Find a Database Instance by its uid rather than by name. */
@@ -486,12 +516,13 @@ export class DatabaseClient {
     req: FindDatabaseInstanceByUidRequest,
     options?: CallOptions
   ): Promise<DatabaseInstance> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/database/instances:findByUid`;
     const params = new URLSearchParams();
     if (req.uid !== undefined) {
       params.append('uid', req.uid);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DatabaseInstance | undefined;
@@ -508,7 +539,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseInstanceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -528,7 +559,10 @@ export class DatabaseClient {
     req: GenerateDatabaseCredentialRequest,
     options?: CallOptions
   ): Promise<DatabaseCredential> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/database/credentials`;
     const body = marshalRequest(
       req,
@@ -548,7 +582,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseCredentialSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -565,8 +599,11 @@ export class DatabaseClient {
     req: GetDatabaseCatalogRequest,
     options?: CallOptions
   ): Promise<DatabaseCatalog> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/catalogs/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/catalogs/${encodePathVariable(req.name)}`;
     let resp: DatabaseCatalog | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -581,7 +618,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseCatalogSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -598,8 +635,8 @@ export class DatabaseClient {
     req: GetDatabaseInstanceRequest,
     options?: CallOptions
   ): Promise<DatabaseInstance> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.name ?? '')}`;
     let resp: DatabaseInstance | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -614,7 +651,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseInstanceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -631,8 +668,8 @@ export class DatabaseClient {
     req: GetDatabaseInstanceRoleRequest,
     options?: CallOptions
   ): Promise<DatabaseInstanceRole> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.instanceName ?? ''}/roles/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.instanceName ?? '')}/roles/${encodePathVariable(req.name ?? '')}`;
     let resp: DatabaseInstanceRole | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -647,7 +684,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseInstanceRoleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -663,8 +700,11 @@ export class DatabaseClient {
     req: GetDatabaseTableRequest,
     options?: CallOptions
   ): Promise<DatabaseTable> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/tables/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/tables/${encodePathVariable(req.name)}`;
     let resp: DatabaseTable | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -679,7 +719,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseTableSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -696,8 +736,11 @@ export class DatabaseClient {
     req: GetSyncedDatabaseTableRequest,
     options?: CallOptions
   ): Promise<SyncedDatabaseTable> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/synced_tables/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/synced_tables/${encodePathVariable(req.name)}`;
     let resp: SyncedDatabaseTable | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -712,7 +755,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalSyncedDatabaseTableSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -724,8 +767,8 @@ export class DatabaseClient {
     req: ListDatabaseCatalogsRequest,
     options?: CallOptions
   ): Promise<ListDatabaseCatalogsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.instanceName ?? ''}/catalogs`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.instanceName ?? '')}/catalogs`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -733,6 +776,7 @@ export class DatabaseClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDatabaseCatalogsResponse | undefined;
@@ -752,7 +796,7 @@ export class DatabaseClient {
         unmarshalListDatabaseCatalogsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -786,8 +830,8 @@ export class DatabaseClient {
     req: ListDatabaseInstanceRolesRequest,
     options?: CallOptions
   ): Promise<ListDatabaseInstanceRolesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.instanceName ?? ''}/roles`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.instanceName ?? '')}/roles`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -795,6 +839,7 @@ export class DatabaseClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDatabaseInstanceRolesResponse | undefined;
@@ -814,7 +859,7 @@ export class DatabaseClient {
         unmarshalListDatabaseInstanceRolesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -848,7 +893,7 @@ export class DatabaseClient {
     req: ListDatabaseInstancesRequest,
     options?: CallOptions
   ): Promise<ListDatabaseInstancesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/database/instances`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -857,6 +902,7 @@ export class DatabaseClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDatabaseInstancesResponse | undefined;
@@ -876,7 +922,7 @@ export class DatabaseClient {
         unmarshalListDatabaseInstancesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -905,8 +951,8 @@ export class DatabaseClient {
     req: ListSyncedDatabaseTablesRequest,
     options?: CallOptions
   ): Promise<ListSyncedDatabaseTablesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.instanceName ?? ''}/synced_tables`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.instanceName ?? '')}/synced_tables`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -914,6 +960,7 @@ export class DatabaseClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSyncedDatabaseTablesResponse | undefined;
@@ -933,7 +980,7 @@ export class DatabaseClient {
         unmarshalListSyncedDatabaseTablesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -962,12 +1009,16 @@ export class DatabaseClient {
     req: UpdateDatabaseCatalogRequest,
     options?: CallOptions
   ): Promise<DatabaseCatalog> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/catalogs/${req.databaseCatalog?.name ?? ''}`;
+    if (req.databaseCatalog?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/catalogs/${encodePathVariable(req.databaseCatalog.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(
@@ -994,7 +1045,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseCatalogSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1012,12 +1063,16 @@ export class DatabaseClient {
     req: UpdateDatabaseInstanceRequest,
     options?: CallOptions
   ): Promise<DatabaseInstance> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/instances/${req.databaseInstance?.name ?? ''}`;
+    if (req.databaseInstance?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/instances/${encodePathVariable(req.databaseInstance.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(
@@ -1044,7 +1099,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseInstanceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1056,12 +1111,16 @@ export class DatabaseClient {
     req: UpdateSyncedDatabaseTableRequest,
     options?: CallOptions
   ): Promise<SyncedDatabaseTable> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/database/synced_tables/${req.syncedTable?.name ?? ''}`;
+    if (req.syncedTable?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/database/synced_tables/${encodePathVariable(req.syncedTable.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(
@@ -1088,7 +1147,7 @@ export class DatabaseClient {
       });
       resp = parseResponse(respBody, unmarshalSyncedDatabaseTableSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

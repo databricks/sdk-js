@@ -6,9 +6,8 @@
 
 export {ForecastingClient, CreateForecastingExperimentWaiter} from './client';
 
-export {ForecastingExperiment_State} from './model';
-
-export type {
+export {
+  ForecastingExperiment_State,
   CreateForecastingExperimentRequest,
   CreateForecastingExperimentResponse,
   ForecastingExperiment,

@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const SortSpec_Field = {
@@ -177,16 +220,26 @@ export interface UpdateBudgetPolicyRequest {
 
 export const unmarshalBudgetPolicySchema: z.ZodType<BudgetPolicy> = z
   .object({
-    policy_id: z.string().optional(),
-    policy_name: z.string().optional(),
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     custom_tags: z
       .array(z.lazy(() => unmarshalCustomPolicyTagSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     binding_workspace_ids: z
       .array(
-        z.union([z.number(), z.bigint(), z.string()]).transform(v => BigInt(v))
+        z
+          .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+          .transform(v => BigInt(v))
       )
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     policyId: d.policy_id,
@@ -195,27 +248,193 @@ export const unmarshalBudgetPolicySchema: z.ZodType<BudgetPolicy> = z
     bindingWorkspaceIds: d.binding_workspace_ids,
   }));
 
+export const unmarshalCreateBudgetPolicyRequestSchema: z.ZodType<CreateBudgetPolicyRequest> =
+  z
+    .object({
+      request_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy: z
+        .lazy(() => unmarshalBudgetPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      requestId: d.request_id,
+      accountId: d.account_id,
+      policy: d.policy,
+    }));
+
 export const unmarshalCustomPolicyTagSchema: z.ZodType<CustomPolicyTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
     value: d.value,
   }));
 
+export const unmarshalDeleteBudgetPolicyRequestSchema: z.ZodType<DeleteBudgetPolicyRequest> =
+  z
+    .object({
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policyId: d.policy_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalFilterSchema: z.ZodType<Filter> = z
+  .object({
+    policy_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    policyName: d.policy_name,
+    creatorUserId: d.creator_user_id,
+    creatorUserName: d.creator_user_name,
+  }));
+
+export const unmarshalGetBudgetPolicyRequestSchema: z.ZodType<GetBudgetPolicyRequest> =
+  z
+    .object({
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policyId: d.policy_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalLimitConfigSchema: z.ZodType<LimitConfig> = z.object({});
+
+export const unmarshalListBudgetPoliciesRequestSchema: z.ZodType<ListBudgetPoliciesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter_by: z
+        .lazy(() => unmarshalFilterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      sort_spec: z
+        .lazy(() => unmarshalSortSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      filterBy: d.filter_by,
+      sortSpec: d.sort_spec,
+      accountId: d.account_id,
+    }));
+
 export const unmarshalListBudgetPoliciesResponseSchema: z.ZodType<ListBudgetPoliciesResponse> =
   z
     .object({
-      policies: z.array(z.lazy(() => unmarshalBudgetPolicySchema)).optional(),
-      next_page_token: z.string().optional(),
-      previous_page_token: z.string().optional(),
+      policies: z
+        .array(z.lazy(() => unmarshalBudgetPolicySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      previous_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policies: d.policies,
       nextPageToken: d.next_page_token,
       previousPageToken: d.previous_page_token,
+    }));
+
+export const unmarshalSortSpecSchema: z.ZodType<SortSpec> = z
+  .object({
+    field: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    descending: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    field: d.field,
+    descending: d.descending,
+  }));
+
+export const unmarshalUpdateBudgetPolicyRequestSchema: z.ZodType<UpdateBudgetPolicyRequest> =
+  z
+    .object({
+      policy: z
+        .lazy(() => unmarshalBudgetPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      limit_config: z
+        .lazy(() => unmarshalLimitConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policy: d.policy,
+      accountId: d.account_id,
+      limitConfig: d.limit_config,
     }));
 
 export const marshalBudgetPolicySchema: z.ZodType = z
@@ -254,6 +473,16 @@ export const marshalCustomPolicyTagSchema: z.ZodType = z
     value: d.value,
   }));
 
+export const marshalDeleteBudgetPolicyRequestSchema: z.ZodType = z
+  .object({
+    policyId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    policy_id: d.policyId,
+    account_id: d.accountId,
+  }));
+
 export const marshalFilterSchema: z.ZodType = z
   .object({
     policyName: z.string().optional(),
@@ -266,7 +495,45 @@ export const marshalFilterSchema: z.ZodType = z
     creator_user_name: d.creatorUserName,
   }));
 
+export const marshalGetBudgetPolicyRequestSchema: z.ZodType = z
+  .object({
+    policyId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    policy_id: d.policyId,
+    account_id: d.accountId,
+  }));
+
 export const marshalLimitConfigSchema: z.ZodType = z.object({});
+
+export const marshalListBudgetPoliciesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    filterBy: z.lazy(() => marshalFilterSchema).optional(),
+    sortSpec: z.lazy(() => marshalSortSpecSchema).optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    filter_by: d.filterBy,
+    sort_spec: d.sortSpec,
+    account_id: d.accountId,
+  }));
+
+export const marshalListBudgetPoliciesResponseSchema: z.ZodType = z
+  .object({
+    policies: z.array(z.lazy(() => marshalBudgetPolicySchema)).optional(),
+    nextPageToken: z.string().optional(),
+    previousPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    policies: d.policies,
+    next_page_token: d.nextPageToken,
+    previous_page_token: d.previousPageToken,
+  }));
 
 export const marshalSortSpecSchema: z.ZodType = z
   .object({
@@ -277,3 +544,138 @@ export const marshalSortSpecSchema: z.ZodType = z
     field: d.field,
     descending: d.descending,
   }));
+
+export const marshalUpdateBudgetPolicyRequestSchema: z.ZodType = z
+  .object({
+    policy: z.lazy(() => marshalBudgetPolicySchema).optional(),
+    accountId: z.string().optional(),
+    limitConfig: z.lazy(() => marshalLimitConfigSchema).optional(),
+  })
+  .transform(d => ({
+    policy: d.policy,
+    account_id: d.accountId,
+    limit_config: d.limitConfig,
+  }));
+
+/** Converts BudgetPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BudgetPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BudgetPolicy): string =>
+    jsonBigint.stringify(marshalBudgetPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BudgetPolicy =>
+    unmarshalBudgetPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts CreateBudgetPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateBudgetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateBudgetPolicyRequest): string =>
+    jsonBigint.stringify(marshalCreateBudgetPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateBudgetPolicyRequest =>
+    unmarshalCreateBudgetPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CustomPolicyTag messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomPolicyTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CustomPolicyTag): string =>
+    jsonBigint.stringify(marshalCustomPolicyTagSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CustomPolicyTag =>
+    unmarshalCustomPolicyTagSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteBudgetPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteBudgetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteBudgetPolicyRequest): string =>
+    jsonBigint.stringify(marshalDeleteBudgetPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteBudgetPolicyRequest =>
+    unmarshalDeleteBudgetPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Filter messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Filter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Filter): string =>
+    jsonBigint.stringify(marshalFilterSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Filter =>
+    unmarshalFilterSchema.parse(parseJson(json)),
+};
+
+/** Converts GetBudgetPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetBudgetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetBudgetPolicyRequest): string =>
+    jsonBigint.stringify(marshalGetBudgetPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetBudgetPolicyRequest =>
+    unmarshalGetBudgetPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts LimitConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LimitConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LimitConfig): string =>
+    jsonBigint.stringify(marshalLimitConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LimitConfig =>
+    unmarshalLimitConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBudgetPoliciesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBudgetPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBudgetPoliciesRequest): string =>
+    jsonBigint.stringify(marshalListBudgetPoliciesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBudgetPoliciesRequest =>
+    unmarshalListBudgetPoliciesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListBudgetPoliciesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListBudgetPoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListBudgetPoliciesResponse): string =>
+    jsonBigint.stringify(
+      marshalListBudgetPoliciesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListBudgetPoliciesResponse =>
+    unmarshalListBudgetPoliciesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SortSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SortSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SortSpec): string =>
+    jsonBigint.stringify(marshalSortSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SortSpec =>
+    unmarshalSortSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateBudgetPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateBudgetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateBudgetPolicyRequest): string =>
+    jsonBigint.stringify(marshalUpdateBudgetPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateBudgetPolicyRequest =>
+    unmarshalUpdateBudgetPolicyRequestSchema.parse(parseJson(json)),
+};

@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -138,6 +139,7 @@ export class AgentKitClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -155,8 +157,11 @@ export class AgentKitClient {
     req: AppendSessionItemsRequest,
     options?: CallOptions
   ): Promise<AppendSessionItemsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/items:append`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/items:append`;
     const body = marshalRequest(req, marshalAppendSessionItemsRequestSchema);
     let resp: AppendSessionItemsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -172,7 +177,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalAppendSessionItemsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -184,8 +189,11 @@ export class AgentKitClient {
     req: ClearSessionItemsRequest,
     options?: CallOptions
   ): Promise<ClearSessionItemsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/items:clear`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/items:clear`;
     const body = marshalRequest(req, marshalClearSessionItemsRequestSchema);
     let resp: ClearSessionItemsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -201,7 +209,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalClearSessionItemsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -220,18 +228,25 @@ export class AgentKitClient {
     req: CreateManagedMemoryEntryRequest,
     options?: CallOptions
   ): Promise<ManagedMemoryEntry> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/entries`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/entries`;
     const params = new URLSearchParams();
     if (req.managedMemoryEntryId !== undefined) {
       params.append('managed_memory_entry_id', req.managedMemoryEntryId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.managedMemoryEntry,
-      marshalManagedMemoryEntrySchema
-    );
+    const body =
+      req.managedMemoryEntry === undefined
+        ? 'null'
+        : marshalRequest(
+            req.managedMemoryEntry,
+            marshalManagedMemoryEntrySchema
+          );
     let resp: ManagedMemoryEntry | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -252,7 +267,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalManagedMemoryEntrySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -267,18 +282,22 @@ export class AgentKitClient {
     req: CreateManagedMemoryStoreRequest,
     options?: CallOptions
   ): Promise<ManagedMemoryStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/memory-stores`;
     const params = new URLSearchParams();
     if (req.managedMemoryStoreId !== undefined) {
       params.append('managed_memory_store_id', req.managedMemoryStoreId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.managedMemoryStore,
-      marshalManagedMemoryStoreSchema
-    );
+    const body =
+      req.managedMemoryStore === undefined
+        ? 'null'
+        : marshalRequest(
+            req.managedMemoryStore,
+            marshalManagedMemoryStoreSchema
+          );
     let resp: ManagedMemoryStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -299,7 +318,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalManagedMemoryStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -311,15 +330,22 @@ export class AgentKitClient {
     req: CreateSessionRequest,
     options?: CallOptions
   ): Promise<Session> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/sessions`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/sessions`;
     const params = new URLSearchParams();
     if (req.sessionId !== undefined) {
       params.append('session_id', req.sessionId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.session, marshalSessionSchema);
+    const body =
+      req.session === undefined
+        ? 'null'
+        : marshalRequest(req.session, marshalSessionSchema);
     let resp: Session | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -340,7 +366,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalSessionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -352,15 +378,19 @@ export class AgentKitClient {
     req: CreateSessionStoreRequest,
     options?: CallOptions
   ): Promise<SessionStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/session-stores`;
     const params = new URLSearchParams();
     if (req.sessionStoreId !== undefined) {
       params.append('session_store_id', req.sessionStoreId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.sessionStore, marshalSessionStoreSchema);
+    const body =
+      req.sessionStore === undefined
+        ? 'null'
+        : marshalRequest(req.sessionStore, marshalSessionStoreSchema);
     let resp: SessionStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -381,7 +411,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalSessionStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -399,8 +429,11 @@ export class AgentKitClient {
     req: DeleteManagedMemoryEntryRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -413,7 +446,7 @@ export class AgentKitClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -425,8 +458,11 @@ export class AgentKitClient {
     req: DeleteManagedMemoryStoreRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -439,7 +475,7 @@ export class AgentKitClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -450,8 +486,11 @@ export class AgentKitClient {
     req: DeleteSessionRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -464,7 +503,7 @@ export class AgentKitClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -475,8 +514,11 @@ export class AgentKitClient {
     req: DeleteSessionStoreRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -489,7 +531,7 @@ export class AgentKitClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -500,8 +542,14 @@ export class AgentKitClient {
     req: ExtractMemoriesRequest,
     options?: CallOptions
   ): Promise<ExtractMemoriesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.sessionStore ?? ''}/sessions/${req.sessionId ?? ''}/extractions`;
+    if (req.sessionStore === undefined) {
+      throw new Error('path parameter "session_store" is required');
+    }
+    if (req.sessionId === undefined) {
+      throw new Error('path parameter "session_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.sessionStore)}/sessions/${encodePathVariable(req.sessionId)}/extractions`;
     const body = marshalRequest(req, marshalExtractMemoriesRequestSchema);
     let resp: ExtractMemoriesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -517,7 +565,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalExtractMemoriesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -529,8 +577,11 @@ export class AgentKitClient {
     req: ForkSessionRequest,
     options?: CallOptions
   ): Promise<ForkSessionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/sessions:fork`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/sessions:fork`;
     const body = marshalRequest(req, marshalForkSessionRequestSchema);
     let resp: ForkSessionResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -546,7 +597,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalForkSessionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -554,20 +605,23 @@ export class AgentKitClient {
   }
 
   /**
-   * Retrieves a memory entry by resource name. `view` controls whether the response
-   * includes memory content. Returns `NOT_FOUND` when the entry does not exist in the caller's
-   * workspace.
+   * Retrieves a memory entry by resource name. Returns `NOT_FOUND` when the entry does not exist in
+   * the caller's workspace.
    */
   async getMemory(
     req: GetManagedMemoryEntryRequest,
     options?: CallOptions
   ): Promise<ManagedMemoryEntry> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ManagedMemoryEntry | undefined;
@@ -584,7 +638,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalManagedMemoryEntrySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -599,8 +653,11 @@ export class AgentKitClient {
     req: GetManagedMemoryStoreRequest,
     options?: CallOptions
   ): Promise<ManagedMemoryStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     let resp: ManagedMemoryStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -615,7 +672,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalManagedMemoryStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -627,8 +684,11 @@ export class AgentKitClient {
     req: GetMemoryStorePermissionRequest,
     options?: CallOptions
   ): Promise<MemoryStorePermission> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}/permissions/self`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions/self`;
     let resp: MemoryStorePermission | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -643,7 +703,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalMemoryStorePermissionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -655,8 +715,11 @@ export class AgentKitClient {
     req: GetSessionRequest,
     options?: CallOptions
   ): Promise<Session> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     let resp: Session | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -671,7 +734,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalSessionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -683,8 +746,11 @@ export class AgentKitClient {
     req: GetSessionStoreRequest,
     options?: CallOptions
   ): Promise<SessionStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}`;
     let resp: SessionStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -699,7 +765,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalSessionStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -711,8 +777,11 @@ export class AgentKitClient {
     req: GetSessionStorePermissionRequest,
     options?: CallOptions
   ): Promise<SessionStorePermission> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}/permissions/self`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions/self`;
     let resp: SessionStorePermission | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -727,7 +796,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalSessionStorePermissionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -739,8 +808,11 @@ export class AgentKitClient {
     req: GrantMemoryStorePermissionRequest,
     options?: CallOptions
   ): Promise<GrantMemoryStorePermissionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}/permissions:grant`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:grant`;
     const body = marshalRequest(
       req,
       marshalGrantMemoryStorePermissionRequestSchema
@@ -762,7 +834,7 @@ export class AgentKitClient {
         unmarshalGrantMemoryStorePermissionResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -774,8 +846,11 @@ export class AgentKitClient {
     req: GrantSessionStorePermissionRequest,
     options?: CallOptions
   ): Promise<GrantSessionStorePermissionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}/permissions:grant`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:grant`;
     const body = marshalRequest(
       req,
       marshalGrantSessionStorePermissionRequestSchema
@@ -797,7 +872,7 @@ export class AgentKitClient {
         unmarshalGrantSessionStorePermissionResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -813,8 +888,11 @@ export class AgentKitClient {
     req: ListManagedMemoryEntriesRequest,
     options?: CallOptions
   ): Promise<ListManagedMemoryEntriesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/entries`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/entries`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -834,6 +912,7 @@ export class AgentKitClient {
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListManagedMemoryEntriesResponse | undefined;
@@ -853,7 +932,7 @@ export class AgentKitClient {
         unmarshalListManagedMemoryEntriesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -882,8 +961,11 @@ export class AgentKitClient {
     req: ListMemoryStorePermissionsRequest,
     options?: CallOptions
   ): Promise<ListMemoryStorePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/permissions`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/permissions`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -891,6 +973,7 @@ export class AgentKitClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListMemoryStorePermissionsResponse | undefined;
@@ -910,7 +993,7 @@ export class AgentKitClient {
         unmarshalListMemoryStorePermissionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -939,7 +1022,7 @@ export class AgentKitClient {
     req: ListManagedMemoryStoresRequest,
     options?: CallOptions
   ): Promise<ListManagedMemoryStoresResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/memory-stores`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -948,6 +1031,7 @@ export class AgentKitClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListManagedMemoryStoresResponse | undefined;
@@ -967,7 +1051,7 @@ export class AgentKitClient {
         unmarshalListManagedMemoryStoresResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -996,8 +1080,11 @@ export class AgentKitClient {
     req: ListSessionItemsRequest,
     options?: CallOptions
   ): Promise<ListSessionItemsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/items`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/items`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -1008,6 +1095,7 @@ export class AgentKitClient {
     if (req.orderBy !== undefined) {
       params.append('order_by', req.orderBy);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSessionItemsResponse | undefined;
@@ -1024,7 +1112,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalListSessionItemsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1053,8 +1141,11 @@ export class AgentKitClient {
     req: ListSessionStorePermissionsRequest,
     options?: CallOptions
   ): Promise<ListSessionStorePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/permissions`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/permissions`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -1062,6 +1153,7 @@ export class AgentKitClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSessionStorePermissionsResponse | undefined;
@@ -1081,7 +1173,7 @@ export class AgentKitClient {
         unmarshalListSessionStorePermissionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1110,7 +1202,7 @@ export class AgentKitClient {
     req: ListSessionStoresRequest,
     options?: CallOptions
   ): Promise<ListSessionStoresResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/session-stores`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -1119,6 +1211,7 @@ export class AgentKitClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSessionStoresResponse | undefined;
@@ -1135,7 +1228,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalListSessionStoresResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1164,8 +1257,11 @@ export class AgentKitClient {
     req: ListSessionsRequest,
     options?: CallOptions
   ): Promise<ListSessionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/sessions`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/sessions`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -1179,6 +1275,7 @@ export class AgentKitClient {
     if (req.orderBy !== undefined) {
       params.append('order_by', req.orderBy);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSessionsResponse | undefined;
@@ -1195,7 +1292,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalListSessionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1224,8 +1321,11 @@ export class AgentKitClient {
     req: PopSessionItemRequest,
     options?: CallOptions
   ): Promise<PopSessionItemResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/items:pop`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/items:pop`;
     const body = marshalRequest(req, marshalPopSessionItemRequestSchema);
     let resp: PopSessionItemResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1241,7 +1341,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalPopSessionItemResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1253,8 +1353,11 @@ export class AgentKitClient {
     req: RevokeMemoryStorePermissionRequest,
     options?: CallOptions
   ): Promise<RevokeMemoryStorePermissionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}/permissions:revoke`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:revoke`;
     const body = marshalRequest(
       req,
       marshalRevokeMemoryStorePermissionRequestSchema
@@ -1276,7 +1379,7 @@ export class AgentKitClient {
         unmarshalRevokeMemoryStorePermissionResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1288,8 +1391,11 @@ export class AgentKitClient {
     req: RevokeSessionStorePermissionRequest,
     options?: CallOptions
   ): Promise<RevokeSessionStorePermissionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.name ?? ''}/permissions:revoke`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:revoke`;
     const body = marshalRequest(
       req,
       marshalRevokeSessionStorePermissionRequestSchema
@@ -1311,7 +1417,7 @@ export class AgentKitClient {
         unmarshalRevokeSessionStorePermissionResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1320,14 +1426,17 @@ export class AgentKitClient {
 
   /**
    * Searches memory entries by text query for one actor. Returns matching entries and
-   * scores ranked by relevance; `view` controls whether each returned entry includes content.
+   * scores ranked by relevance.
    */
   async searchMemories(
     req: SearchManagedMemoryEntriesRequest,
     options?: CallOptions
   ): Promise<SearchManagedMemoryEntriesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.parent ?? ''}/entries:search`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/entries:search`;
     const body = marshalRequest(
       req,
       marshalSearchManagedMemoryEntriesRequestSchema
@@ -1349,7 +1458,7 @@ export class AgentKitClient {
         unmarshalSearchManagedMemoryEntriesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1378,18 +1487,22 @@ export class AgentKitClient {
     req: UpdateManagedMemoryEntryRequest,
     options?: CallOptions
   ): Promise<ManagedMemoryEntry> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.managedMemoryEntry?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.managedMemoryEntry?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.managedMemoryEntry,
-      marshalManagedMemoryEntrySchema
-    );
+    const body =
+      req.managedMemoryEntry === undefined
+        ? 'null'
+        : marshalRequest(
+            req.managedMemoryEntry,
+            marshalManagedMemoryEntrySchema
+          );
     let resp: ManagedMemoryEntry | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1410,7 +1523,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalManagedMemoryEntrySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1422,18 +1535,22 @@ export class AgentKitClient {
     req: UpdateManagedMemoryStoreRequest,
     options?: CallOptions
   ): Promise<ManagedMemoryStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.managedMemoryStore?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.managedMemoryStore?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.managedMemoryStore,
-      marshalManagedMemoryStoreSchema
-    );
+    const body =
+      req.managedMemoryStore === undefined
+        ? 'null'
+        : marshalRequest(
+            req.managedMemoryStore,
+            marshalManagedMemoryStoreSchema
+          );
     let resp: ManagedMemoryStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1454,7 +1571,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalManagedMemoryStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1466,15 +1583,19 @@ export class AgentKitClient {
     req: UpdateSessionRequest,
     options?: CallOptions
   ): Promise<Session> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.session?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.session?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.session, marshalSessionSchema);
+    const body =
+      req.session === undefined
+        ? 'null'
+        : marshalRequest(req.session, marshalSessionSchema);
     let resp: Session | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1495,7 +1616,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalSessionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1507,15 +1628,19 @@ export class AgentKitClient {
     req: UpdateSessionStoreRequest,
     options?: CallOptions
   ): Promise<SessionStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/agents/${req.sessionStore?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/agents/${encodePathVariable(req.sessionStore?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.sessionStore, marshalSessionStoreSchema);
+    const body =
+      req.sessionStore === undefined
+        ? 'null'
+        : marshalRequest(req.sessionStore, marshalSessionStoreSchema);
     let resp: SessionStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1536,7 +1661,7 @@ export class AgentKitClient {
       });
       resp = parseResponse(respBody, unmarshalSessionStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

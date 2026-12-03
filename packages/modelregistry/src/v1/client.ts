@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -158,6 +158,7 @@ export class ModelRegistryClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -175,7 +176,7 @@ export class ModelRegistryClient {
     req: ApproveTransitionRequest,
     options?: CallOptions
   ): Promise<ApproveTransitionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/transition-requests/approve`;
     const body = marshalRequest(req, marshalApproveTransitionRequestSchema);
     let resp: ApproveTransitionResponse | undefined;
@@ -192,7 +193,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalApproveTransitionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -207,7 +208,7 @@ export class ModelRegistryClient {
     req: CreateCommentRequest,
     options?: CallOptions
   ): Promise<CreateCommentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/comments/create`;
     const body = marshalRequest(req, marshalCreateCommentRequestSchema);
     let resp: CreateCommentResponse | undefined;
@@ -224,7 +225,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalCreateCommentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -239,7 +240,7 @@ export class ModelRegistryClient {
     req: CreateRegistryWebhookRequest,
     options?: CallOptions
   ): Promise<CreateRegistryWebhookResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registry-webhooks/create`;
     const body = marshalRequest(req, marshalCreateRegistryWebhookRequestSchema);
     let resp: CreateRegistryWebhookResponse | undefined;
@@ -259,7 +260,7 @@ export class ModelRegistryClient {
         unmarshalCreateRegistryWebhookResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -271,7 +272,7 @@ export class ModelRegistryClient {
     req: CreateTransitionRequest,
     options?: CallOptions
   ): Promise<CreateTransitionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/transition-requests/create`;
     const body = marshalRequest(req, marshalCreateTransitionRequestSchema);
     let resp: CreateTransitionResponse | undefined;
@@ -288,7 +289,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalCreateTransitionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -300,12 +301,13 @@ export class ModelRegistryClient {
     req: DeleteCommentRequest,
     options?: CallOptions
   ): Promise<DeleteCommentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/comments/delete`;
     const params = new URLSearchParams();
     if (req.id !== undefined) {
       params.append('id', req.id);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteCommentResponse | undefined;
@@ -322,7 +324,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteCommentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -337,12 +339,13 @@ export class ModelRegistryClient {
     req: DeleteRegistryWebhookRequest,
     options?: CallOptions
   ): Promise<DeleteRegistryWebhookResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registry-webhooks/delete`;
     const params = new URLSearchParams();
     if (req.id !== undefined) {
       params.append('id', req.id);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteRegistryWebhookResponse | undefined;
@@ -362,7 +365,7 @@ export class ModelRegistryClient {
         unmarshalDeleteRegistryWebhookResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -374,7 +377,7 @@ export class ModelRegistryClient {
     req: DeleteTransitionRequest,
     options?: CallOptions
   ): Promise<DeleteTransitionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/transition-requests/delete`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
@@ -392,6 +395,7 @@ export class ModelRegistryClient {
     if (req.comment !== undefined) {
       params.append('comment', req.comment);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteTransitionResponse | undefined;
@@ -408,7 +412,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteTransitionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -424,12 +428,13 @@ export class ModelRegistryClient {
     req: GetRegisteredModelDatabricksRequest,
     options?: CallOptions
   ): Promise<GetRegisteredModelDatabricksResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/databricks/registered-models/get`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
       params.append('name', req.name);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetRegisteredModelDatabricksResponse | undefined;
@@ -449,7 +454,7 @@ export class ModelRegistryClient {
         unmarshalGetRegisteredModelDatabricksResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -464,7 +469,7 @@ export class ModelRegistryClient {
     req: ListRegistryWebhooksRequest,
     options?: CallOptions
   ): Promise<ListRegistryWebhooksResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registry-webhooks/list`;
     const params = new URLSearchParams();
     if (req.modelName !== undefined) {
@@ -479,6 +484,7 @@ export class ModelRegistryClient {
     if (req.maxResults !== undefined) {
       params.append('max_results', String(req.maxResults));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListRegistryWebhooksResponse | undefined;
@@ -498,7 +504,7 @@ export class ModelRegistryClient {
         unmarshalListRegistryWebhooksResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -527,7 +533,7 @@ export class ModelRegistryClient {
     req: ListTransitionRequest,
     options?: CallOptions
   ): Promise<ListTransitionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/transition-requests/list`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
@@ -536,6 +542,7 @@ export class ModelRegistryClient {
     if (req.version !== undefined) {
       params.append('version', req.version);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListTransitionResponse | undefined;
@@ -552,7 +559,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalListTransitionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -564,7 +571,7 @@ export class ModelRegistryClient {
     req: RejectTransitionRequest,
     options?: CallOptions
   ): Promise<RejectTransitionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/transition-requests/reject`;
     const body = marshalRequest(req, marshalRejectTransitionRequestSchema);
     let resp: RejectTransitionResponse | undefined;
@@ -581,7 +588,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalRejectTransitionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -596,7 +603,7 @@ export class ModelRegistryClient {
     req: TestRegistryWebhookRequest,
     options?: CallOptions
   ): Promise<TestRegistryWebhookResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registry-webhooks/test`;
     const body = marshalRequest(req, marshalTestRegistryWebhookRequestSchema);
     let resp: TestRegistryWebhookResponse | undefined;
@@ -616,7 +623,7 @@ export class ModelRegistryClient {
         unmarshalTestRegistryWebhookResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -632,7 +639,7 @@ export class ModelRegistryClient {
     req: TransitionModelVersionStageDatabricksRequest,
     options?: CallOptions
   ): Promise<TransitionModelVersionStageDatabricksResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/databricks/model-versions/transition-stage`;
     const body = marshalRequest(
       req,
@@ -655,7 +662,7 @@ export class ModelRegistryClient {
         unmarshalTransitionModelVersionStageDatabricksResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -667,7 +674,7 @@ export class ModelRegistryClient {
     req: UpdateCommentRequest,
     options?: CallOptions
   ): Promise<UpdateCommentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/comments/update`;
     const body = marshalRequest(req, marshalUpdateCommentRequestSchema);
     let resp: UpdateCommentResponse | undefined;
@@ -684,7 +691,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateCommentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -699,7 +706,7 @@ export class ModelRegistryClient {
     req: UpdateRegistryWebhookRequest,
     options?: CallOptions
   ): Promise<UpdateRegistryWebhookResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registry-webhooks/update`;
     const body = marshalRequest(req, marshalUpdateRegistryWebhookRequestSchema);
     let resp: UpdateRegistryWebhookResponse | undefined;
@@ -719,7 +726,7 @@ export class ModelRegistryClient {
         unmarshalUpdateRegistryWebhookResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -731,7 +738,7 @@ export class ModelRegistryClient {
     req: CreateModelVersionRequest,
     options?: CallOptions
   ): Promise<CreateModelVersionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/create`;
     const body = marshalRequest(req, marshalCreateModelVersionRequestSchema);
     let resp: CreateModelVersionResponse | undefined;
@@ -748,7 +755,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalCreateModelVersionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -763,7 +770,7 @@ export class ModelRegistryClient {
     req: CreateRegisteredModelRequest,
     options?: CallOptions
   ): Promise<CreateRegisteredModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/create`;
     const body = marshalRequest(req, marshalCreateRegisteredModelRequestSchema);
     let resp: CreateRegisteredModelResponse | undefined;
@@ -783,7 +790,7 @@ export class ModelRegistryClient {
         unmarshalCreateRegisteredModelResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -795,7 +802,7 @@ export class ModelRegistryClient {
     req: DeleteModelVersionRequest,
     options?: CallOptions
   ): Promise<DeleteModelVersionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/delete`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
@@ -804,6 +811,7 @@ export class ModelRegistryClient {
     if (req.version !== undefined) {
       params.append('version', req.version);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteModelVersionResponse | undefined;
@@ -820,7 +828,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteModelVersionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -832,7 +840,7 @@ export class ModelRegistryClient {
     req: DeleteModelVersionTagRequest,
     options?: CallOptions
   ): Promise<DeleteModelVersionTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/delete-tag`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
@@ -844,6 +852,7 @@ export class ModelRegistryClient {
     if (req.key !== undefined) {
       params.append('key', req.key);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteModelVersionTagResponse | undefined;
@@ -863,7 +872,7 @@ export class ModelRegistryClient {
         unmarshalDeleteModelVersionTagResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -875,12 +884,13 @@ export class ModelRegistryClient {
     req: DeleteRegisteredModelRequest,
     options?: CallOptions
   ): Promise<DeleteRegisteredModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/delete`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
       params.append('name', req.name);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteRegisteredModelResponse | undefined;
@@ -900,7 +910,7 @@ export class ModelRegistryClient {
         unmarshalDeleteRegisteredModelResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -912,7 +922,7 @@ export class ModelRegistryClient {
     req: DeleteRegisteredModelTagRequest,
     options?: CallOptions
   ): Promise<DeleteRegisteredModelTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/delete-tag`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
@@ -921,6 +931,7 @@ export class ModelRegistryClient {
     if (req.key !== undefined) {
       params.append('key', req.key);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteRegisteredModelTagResponse | undefined;
@@ -940,7 +951,7 @@ export class ModelRegistryClient {
         unmarshalDeleteRegisteredModelTagResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -952,7 +963,7 @@ export class ModelRegistryClient {
     req: GetModelVersionRequest,
     options?: CallOptions
   ): Promise<GetModelVersionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/get`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
@@ -961,6 +972,7 @@ export class ModelRegistryClient {
     if (req.version !== undefined) {
       params.append('version', req.version);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetModelVersionResponse | undefined;
@@ -977,7 +989,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalGetModelVersionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -989,7 +1001,7 @@ export class ModelRegistryClient {
     req: GetModelVersionDownloadUriRequest,
     options?: CallOptions
   ): Promise<GetModelVersionDownloadUriResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/get-download-uri`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
@@ -998,6 +1010,7 @@ export class ModelRegistryClient {
     if (req.version !== undefined) {
       params.append('version', req.version);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetModelVersionDownloadUriResponse | undefined;
@@ -1017,7 +1030,7 @@ export class ModelRegistryClient {
         unmarshalGetModelVersionDownloadUriResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1029,7 +1042,7 @@ export class ModelRegistryClient {
     req: ListLatestVersionsRequest,
     options?: CallOptions
   ): Promise<GetLatestVersionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/get-latest-versions`;
     const body = marshalRequest(req, marshalListLatestVersionsRequestSchema);
     let resp: GetLatestVersionsResponse | undefined;
@@ -1046,7 +1059,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalGetLatestVersionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1058,7 +1071,7 @@ export class ModelRegistryClient {
     req: ListRegisteredModelsRequest,
     options?: CallOptions
   ): Promise<ListRegisteredModelsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/list`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
@@ -1067,6 +1080,7 @@ export class ModelRegistryClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListRegisteredModelsResponse | undefined;
@@ -1086,7 +1100,7 @@ export class ModelRegistryClient {
         unmarshalListRegisteredModelsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1115,7 +1129,7 @@ export class ModelRegistryClient {
     req: RenameRegisteredModelRequest,
     options?: CallOptions
   ): Promise<RenameRegisteredModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/rename`;
     const body = marshalRequest(req, marshalRenameRegisteredModelRequestSchema);
     let resp: RenameRegisteredModelResponse | undefined;
@@ -1135,7 +1149,7 @@ export class ModelRegistryClient {
         unmarshalRenameRegisteredModelResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1147,7 +1161,7 @@ export class ModelRegistryClient {
     req: SearchModelVersionsRequest,
     options?: CallOptions
   ): Promise<SearchModelVersionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/search`;
     const params = new URLSearchParams();
     if (req.filter !== undefined) {
@@ -1162,6 +1176,7 @@ export class ModelRegistryClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: SearchModelVersionsResponse | undefined;
@@ -1181,7 +1196,7 @@ export class ModelRegistryClient {
         unmarshalSearchModelVersionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1210,7 +1225,7 @@ export class ModelRegistryClient {
     req: SearchRegisteredModelsRequest,
     options?: CallOptions
   ): Promise<SearchRegisteredModelsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/search`;
     const params = new URLSearchParams();
     if (req.filter !== undefined) {
@@ -1225,6 +1240,7 @@ export class ModelRegistryClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: SearchRegisteredModelsResponse | undefined;
@@ -1244,7 +1260,7 @@ export class ModelRegistryClient {
         unmarshalSearchRegisteredModelsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1273,7 +1289,7 @@ export class ModelRegistryClient {
     req: SetModelVersionTagRequest,
     options?: CallOptions
   ): Promise<SetModelVersionTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/set-tag`;
     const body = marshalRequest(req, marshalSetModelVersionTagRequestSchema);
     let resp: SetModelVersionTagResponse | undefined;
@@ -1290,7 +1306,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalSetModelVersionTagResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1302,7 +1318,7 @@ export class ModelRegistryClient {
     req: SetRegisteredModelTagRequest,
     options?: CallOptions
   ): Promise<SetRegisteredModelTagResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/set-tag`;
     const body = marshalRequest(req, marshalSetRegisteredModelTagRequestSchema);
     let resp: SetRegisteredModelTagResponse | undefined;
@@ -1322,7 +1338,7 @@ export class ModelRegistryClient {
         unmarshalSetRegisteredModelTagResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1334,7 +1350,7 @@ export class ModelRegistryClient {
     req: UpdateModelVersionRequest,
     options?: CallOptions
   ): Promise<UpdateModelVersionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/model-versions/update`;
     const body = marshalRequest(req, marshalUpdateModelVersionRequestSchema);
     let resp: UpdateModelVersionResponse | undefined;
@@ -1351,7 +1367,7 @@ export class ModelRegistryClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateModelVersionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1363,7 +1379,7 @@ export class ModelRegistryClient {
     req: UpdateRegisteredModelRequest,
     options?: CallOptions
   ): Promise<UpdateRegisteredModelResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/registered-models/update`;
     const body = marshalRequest(req, marshalUpdateRegisteredModelRequestSchema);
     let resp: UpdateRegisteredModelResponse | undefined;
@@ -1383,7 +1399,7 @@ export class ModelRegistryClient {
         unmarshalUpdateRegisteredModelResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

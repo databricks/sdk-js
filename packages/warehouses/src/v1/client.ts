@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -88,6 +89,7 @@ export class WarehousesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -103,12 +105,13 @@ export class WarehousesClient {
   /**
    * Creates a new default warehouse override for a user.
    * Users can create their own override. Admins can create overrides for any user.
+   * If the user already has an override, the request fails with `ALREADY_EXISTS`.
    */
   async createDefaultWarehouseOverride(
     req: CreateDefaultWarehouseOverrideRequest,
     options?: CallOptions
   ): Promise<DefaultWarehouseOverride> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/warehouses/v1/default-warehouse-overrides`;
     const params = new URLSearchParams();
     if (req.defaultWarehouseOverrideId !== undefined) {
@@ -117,12 +120,16 @@ export class WarehousesClient {
         req.defaultWarehouseOverrideId
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.defaultWarehouseOverride,
-      marshalDefaultWarehouseOverrideSchema
-    );
+    const body =
+      req.defaultWarehouseOverride === undefined
+        ? 'null'
+        : marshalRequest(
+            req.defaultWarehouseOverride,
+            marshalDefaultWarehouseOverrideSchema
+          );
     let resp: DefaultWarehouseOverride | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -143,7 +150,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalDefaultWarehouseOverrideSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -155,7 +162,7 @@ export class WarehousesClient {
     req: CreateWarehouseRequest,
     options?: CallOptions
   ): Promise<CreateWarehouseResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/warehouses`;
     const body = marshalRequest(req, marshalCreateWarehouseRequestSchema);
     let resp: CreateWarehouseResponse | undefined;
@@ -172,7 +179,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalCreateWarehouseResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -200,8 +207,11 @@ export class WarehousesClient {
     req: DeleteDefaultWarehouseOverrideRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/warehouses/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/warehouses/v1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -214,7 +224,7 @@ export class WarehousesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Deletes a SQL warehouse. */
@@ -222,8 +232,11 @@ export class WarehousesClient {
     req: DeleteWarehouseRequest,
     options?: CallOptions
   ): Promise<DeleteWarehouseResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.id)}`;
     let resp: DeleteWarehouseResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -238,7 +251,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteWarehouseResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -250,8 +263,11 @@ export class WarehousesClient {
     req: EditWarehouseRequest,
     options?: CallOptions
   ): Promise<EditWarehouseResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.id ?? ''}/edit`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.id)}/edit`;
     const body = marshalRequest(req, marshalEditWarehouseRequestSchema);
     let resp: EditWarehouseResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -267,7 +283,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalEditWarehouseResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -289,14 +305,18 @@ export class WarehousesClient {
   /**
    * Returns the default warehouse override for a user.
    * Users can fetch their own override. Admins can fetch overrides for any user.
-   * If no override exists, the UI will fallback to the workspace default warehouse.
+   * If the user has no override, the request fails with `NOT_FOUND` and the workspace default
+   * warehouse is used.
    */
   async getDefaultWarehouseOverride(
     req: GetDefaultWarehouseOverrideRequest,
     options?: CallOptions
   ): Promise<DefaultWarehouseOverride> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/warehouses/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/warehouses/v1/${encodePathVariable(req.name)}`;
     let resp: DefaultWarehouseOverride | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -311,7 +331,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalDefaultWarehouseOverrideSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -323,8 +343,11 @@ export class WarehousesClient {
     req: GetWarehouseRequest,
     options?: CallOptions
   ): Promise<GetWarehouseResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.id ?? ''}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.id)}`;
     let resp: GetWarehouseResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -339,7 +362,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalGetWarehouseResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -351,7 +374,7 @@ export class WarehousesClient {
     _req: GetWorkspaceWarehouseConfigRequest,
     options?: CallOptions
   ): Promise<GetWorkspaceWarehouseConfigResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/config/warehouses`;
     let resp: GetWorkspaceWarehouseConfigResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -370,7 +393,7 @@ export class WarehousesClient {
         unmarshalGetWorkspaceWarehouseConfigResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -385,7 +408,7 @@ export class WarehousesClient {
     req: ListDefaultWarehouseOverridesRequest,
     options?: CallOptions
   ): Promise<ListDefaultWarehouseOverridesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/warehouses/v1/default-warehouse-overrides`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -394,6 +417,7 @@ export class WarehousesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDefaultWarehouseOverridesResponse | undefined;
@@ -413,7 +437,7 @@ export class WarehousesClient {
         unmarshalListDefaultWarehouseOverridesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -442,7 +466,7 @@ export class WarehousesClient {
     req: ListWarehousesRequest,
     options?: CallOptions
   ): Promise<ListWarehousesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/warehouses`;
     const params = new URLSearchParams();
     if (req.runAsUserId !== undefined) {
@@ -454,6 +478,7 @@ export class WarehousesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListWarehousesResponse | undefined;
@@ -470,7 +495,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalListWarehousesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -499,7 +524,7 @@ export class WarehousesClient {
     req: SetWorkspaceWarehouseConfigRequest,
     options?: CallOptions
   ): Promise<SetWorkspaceWarehouseConfigResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sql/config/warehouses`;
     const body = marshalRequest(
       req,
@@ -522,7 +547,7 @@ export class WarehousesClient {
         unmarshalSetWorkspaceWarehouseConfigResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -534,8 +559,11 @@ export class WarehousesClient {
     req: StartRequest,
     options?: CallOptions
   ): Promise<StartResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.id ?? ''}/start`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.id)}/start`;
     const body = marshalRequest(req, marshalStartRequestSchema);
     let resp: StartResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -551,7 +579,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalStartResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -575,8 +603,11 @@ export class WarehousesClient {
     req: StopRequest,
     options?: CallOptions
   ): Promise<StopResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/sql/warehouses/${req.id ?? ''}/stop`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/sql/warehouses/${encodePathVariable(req.id)}/stop`;
     const body = marshalRequest(req, marshalStopRequestSchema);
     let resp: StopResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -592,7 +623,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalStopResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -614,13 +645,14 @@ export class WarehousesClient {
   /**
    * Updates an existing default warehouse override for a user.
    * Users can update their own override. Admins can update overrides for any user.
+   * If the user has no override, the request fails with `NOT_FOUND` unless `allow_missing` is true.
    */
   async updateDefaultWarehouseOverride(
     req: UpdateDefaultWarehouseOverrideRequest,
     options?: CallOptions
   ): Promise<DefaultWarehouseOverride> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/warehouses/v1/${req.defaultWarehouseOverride?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/warehouses/v1/${encodePathVariable(req.defaultWarehouseOverride?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -628,12 +660,16 @@ export class WarehousesClient {
     if (req.allowMissing !== undefined) {
       params.append('allow_missing', String(req.allowMissing));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.defaultWarehouseOverride,
-      marshalDefaultWarehouseOverrideSchema
-    );
+    const body =
+      req.defaultWarehouseOverride === undefined
+        ? 'null'
+        : marshalRequest(
+            req.defaultWarehouseOverride,
+            marshalDefaultWarehouseOverrideSchema
+          );
     let resp: DefaultWarehouseOverride | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -654,7 +690,7 @@ export class WarehousesClient {
       });
       resp = parseResponse(respBody, unmarshalDefaultWarehouseOverrideSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

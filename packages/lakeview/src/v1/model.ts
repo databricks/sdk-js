@@ -1,7 +1,50 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
 import {Temporal} from '@js-temporal/polyfill';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const DashboardView = {
@@ -622,12 +665,22 @@ export interface UpdateScheduleRequest {
 export const unmarshalAuthorizationDetailsSchema: z.ZodType<AuthorizationDetails> =
   z
     .object({
-      type: z.string().optional(),
-      resource_name: z.string().optional(),
-      resource_legacy_acl_path: z.string().optional(),
+      type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_legacy_acl_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       grant_rules: z
         .array(z.lazy(() => unmarshalAuthorizationDetails_GrantRuleSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       type: d.type,
@@ -640,16 +693,71 @@ export const unmarshalAuthorizationDetailsSchema: z.ZodType<AuthorizationDetails
 export const unmarshalAuthorizationDetails_GrantRuleSchema: z.ZodType<AuthorizationDetails_GrantRule> =
   z
     .object({
-      permission_set: z.string().optional(),
+      permission_set: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permissionSet: d.permission_set,
     }));
 
+export const unmarshalCreateDashboardRequestSchema: z.ZodType<CreateDashboardRequest> =
+  z
+    .object({
+      dashboard: z
+        .lazy(() => unmarshalDashboardCreateSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataset_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataset_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboard: d.dashboard,
+      datasetCatalog: d.dataset_catalog,
+      datasetSchema: d.dataset_schema,
+    }));
+
+export const unmarshalCreateScheduleRequestSchema: z.ZodType<CreateScheduleRequest> =
+  z
+    .object({
+      schedule: z
+        .lazy(() => unmarshalScheduleCreateSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      schedule: d.schedule,
+    }));
+
+export const unmarshalCreateSubscriptionRequestSchema: z.ZodType<CreateSubscriptionRequest> =
+  z
+    .object({
+      subscription: z
+        .lazy(() => unmarshalSubscriptionCreateSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      subscription: d.subscription,
+    }));
+
 export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
   .object({
-    quartz_cron_expression: z.string().optional(),
-    timezone_id: z.string().optional(),
+    quartz_cron_expression: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    timezone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     quartzCronExpression: d.quartz_cron_expression,
@@ -658,22 +766,48 @@ export const unmarshalCronScheduleSchema: z.ZodType<CronSchedule> = z
 
 export const unmarshalDashboardSchema: z.ZodType<Dashboard> = z
   .object({
-    dashboard_id: z.string().optional(),
-    display_name: z.string().optional(),
-    path: z.string().optional(),
+    dashboard_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    warehouse_id: z.string().optional(),
-    etag: z.string().optional(),
-    serialized_dashboard: z.string().optional(),
-    lifecycle_state: z.string().optional(),
-    parent_path: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    serialized_dashboard: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lifecycle_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dashboardId: d.dashboard_id,
@@ -688,14 +822,169 @@ export const unmarshalDashboardSchema: z.ZodType<Dashboard> = z
     parentPath: d.parent_path,
   }));
 
+export const unmarshalDashboardCreateSchema: z.ZodType<DashboardCreate> = z
+  .object({
+    dashboard_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    create_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    serialized_dashboard: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    lifecycle_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    dashboardId: d.dashboard_id,
+    displayName: d.display_name,
+    path: d.path,
+    createTime: d.create_time,
+    updateTime: d.update_time,
+    warehouseId: d.warehouse_id,
+    serializedDashboard: d.serialized_dashboard,
+    lifecycleState: d.lifecycle_state,
+    parentPath: d.parent_path,
+  }));
+
+export const unmarshalDeleteScheduleRequestSchema: z.ZodType<DeleteScheduleRequest> =
+  z
+    .object({
+      schedule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      scheduleId: d.schedule_id,
+      dashboardId: d.dashboard_id,
+      etag: d.etag,
+    }));
+
+export const unmarshalDeleteSubscriptionRequestSchema: z.ZodType<DeleteSubscriptionRequest> =
+  z
+    .object({
+      subscription_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schedule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      subscriptionId: d.subscription_id,
+      scheduleId: d.schedule_id,
+      dashboardId: d.dashboard_id,
+      etag: d.etag,
+    }));
+
+export const unmarshalGetDashboardRequestSchema: z.ZodType<GetDashboardRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+    }));
+
+export const unmarshalGetPublishedDashboardRequestSchema: z.ZodType<GetPublishedDashboardRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+    }));
+
+export const unmarshalGetPublishedDashboardTokenInfoRequestSchema: z.ZodType<GetPublishedDashboardTokenInfoRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_viewer_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+      externalValue: d.external_value,
+      externalViewerId: d.external_viewer_id,
+    }));
+
 export const unmarshalGetPublishedDashboardTokenInfoResponseSchema: z.ZodType<GetPublishedDashboardTokenInfoResponse> =
   z
     .object({
-      custom_claim: z.string().optional(),
-      scope: z.string().optional(),
+      custom_claim: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      scope: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       authorization_details: z
         .array(z.lazy(() => unmarshalAuthorizationDetailsSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       customClaim: d.custom_claim,
@@ -703,26 +992,156 @@ export const unmarshalGetPublishedDashboardTokenInfoResponseSchema: z.ZodType<Ge
       authorizationDetails: d.authorization_details,
     }));
 
+export const unmarshalGetScheduleRequestSchema: z.ZodType<GetScheduleRequest> =
+  z
+    .object({
+      schedule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      scheduleId: d.schedule_id,
+      dashboardId: d.dashboard_id,
+    }));
+
+export const unmarshalGetSubscriptionRequestSchema: z.ZodType<GetSubscriptionRequest> =
+  z
+    .object({
+      subscription_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schedule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      subscriptionId: d.subscription_id,
+      scheduleId: d.schedule_id,
+      dashboardId: d.dashboard_id,
+    }));
+
+export const unmarshalListDashboardsRequestSchema: z.ZodType<ListDashboardsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      show_trashed: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      view: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      showTrashed: d.show_trashed,
+      view: d.view,
+    }));
+
 export const unmarshalListDashboardsResponseSchema: z.ZodType<ListDashboardsResponse> =
   z
     .object({
-      dashboards: z.array(z.lazy(() => unmarshalDashboardSchema)).optional(),
-      next_page_token: z.string().optional(),
+      dashboards: z
+        .array(z.lazy(() => unmarshalDashboardSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dashboards: d.dashboards,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListSchedulesRequestSchema: z.ZodType<ListSchedulesRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListSchedulesResponseSchema: z.ZodType<ListSchedulesResponse> =
   z
     .object({
-      schedules: z.array(z.lazy(() => unmarshalScheduleSchema)).optional(),
-      next_page_token: z.string().optional(),
+      schedules: z
+        .array(z.lazy(() => unmarshalScheduleSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       schedules: d.schedules,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListSubscriptionsRequestSchema: z.ZodType<ListSubscriptionsRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schedule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+      scheduleId: d.schedule_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListSubscriptionsResponseSchema: z.ZodType<ListSubscriptionsResponse> =
@@ -730,30 +1149,110 @@ export const unmarshalListSubscriptionsResponseSchema: z.ZodType<ListSubscriptio
     .object({
       subscriptions: z
         .array(z.lazy(() => unmarshalSubscriptionSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       subscriptions: d.subscriptions,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalMigrateDashboardRequestSchema: z.ZodType<MigrateDashboardRequest> =
+  z
+    .object({
+      source_dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_parameter_syntax: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sourceDashboardId: d.source_dashboard_id,
+      displayName: d.display_name,
+      parentPath: d.parent_path,
+      updateParameterSyntax: d.update_parameter_syntax,
+    }));
+
+export const unmarshalPublishDashboardRequestSchema: z.ZodType<PublishDashboardRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      embed_credentials: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+      embedCredentials: d.embed_credentials,
+      warehouseId: d.warehouse_id,
+    }));
+
 export const unmarshalPublishedDashboardSchema: z.ZodType<PublishedDashboard> =
   z
     .object({
-      display_name: z.string().optional(),
-      warehouse_id: z.string().optional(),
-      embed_credentials: z.boolean().optional(),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      embed_credentials: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       revision_create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       displayName: d.display_name,
       warehouseId: d.warehouse_id,
       embedCredentials: d.embed_credentials,
       revisionCreateTime: d.revision_create_time,
+    }));
+
+export const unmarshalRevertDashboardRequestSchema: z.ZodType<RevertDashboardRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+      etag: d.etag,
     }));
 
 export const unmarshalRevertDashboardResponseSchema: z.ZodType<RevertDashboardResponse> =
@@ -770,24 +1269,44 @@ export const unmarshalRevertDashboardResponseSchema: z.ZodType<RevertDashboardRe
 
 export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
   .object({
-    schedule_id: z.string().optional(),
-    dashboard_id: z.string().optional(),
+    schedule_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     cron_schedule: z
       .lazy(() => unmarshalCronScheduleSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    pause_status: z.string().optional(),
-    display_name: z.string().optional(),
-    etag: z.string().optional(),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    warehouse_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     scheduleId: d.schedule_id,
@@ -801,29 +1320,95 @@ export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
     warehouseId: d.warehouse_id,
   }));
 
+export const unmarshalScheduleCreateSchema: z.ZodType<ScheduleCreate> = z
+  .object({
+    schedule_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cron_schedule: z
+      .lazy(() => unmarshalCronScheduleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    pause_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    create_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
+    update_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    scheduleId: d.schedule_id,
+    dashboardId: d.dashboard_id,
+    cronSchedule: d.cron_schedule,
+    pauseStatus: d.pause_status,
+    displayName: d.display_name,
+    createTime: d.create_time,
+    updateTime: d.update_time,
+    warehouseId: d.warehouse_id,
+  }));
+
 export const unmarshalSubscriptionSchema: z.ZodType<Subscription> = z
   .object({
-    subscription_id: z.string().optional(),
-    schedule_id: z.string().optional(),
-    dashboard_id: z.string().optional(),
+    subscription_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schedule_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dashboard_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     subscriber: z
       .lazy(() => unmarshalSubscription_SubscriberSchema)
       .nullish()
       .transform(v => v ?? undefined),
     created_by_user_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    etag: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    skip_notify: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    skip_notify: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     subscriptionId: d.subscription_id,
@@ -859,7 +1444,10 @@ export const unmarshalSubscription_SubscriberSchema: z.ZodType<Subscription_Subs
 export const unmarshalSubscription_Subscriber_DestinationSchema: z.ZodType<Subscription_Subscriber_Destination> =
   z
     .object({
-      destination_id: z.string().optional(),
+      destination_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destinationId: d.destination_id,
@@ -870,19 +1458,181 @@ export const unmarshalSubscription_Subscriber_UserSchema: z.ZodType<Subscription
   z
     .object({
       user_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       userId: d.user_id,
     }));
 
+export const unmarshalSubscriptionCreateSchema: z.ZodType<SubscriptionCreate> =
+  z
+    .object({
+      subscription_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schedule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      subscriber: z
+        .lazy(() => unmarshalSubscription_SubscriberSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by_user_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      create_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      skip_notify: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      subscriptionId: d.subscription_id,
+      scheduleId: d.schedule_id,
+      dashboardId: d.dashboard_id,
+      subscriber: d.subscriber,
+      createdByUserId: d.created_by_user_id,
+      createTime: d.create_time,
+      updateTime: d.update_time,
+      skipNotify: d.skip_notify,
+    }));
+
+export const unmarshalTrashDashboardRequestSchema: z.ZodType<TrashDashboardRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+    }));
+
 export const unmarshalTrashDashboardResponseSchema: z.ZodType<TrashDashboardResponse> =
   z.object({});
 
+export const unmarshalUnpublishDashboardRequestSchema: z.ZodType<UnpublishDashboardRequest> =
+  z
+    .object({
+      dashboard_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboardId: d.dashboard_id,
+    }));
+
 export const unmarshalUnpublishDashboardResponseSchema: z.ZodType<UnpublishDashboardResponse> =
   z.object({});
+
+export const unmarshalUpdateDashboardRequestSchema: z.ZodType<UpdateDashboardRequest> =
+  z
+    .object({
+      dashboard: z
+        .lazy(() => unmarshalDashboardSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataset_catalog: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataset_schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dashboard: d.dashboard,
+      datasetCatalog: d.dataset_catalog,
+      datasetSchema: d.dataset_schema,
+    }));
+
+export const unmarshalUpdateScheduleRequestSchema: z.ZodType<UpdateScheduleRequest> =
+  z
+    .object({
+      schedule: z
+        .lazy(() => unmarshalScheduleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      schedule: d.schedule,
+    }));
+
+export const marshalAuthorizationDetailsSchema: z.ZodType = z
+  .object({
+    type: z.string().optional(),
+    resourceName: z.string().optional(),
+    resourceLegacyAclPath: z.string().optional(),
+    grantRules: z
+      .array(z.lazy(() => marshalAuthorizationDetails_GrantRuleSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    type: d.type,
+    resource_name: d.resourceName,
+    resource_legacy_acl_path: d.resourceLegacyAclPath,
+    grant_rules: d.grantRules,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalAuthorizationDetails_GrantRuleSchema: z.ZodType = z
+  .object({
+    permissionSet: z.string().optional(),
+  })
+  .transform(d => ({
+    permission_set: d.permissionSet,
+  }));
+
+export const marshalCreateDashboardRequestSchema: z.ZodType = z
+  .object({
+    dashboard: z.lazy(() => marshalDashboardCreateSchema).optional(),
+    datasetCatalog: z.string().optional(),
+    datasetSchema: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard: d.dashboard,
+    dataset_catalog: d.datasetCatalog,
+    dataset_schema: d.datasetSchema,
+  }));
+
+export const marshalCreateScheduleRequestSchema: z.ZodType = z
+  .object({
+    schedule: z.lazy(() => marshalScheduleCreateSchema).optional(),
+  })
+  .transform(d => ({
+    schedule: d.schedule,
+  }));
+
+export const marshalCreateSubscriptionRequestSchema: z.ZodType = z
+  .object({
+    subscription: z.lazy(() => marshalSubscriptionCreateSchema).optional(),
+  })
+  .transform(d => ({
+    subscription: d.subscription,
+  }));
 
 export const marshalCronScheduleSchema: z.ZodType = z
   .object({
@@ -956,6 +1706,166 @@ export const marshalDashboardCreateSchema: z.ZodType = z
     parent_path: d.parentPath,
   }));
 
+export const marshalDeleteScheduleRequestSchema: z.ZodType = z
+  .object({
+    scheduleId: z.string().optional(),
+    dashboardId: z.string().optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    schedule_id: d.scheduleId,
+    dashboard_id: d.dashboardId,
+    etag: d.etag,
+  }));
+
+export const marshalDeleteSubscriptionRequestSchema: z.ZodType = z
+  .object({
+    subscriptionId: z.string().optional(),
+    scheduleId: z.string().optional(),
+    dashboardId: z.string().optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    subscription_id: d.subscriptionId,
+    schedule_id: d.scheduleId,
+    dashboard_id: d.dashboardId,
+    etag: d.etag,
+  }));
+
+export const marshalGetDashboardRequestSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalGetPublishedDashboardRequestSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalGetPublishedDashboardTokenInfoRequestSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+    externalValue: z.string().optional(),
+    externalViewerId: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+    external_value: d.externalValue,
+    external_viewer_id: d.externalViewerId,
+  }));
+
+export const marshalGetPublishedDashboardTokenInfoResponseSchema: z.ZodType = z
+  .object({
+    customClaim: z.string().optional(),
+    scope: z.string().optional(),
+    authorizationDetails: z
+      .array(z.lazy(() => marshalAuthorizationDetailsSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    custom_claim: d.customClaim,
+    scope: d.scope,
+    authorization_details: d.authorizationDetails,
+  }));
+
+export const marshalGetScheduleRequestSchema: z.ZodType = z
+  .object({
+    scheduleId: z.string().optional(),
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    schedule_id: d.scheduleId,
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalGetSubscriptionRequestSchema: z.ZodType = z
+  .object({
+    subscriptionId: z.string().optional(),
+    scheduleId: z.string().optional(),
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    subscription_id: d.subscriptionId,
+    schedule_id: d.scheduleId,
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalListDashboardsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    showTrashed: z.boolean().optional(),
+    view: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    show_trashed: d.showTrashed,
+    view: d.view,
+  }));
+
+export const marshalListDashboardsResponseSchema: z.ZodType = z
+  .object({
+    dashboards: z.array(z.lazy(() => marshalDashboardSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboards: d.dashboards,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSchedulesRequestSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSchedulesResponseSchema: z.ZodType = z
+  .object({
+    schedules: z.array(z.lazy(() => marshalScheduleSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    schedules: d.schedules,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSubscriptionsRequestSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+    scheduleId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+    schedule_id: d.scheduleId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSubscriptionsResponseSchema: z.ZodType = z
+  .object({
+    subscriptions: z.array(z.lazy(() => marshalSubscriptionSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    subscriptions: d.subscriptions,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalMigrateDashboardRequestSchema: z.ZodType = z
   .object({
     sourceDashboardId: z.string().optional(),
@@ -982,6 +1892,23 @@ export const marshalPublishDashboardRequestSchema: z.ZodType = z
     warehouse_id: d.warehouseId,
   }));
 
+export const marshalPublishedDashboardSchema: z.ZodType = z
+  .object({
+    displayName: z.string().optional(),
+    warehouseId: z.string().optional(),
+    embedCredentials: z.boolean().optional(),
+    revisionCreateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    display_name: d.displayName,
+    warehouse_id: d.warehouseId,
+    embed_credentials: d.embedCredentials,
+    revision_create_time: d.revisionCreateTime,
+  }));
+
 export const marshalRevertDashboardRequestSchema: z.ZodType = z
   .object({
     dashboardId: z.string().optional(),
@@ -990,6 +1917,14 @@ export const marshalRevertDashboardRequestSchema: z.ZodType = z
   .transform(d => ({
     dashboard_id: d.dashboardId,
     etag: d.etag,
+  }));
+
+export const marshalRevertDashboardResponseSchema: z.ZodType = z
+  .object({
+    dashboard: z.lazy(() => marshalDashboardSchema).optional(),
+  })
+  .transform(d => ({
+    dashboard: d.dashboard,
   }));
 
 export const marshalScheduleSchema: z.ZodType = z
@@ -1048,6 +1983,36 @@ export const marshalScheduleCreateSchema: z.ZodType = z
     create_time: d.createTime,
     update_time: d.updateTime,
     warehouse_id: d.warehouseId,
+  }));
+
+export const marshalSubscriptionSchema: z.ZodType = z
+  .object({
+    subscriptionId: z.string().optional(),
+    scheduleId: z.string().optional(),
+    dashboardId: z.string().optional(),
+    subscriber: z.lazy(() => marshalSubscription_SubscriberSchema).optional(),
+    createdByUserId: z.bigint().optional(),
+    etag: z.string().optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    updateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    skipNotify: z.boolean().optional(),
+  })
+  .transform(d => ({
+    subscription_id: d.subscriptionId,
+    schedule_id: d.scheduleId,
+    dashboard_id: d.dashboardId,
+    subscriber: d.subscriber,
+    created_by_user_id: d.createdByUserId,
+    etag: d.etag,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+    skip_notify: d.skipNotify,
   }));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
@@ -1110,3 +2075,499 @@ export const marshalSubscriptionCreateSchema: z.ZodType = z
     update_time: d.updateTime,
     skip_notify: d.skipNotify,
   }));
+
+export const marshalTrashDashboardRequestSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalTrashDashboardResponseSchema: z.ZodType = z.object({});
+
+export const marshalUnpublishDashboardRequestSchema: z.ZodType = z
+  .object({
+    dashboardId: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard_id: d.dashboardId,
+  }));
+
+export const marshalUnpublishDashboardResponseSchema: z.ZodType = z.object({});
+
+export const marshalUpdateDashboardRequestSchema: z.ZodType = z
+  .object({
+    dashboard: z.lazy(() => marshalDashboardSchema).optional(),
+    datasetCatalog: z.string().optional(),
+    datasetSchema: z.string().optional(),
+  })
+  .transform(d => ({
+    dashboard: d.dashboard,
+    dataset_catalog: d.datasetCatalog,
+    dataset_schema: d.datasetSchema,
+  }));
+
+export const marshalUpdateScheduleRequestSchema: z.ZodType = z
+  .object({
+    schedule: z.lazy(() => marshalScheduleSchema).optional(),
+  })
+  .transform(d => ({
+    schedule: d.schedule,
+  }));
+
+/** Converts AuthorizationDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AuthorizationDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AuthorizationDetails): string =>
+    jsonBigint.stringify(marshalAuthorizationDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AuthorizationDetails =>
+    unmarshalAuthorizationDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts AuthorizationDetails_GrantRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AuthorizationDetails_GrantRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AuthorizationDetails_GrantRule): string =>
+    jsonBigint.stringify(
+      marshalAuthorizationDetails_GrantRuleSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AuthorizationDetails_GrantRule =>
+    unmarshalAuthorizationDetails_GrantRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateDashboardRequest): string =>
+    jsonBigint.stringify(marshalCreateDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateDashboardRequest =>
+    unmarshalCreateDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateScheduleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateScheduleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateScheduleRequest): string =>
+    jsonBigint.stringify(marshalCreateScheduleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateScheduleRequest =>
+    unmarshalCreateScheduleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateSubscriptionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateSubscriptionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateSubscriptionRequest): string =>
+    jsonBigint.stringify(marshalCreateSubscriptionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateSubscriptionRequest =>
+    unmarshalCreateSubscriptionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CronSchedule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CronSchedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CronSchedule): string =>
+    jsonBigint.stringify(marshalCronScheduleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CronSchedule =>
+    unmarshalCronScheduleSchema.parse(parseJson(json)),
+};
+
+/** Converts Dashboard messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dashboard = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dashboard): string =>
+    jsonBigint.stringify(marshalDashboardSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Dashboard =>
+    unmarshalDashboardSchema.parse(parseJson(json)),
+};
+
+/** Converts DashboardCreate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardCreate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardCreate): string =>
+    jsonBigint.stringify(marshalDashboardCreateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardCreate =>
+    unmarshalDashboardCreateSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteScheduleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteScheduleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteScheduleRequest): string =>
+    jsonBigint.stringify(marshalDeleteScheduleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteScheduleRequest =>
+    unmarshalDeleteScheduleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteSubscriptionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteSubscriptionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteSubscriptionRequest): string =>
+    jsonBigint.stringify(marshalDeleteSubscriptionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteSubscriptionRequest =>
+    unmarshalDeleteSubscriptionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetDashboardRequest): string =>
+    jsonBigint.stringify(marshalGetDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetDashboardRequest =>
+    unmarshalGetDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPublishedDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedDashboardRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedDashboardRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPublishedDashboardRequest =>
+    unmarshalGetPublishedDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPublishedDashboardTokenInfoRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedDashboardTokenInfoRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedDashboardTokenInfoRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedDashboardTokenInfoRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPublishedDashboardTokenInfoRequest =>
+    unmarshalGetPublishedDashboardTokenInfoRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPublishedDashboardTokenInfoResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublishedDashboardTokenInfoResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublishedDashboardTokenInfoResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPublishedDashboardTokenInfoResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPublishedDashboardTokenInfoResponse =>
+    unmarshalGetPublishedDashboardTokenInfoResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GetScheduleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetScheduleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetScheduleRequest): string =>
+    jsonBigint.stringify(marshalGetScheduleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetScheduleRequest =>
+    unmarshalGetScheduleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSubscriptionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSubscriptionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSubscriptionRequest): string =>
+    jsonBigint.stringify(marshalGetSubscriptionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSubscriptionRequest =>
+    unmarshalGetSubscriptionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDashboardsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDashboardsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDashboardsRequest): string =>
+    jsonBigint.stringify(marshalListDashboardsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDashboardsRequest =>
+    unmarshalListDashboardsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListDashboardsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListDashboardsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListDashboardsResponse): string =>
+    jsonBigint.stringify(marshalListDashboardsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListDashboardsResponse =>
+    unmarshalListDashboardsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSchedulesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSchedulesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSchedulesRequest): string =>
+    jsonBigint.stringify(marshalListSchedulesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSchedulesRequest =>
+    unmarshalListSchedulesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSchedulesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSchedulesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSchedulesResponse): string =>
+    jsonBigint.stringify(marshalListSchedulesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSchedulesResponse =>
+    unmarshalListSchedulesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSubscriptionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSubscriptionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSubscriptionsRequest): string =>
+    jsonBigint.stringify(marshalListSubscriptionsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSubscriptionsRequest =>
+    unmarshalListSubscriptionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSubscriptionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSubscriptionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSubscriptionsResponse): string =>
+    jsonBigint.stringify(marshalListSubscriptionsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSubscriptionsResponse =>
+    unmarshalListSubscriptionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts MigrateDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MigrateDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MigrateDashboardRequest): string =>
+    jsonBigint.stringify(marshalMigrateDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MigrateDashboardRequest =>
+    unmarshalMigrateDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts PublishDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublishDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublishDashboardRequest): string =>
+    jsonBigint.stringify(marshalPublishDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PublishDashboardRequest =>
+    unmarshalPublishDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts PublishedDashboard messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PublishedDashboard = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PublishedDashboard): string =>
+    jsonBigint.stringify(marshalPublishedDashboardSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PublishedDashboard =>
+    unmarshalPublishedDashboardSchema.parse(parseJson(json)),
+};
+
+/** Converts RevertDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevertDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevertDashboardRequest): string =>
+    jsonBigint.stringify(marshalRevertDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RevertDashboardRequest =>
+    unmarshalRevertDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RevertDashboardResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RevertDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RevertDashboardResponse): string =>
+    jsonBigint.stringify(marshalRevertDashboardResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RevertDashboardResponse =>
+    unmarshalRevertDashboardResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Schedule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schedule): string =>
+    jsonBigint.stringify(marshalScheduleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schedule =>
+    unmarshalScheduleSchema.parse(parseJson(json)),
+};
+
+/** Converts ScheduleCreate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ScheduleCreate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ScheduleCreate): string =>
+    jsonBigint.stringify(marshalScheduleCreateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ScheduleCreate =>
+    unmarshalScheduleCreateSchema.parse(parseJson(json)),
+};
+
+/** Converts Subscription messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription): string =>
+    jsonBigint.stringify(marshalSubscriptionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Subscription =>
+    unmarshalSubscriptionSchema.parse(parseJson(json)),
+};
+
+/** Converts Subscription_Subscriber messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Subscriber = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Subscriber): string =>
+    jsonBigint.stringify(marshalSubscription_SubscriberSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Subscription_Subscriber =>
+    unmarshalSubscription_SubscriberSchema.parse(parseJson(json)),
+};
+
+/** Converts Subscription_Subscriber_Destination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Subscriber_Destination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Subscriber_Destination): string =>
+    jsonBigint.stringify(
+      marshalSubscription_Subscriber_DestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Subscription_Subscriber_Destination =>
+    unmarshalSubscription_Subscriber_DestinationSchema.parse(parseJson(json)),
+};
+
+/** Converts Subscription_Subscriber_User messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Subscription_Subscriber_User = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Subscription_Subscriber_User): string =>
+    jsonBigint.stringify(
+      marshalSubscription_Subscriber_UserSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Subscription_Subscriber_User =>
+    unmarshalSubscription_Subscriber_UserSchema.parse(parseJson(json)),
+};
+
+/** Converts SubscriptionCreate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SubscriptionCreate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SubscriptionCreate): string =>
+    jsonBigint.stringify(marshalSubscriptionCreateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SubscriptionCreate =>
+    unmarshalSubscriptionCreateSchema.parse(parseJson(json)),
+};
+
+/** Converts TrashDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TrashDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TrashDashboardRequest): string =>
+    jsonBigint.stringify(marshalTrashDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TrashDashboardRequest =>
+    unmarshalTrashDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts TrashDashboardResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TrashDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TrashDashboardResponse): string =>
+    jsonBigint.stringify(marshalTrashDashboardResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TrashDashboardResponse =>
+    unmarshalTrashDashboardResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UnpublishDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UnpublishDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UnpublishDashboardRequest): string =>
+    jsonBigint.stringify(marshalUnpublishDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UnpublishDashboardRequest =>
+    unmarshalUnpublishDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UnpublishDashboardResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UnpublishDashboardResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UnpublishDashboardResponse): string =>
+    jsonBigint.stringify(
+      marshalUnpublishDashboardResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UnpublishDashboardResponse =>
+    unmarshalUnpublishDashboardResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateDashboardRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateDashboardRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateDashboardRequest): string =>
+    jsonBigint.stringify(marshalUpdateDashboardRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateDashboardRequest =>
+    unmarshalUpdateDashboardRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateScheduleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateScheduleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateScheduleRequest): string =>
+    jsonBigint.stringify(marshalUpdateScheduleRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateScheduleRequest =>
+    unmarshalUpdateScheduleRequestSchema.parse(parseJson(json)),
+};

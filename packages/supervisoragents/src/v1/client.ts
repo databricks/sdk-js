@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -71,6 +72,7 @@ export class SupervisorAgentsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -88,9 +90,15 @@ export class SupervisorAgentsClient {
     req: CreateExampleRequest,
     options?: CallOptions
   ): Promise<Example> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/examples`;
-    const body = marshalRequest(req.example, marshalExampleSchema);
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/examples`;
+    const body =
+      req.example === undefined
+        ? 'null'
+        : marshalRequest(req.example, marshalExampleSchema);
     let resp: Example | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -105,7 +113,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalExampleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -120,12 +128,12 @@ export class SupervisorAgentsClient {
     req: CreateSupervisorAgentRequest,
     options?: CallOptions
   ): Promise<SupervisorAgent> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/supervisor-agents`;
-    const body = marshalRequest(
-      req.supervisorAgent,
-      marshalSupervisorAgentSchema
-    );
+    const body =
+      req.supervisorAgent === undefined
+        ? 'null'
+        : marshalRequest(req.supervisorAgent, marshalSupervisorAgentSchema);
     let resp: SupervisorAgent | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -140,7 +148,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalSupervisorAgentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -152,15 +160,22 @@ export class SupervisorAgentsClient {
     req: CreateToolRequest,
     options?: CallOptions
   ): Promise<Tool> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/tools`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/tools`;
     const params = new URLSearchParams();
     if (req.toolId !== undefined) {
       params.append('tool_id', req.toolId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.tool, marshalToolSchema);
+    const body =
+      req.tool === undefined
+        ? 'null'
+        : marshalRequest(req.tool, marshalToolSchema);
     let resp: Tool | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -181,7 +196,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalToolSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -193,8 +208,11 @@ export class SupervisorAgentsClient {
     req: DeleteExampleRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -207,7 +225,7 @@ export class SupervisorAgentsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -218,8 +236,11 @@ export class SupervisorAgentsClient {
     req: DeleteSupervisorAgentRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -232,7 +253,7 @@ export class SupervisorAgentsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Deletes a Tool. */
@@ -240,8 +261,11 @@ export class SupervisorAgentsClient {
     req: DeleteToolRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -254,7 +278,7 @@ export class SupervisorAgentsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets an example from a Supervisor Agent. */
@@ -262,8 +286,11 @@ export class SupervisorAgentsClient {
     req: GetExampleRequest,
     options?: CallOptions
   ): Promise<Example> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     let resp: Example | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -278,7 +305,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalExampleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -290,8 +317,11 @@ export class SupervisorAgentsClient {
     req: GetSupervisorAgentRequest,
     options?: CallOptions
   ): Promise<SupervisorAgent> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     let resp: SupervisorAgent | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -306,7 +336,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalSupervisorAgentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -315,8 +345,11 @@ export class SupervisorAgentsClient {
 
   /** Gets a Tool. */
   async getTool(req: GetToolRequest, options?: CallOptions): Promise<Tool> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     let resp: Tool | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -331,7 +364,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalToolSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -343,8 +376,11 @@ export class SupervisorAgentsClient {
     req: ListExamplesRequest,
     options?: CallOptions
   ): Promise<ListExamplesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/examples`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/examples`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -352,6 +388,7 @@ export class SupervisorAgentsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExamplesResponse | undefined;
@@ -368,7 +405,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalListExamplesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -397,7 +434,7 @@ export class SupervisorAgentsClient {
     req: ListSupervisorAgentsRequest,
     options?: CallOptions
   ): Promise<ListSupervisorAgentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/supervisor-agents`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -406,6 +443,7 @@ export class SupervisorAgentsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSupervisorAgentsResponse | undefined;
@@ -425,7 +463,7 @@ export class SupervisorAgentsClient {
         unmarshalListSupervisorAgentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -454,8 +492,11 @@ export class SupervisorAgentsClient {
     req: ListToolsRequest,
     options?: CallOptions
   ): Promise<ListToolsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/tools`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/tools`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -463,6 +504,7 @@ export class SupervisorAgentsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListToolsResponse | undefined;
@@ -479,7 +521,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalListToolsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -508,15 +550,22 @@ export class SupervisorAgentsClient {
     req: UpdateExampleRequest,
     options?: CallOptions
   ): Promise<Example> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.example, marshalExampleSchema);
+    const body =
+      req.example === undefined
+        ? 'null'
+        : marshalRequest(req.example, marshalExampleSchema);
     let resp: Example | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -537,7 +586,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalExampleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -552,18 +601,19 @@ export class SupervisorAgentsClient {
     req: UpdateSupervisorAgentRequest,
     options?: CallOptions
   ): Promise<SupervisorAgent> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.supervisorAgent?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.supervisorAgent?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.supervisorAgent,
-      marshalSupervisorAgentSchema
-    );
+    const body =
+      req.supervisorAgent === undefined
+        ? 'null'
+        : marshalRequest(req.supervisorAgent, marshalSupervisorAgentSchema);
     let resp: SupervisorAgent | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -584,7 +634,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalSupervisorAgentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -599,15 +649,19 @@ export class SupervisorAgentsClient {
     req: UpdateToolRequest,
     options?: CallOptions
   ): Promise<Tool> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.tool?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.tool?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.tool, marshalToolSchema);
+    const body =
+      req.tool === undefined
+        ? 'null'
+        : marshalRequest(req.tool, marshalToolSchema);
     let resp: Tool | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -628,7 +682,7 @@ export class SupervisorAgentsClient {
       });
       resp = parseResponse(respBody, unmarshalToolSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

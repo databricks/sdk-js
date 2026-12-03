@@ -67,9 +67,6 @@ export {
   SyncedTable_SyncedTableSpec_ExtraColumn_Maintenance,
   SyncedTable_SyncedTableSpec_PgSpecificType,
   SyncedTable_SyncedTableSpec_SyncedTableSchedulingPolicy,
-} from './model';
-
-export type {
   AcknowledgeAssessmentWarningsRequest,
   AcknowledgeAssessmentWarningsResponse,
   ApiError,

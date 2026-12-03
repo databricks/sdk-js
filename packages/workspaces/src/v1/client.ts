@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -56,6 +57,7 @@ export class WorkspacesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -85,8 +87,11 @@ export class WorkspacesClient {
     req: CreateWorkspaceRequest,
     options?: CallOptions
   ): Promise<Workspace> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces`;
     const body = marshalRequest(req, marshalCreateWorkspaceRequestSchema);
     let resp: Workspace | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -99,7 +104,7 @@ export class WorkspacesClient {
       });
       resp = parseResponse(respBody, unmarshalWorkspaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -123,13 +128,18 @@ export class WorkspacesClient {
     req: CreateWorkspaceRequest,
     options?: CallOptions
   ): Promise<CreateWorkspacePublicWaiter> {
-    const resp = await this.createWorkspacePublicBase(req, options);
+    const startReq = {...req};
+    const resp = await this.createWorkspacePublicBase(startReq, options);
     if (resp.workspaceId === undefined) {
       throw new Error(
         'response field workspaceId required for polling is missing'
       );
     }
-    return new CreateWorkspacePublicWaiter(this, resp.workspaceId);
+    return new CreateWorkspacePublicWaiter(
+      this,
+      resp.workspaceId,
+      startReq.accountId
+    );
   }
 
   /** Deletes a <Databricks> workspace, both specified by ID. */
@@ -137,8 +147,14 @@ export class WorkspacesClient {
     req: DeleteWorkspaceRequest,
     options?: CallOptions
   ): Promise<Workspace> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.workspaceId === undefined) {
+      throw new Error('path parameter "workspace_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId)}`;
     let resp: Workspace | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -150,7 +166,7 @@ export class WorkspacesClient {
       });
       resp = parseResponse(respBody, unmarshalWorkspaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -165,8 +181,14 @@ export class WorkspacesClient {
     req: GetWorkspaceRequest,
     options?: CallOptions
   ): Promise<Workspace> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.workspaceId === undefined) {
+      throw new Error('path parameter "workspace_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId)}`;
     let resp: Workspace | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -178,7 +200,7 @@ export class WorkspacesClient {
       });
       resp = parseResponse(respBody, unmarshalWorkspaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -190,8 +212,11 @@ export class WorkspacesClient {
     req: ListWorkspacesRequest,
     options?: CallOptions
   ): Promise<ListWorkspacesResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces`;
     let resp: ListWorkspacesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -208,7 +233,7 @@ export class WorkspacesClient {
         ),
       };
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -220,18 +245,22 @@ export class WorkspacesClient {
     req: UpdateWorkspaceRequest,
     options?: CallOptions
   ): Promise<Workspace> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.customerFacingWorkspace?.accountId ?? accountId ?? ''}/workspaces/${String(req.customerFacingWorkspace?.workspaceId ?? '')}`;
+    if (req.customerFacingWorkspace?.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.customerFacingWorkspace?.accountId ?? accountId ?? '')}/workspaces/${String(req.customerFacingWorkspace?.workspaceId ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.customerFacingWorkspace,
-      marshalWorkspaceSchema
-    );
+    const body =
+      req.customerFacingWorkspace === undefined
+        ? 'null'
+        : marshalRequest(req.customerFacingWorkspace, marshalWorkspaceSchema);
     let resp: Workspace | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -249,7 +278,7 @@ export class WorkspacesClient {
       });
       resp = parseResponse(respBody, unmarshalWorkspaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -274,7 +303,8 @@ export class WorkspacesClient {
 export class CreateWorkspacePublicWaiter {
   constructor(
     private readonly client: WorkspacesClient,
-    readonly workspaceId: bigint
+    readonly workspaceId: bigint,
+    private readonly accountId?: string | undefined
   ) {}
 
   /**
@@ -288,6 +318,7 @@ export class CreateWorkspacePublicWaiter {
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const pollResp = await this.client.getWorkspacePublic(
         {
+          accountId: this.accountId,
           workspaceId: this.workspaceId,
         },
         callSignal !== undefined ? {signal: callSignal} : undefined
@@ -323,6 +354,7 @@ export class CreateWorkspacePublicWaiter {
   async done(options?: CallOptions): Promise<boolean> {
     const pollResp = await this.client.getWorkspacePublic(
       {
+        accountId: this.accountId,
         workspaceId: this.workspaceId,
       },
       options

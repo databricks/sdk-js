@@ -9,12 +9,14 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   sendAndCheckError,
+  executeStreamingResponseCall,
   marshalRequest,
   parseResponse,
   executeWait,
@@ -120,6 +122,7 @@ export class GenieClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -137,7 +140,7 @@ export class GenieClient {
     req: GenieCreateSpaceRequest,
     options?: CallOptions
   ): Promise<GenieSpace> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces`;
     const body = marshalRequest(req, marshalGenieCreateSpaceRequestSchema);
     let resp: GenieSpace | undefined;
@@ -154,7 +157,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieSpaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -170,8 +173,11 @@ export class GenieClient {
     req: DownloadMessageAttachmentVisualizationRequest,
     options?: CallOptions
   ): Promise<DownloadMessageAttachmentVisualizationResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/${req.name ?? ''}/download-visualization`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/${encodePathVariable(req.name)}/download-visualization`;
     let resp: DownloadMessageAttachmentVisualizationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({Accept: 'application/octet-stream'});
@@ -188,7 +194,7 @@ export class GenieClient {
         contents: httpResp.body ?? undefined,
       };
     };
-    await executeCall(call, options);
+    await executeStreamingResponseCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -204,8 +210,17 @@ export class GenieClient {
     req: GenieCancelResponseRequest,
     options?: CallOptions
   ): Promise<GenieMessage> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/agents/${req.agentId ?? ''}/conversations/${req.conversationId ?? ''}/responses/${req.responseId ?? ''}/cancel`;
+    if (req.agentId === undefined) {
+      throw new Error('path parameter "agent_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.responseId === undefined) {
+      throw new Error('path parameter "response_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/agents/${encodePathVariable(req.agentId)}/conversations/${encodePathVariable(req.conversationId)}/responses/${encodePathVariable(req.responseId)}/cancel`;
     const body = marshalRequest(req, marshalGenieCancelResponseRequestSchema);
     let resp: GenieMessage | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -221,7 +236,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieMessageSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -238,8 +253,14 @@ export class GenieClient {
     req: GenieCreateConversationMessageRequest,
     options?: CallOptions
   ): Promise<GenieMessage> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages`;
     const body = marshalRequest(
       req,
       marshalGenieCreateConversationMessageRequestSchema
@@ -258,7 +279,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieMessageSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -306,8 +327,11 @@ export class GenieClient {
     req: GenieCreateEvalRunRequest,
     options?: CallOptions
   ): Promise<GenieEvalRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/eval-runs`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/eval-runs`;
     const body = marshalRequest(req, marshalGenieCreateEvalRunRequestSchema);
     let resp: GenieEvalRunResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -323,7 +347,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieEvalRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -335,8 +359,17 @@ export class GenieClient {
     req: GenieCreateMessageCommentRequest,
     options?: CallOptions
   ): Promise<GenieMessageComment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/comments`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/comments`;
     const body = marshalRequest(
       req,
       marshalGenieCreateMessageCommentRequestSchema
@@ -355,7 +388,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieMessageCommentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -370,8 +403,14 @@ export class GenieClient {
     req: GenieDeleteConversationRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -384,7 +423,7 @@ export class GenieClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Delete a conversation message. */
@@ -392,8 +431,17 @@ export class GenieClient {
     req: GenieDeleteConversationMessageRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -406,7 +454,7 @@ export class GenieClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Execute the SQL for a message query attachment. Use this API when the query attachment has expired and needs to be re-executed. */
@@ -414,8 +462,20 @@ export class GenieClient {
     req: GenieExecuteMessageAttachmentQueryRequest,
     options?: CallOptions
   ): Promise<GenieGetMessageQueryResultResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/attachments/${req.attachmentId ?? ''}/execute-query`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    if (req.attachmentId === undefined) {
+      throw new Error('path parameter "attachment_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/attachments/${encodePathVariable(req.attachmentId)}/execute-query`;
     const body = marshalRequest(
       req,
       marshalGenieExecuteMessageAttachmentQueryRequestSchema
@@ -437,7 +497,7 @@ export class GenieClient {
         unmarshalGenieGetMessageQueryResultResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -449,8 +509,17 @@ export class GenieClient {
     req: GenieExecuteMessageQueryRequest,
     options?: CallOptions
   ): Promise<GenieGetMessageQueryResultResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/execute-query`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/execute-query`;
     const body = marshalRequest(
       req,
       marshalGenieExecuteMessageQueryRequestSchema
@@ -472,7 +541,7 @@ export class GenieClient {
         unmarshalGenieGetMessageQueryResultResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -504,8 +573,20 @@ export class GenieClient {
     req: GenieGenerateDownloadFullQueryResultRequest,
     options?: CallOptions
   ): Promise<GenieGenerateDownloadFullQueryResultResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/attachments/${req.attachmentId ?? ''}/downloads`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    if (req.attachmentId === undefined) {
+      throw new Error('path parameter "attachment_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/attachments/${encodePathVariable(req.attachmentId)}/downloads`;
     const body = marshalRequest(
       req,
       marshalGenieGenerateDownloadFullQueryResultRequestSchema
@@ -527,7 +608,7 @@ export class GenieClient {
         unmarshalGenieGenerateDownloadFullQueryResultResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -542,8 +623,17 @@ export class GenieClient {
     req: GenieGetConversationMessageRequest,
     options?: CallOptions
   ): Promise<GenieMessage> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}`;
     let resp: GenieMessage | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -558,7 +648,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieMessageSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -590,12 +680,28 @@ export class GenieClient {
     req: GenieGetDownloadFullQueryResultRequest,
     options?: CallOptions
   ): Promise<GenieGetDownloadFullQueryResultResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/attachments/${req.attachmentId ?? ''}/downloads/${req.downloadId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    if (req.attachmentId === undefined) {
+      throw new Error('path parameter "attachment_id" is required');
+    }
+    if (req.downloadId === undefined) {
+      throw new Error('path parameter "download_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/attachments/${encodePathVariable(req.attachmentId)}/downloads/${encodePathVariable(req.downloadId)}`;
     const params = new URLSearchParams();
     if (req.downloadIdSignature !== undefined) {
       params.append('download_id_signature', req.downloadIdSignature);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieGetDownloadFullQueryResultResponse | undefined;
@@ -615,7 +721,7 @@ export class GenieClient {
         unmarshalGenieGetDownloadFullQueryResultResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -631,8 +737,17 @@ export class GenieClient {
     req: GenieGetEvalResultDetailsRequest,
     options?: CallOptions
   ): Promise<GenieEvalResultDetails> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/eval-runs/${req.evalRunId ?? ''}/results/${req.resultId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.evalRunId === undefined) {
+      throw new Error('path parameter "eval_run_id" is required');
+    }
+    if (req.resultId === undefined) {
+      throw new Error('path parameter "result_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/eval-runs/${encodePathVariable(req.evalRunId)}/results/${encodePathVariable(req.resultId)}`;
     let resp: GenieEvalResultDetails | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -647,7 +762,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieEvalResultDetailsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -662,8 +777,14 @@ export class GenieClient {
     req: GenieGetEvalRunRequest,
     options?: CallOptions
   ): Promise<GenieEvalRunResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/eval-runs/${req.evalRunId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.evalRunId === undefined) {
+      throw new Error('path parameter "eval_run_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/eval-runs/${encodePathVariable(req.evalRunId)}`;
     let resp: GenieEvalRunResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -678,7 +799,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieEvalRunResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -693,8 +814,20 @@ export class GenieClient {
     req: GenieGetMessageAttachmentQueryResultRequest,
     options?: CallOptions
   ): Promise<GenieGetMessageQueryResultResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/attachments/${req.attachmentId ?? ''}/query-result`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    if (req.attachmentId === undefined) {
+      throw new Error('path parameter "attachment_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/attachments/${encodePathVariable(req.attachmentId)}/query-result`;
     let resp: GenieGetMessageQueryResultResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -712,7 +845,7 @@ export class GenieClient {
         unmarshalGenieGetMessageQueryResultResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -724,8 +857,17 @@ export class GenieClient {
     req: GenieGetMessageQueryResultRequest,
     options?: CallOptions
   ): Promise<GenieGetMessageQueryResultResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/query-result`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/query-result`;
     let resp: GenieGetMessageQueryResultResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -743,7 +885,7 @@ export class GenieClient {
         unmarshalGenieGetMessageQueryResultResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -755,8 +897,20 @@ export class GenieClient {
     req: GenieGetQueryResultByAttachmentRequest,
     options?: CallOptions
   ): Promise<GenieGetMessageQueryResultResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/query-result/${req.attachmentId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    if (req.attachmentId === undefined) {
+      throw new Error('path parameter "attachment_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/query-result/${encodePathVariable(req.attachmentId)}`;
     let resp: GenieGetMessageQueryResultResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -774,7 +928,7 @@ export class GenieClient {
         unmarshalGenieGetMessageQueryResultResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -786,8 +940,11 @@ export class GenieClient {
     req: GenieGetSpaceRequest,
     options?: CallOptions
   ): Promise<GenieSpace> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}`;
     const params = new URLSearchParams();
     if (req.includeSerializedSpace !== undefined) {
       params.append(
@@ -795,6 +952,7 @@ export class GenieClient {
         String(req.includeSerializedSpace)
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieSpace | undefined;
@@ -811,7 +969,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieSpaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -823,8 +981,14 @@ export class GenieClient {
     req: GenieListConversationCommentsRequest,
     options?: CallOptions
   ): Promise<GenieListConversationCommentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/list-comments`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/list-comments`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -832,6 +996,7 @@ export class GenieClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieListConversationCommentsResponse | undefined;
@@ -851,7 +1016,7 @@ export class GenieClient {
         unmarshalGenieListConversationCommentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -867,8 +1032,14 @@ export class GenieClient {
     req: GenieListConversationMessagesRequest,
     options?: CallOptions
   ): Promise<GenieListConversationMessagesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -876,6 +1047,7 @@ export class GenieClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieListConversationMessagesResponse | undefined;
@@ -895,7 +1067,7 @@ export class GenieClient {
         unmarshalGenieListConversationMessagesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -911,8 +1083,11 @@ export class GenieClient {
     req: GenieListConversationsRequest,
     options?: CallOptions
   ): Promise<GenieListConversationsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -923,6 +1098,7 @@ export class GenieClient {
     if (req.includeAll !== undefined) {
       params.append('include_all', String(req.includeAll));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieListConversationsResponse | undefined;
@@ -942,7 +1118,7 @@ export class GenieClient {
         unmarshalGenieListConversationsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -958,8 +1134,14 @@ export class GenieClient {
     req: GenieListEvalResultsRequest,
     options?: CallOptions
   ): Promise<GenieListEvalResultsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/eval-runs/${req.evalRunId ?? ''}/results`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.evalRunId === undefined) {
+      throw new Error('path parameter "eval_run_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/eval-runs/${encodePathVariable(req.evalRunId)}/results`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -967,6 +1149,7 @@ export class GenieClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieListEvalResultsResponse | undefined;
@@ -986,7 +1169,7 @@ export class GenieClient {
         unmarshalGenieListEvalResultsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -998,8 +1181,11 @@ export class GenieClient {
     req: GenieListEvalRunsRequest,
     options?: CallOptions
   ): Promise<GenieListEvalRunsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/eval-runs`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/eval-runs`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -1007,6 +1193,7 @@ export class GenieClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieListEvalRunsResponse | undefined;
@@ -1023,7 +1210,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieListEvalRunsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1035,8 +1222,17 @@ export class GenieClient {
     req: GenieListMessageCommentsRequest,
     options?: CallOptions
   ): Promise<GenieListMessageCommentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/comments`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/comments`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -1044,6 +1240,7 @@ export class GenieClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieListMessageCommentsResponse | undefined;
@@ -1063,7 +1260,7 @@ export class GenieClient {
         unmarshalGenieListMessageCommentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1075,7 +1272,7 @@ export class GenieClient {
     req: GenieListSpacesRequest,
     options?: CallOptions
   ): Promise<GenieListSpacesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -1084,6 +1281,7 @@ export class GenieClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GenieListSpacesResponse | undefined;
@@ -1100,7 +1298,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieListSpacesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1112,8 +1310,17 @@ export class GenieClient {
     req: GenieSendMessageFeedbackRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/conversations/${req.conversationId ?? ''}/messages/${req.messageId ?? ''}/feedback`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    if (req.conversationId === undefined) {
+      throw new Error('path parameter "conversation_id" is required');
+    }
+    if (req.messageId === undefined) {
+      throw new Error('path parameter "message_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/feedback`;
     const body = marshalRequest(
       req,
       marshalGenieSendMessageFeedbackRequestSchema
@@ -1130,7 +1337,7 @@ export class GenieClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -1142,8 +1349,11 @@ export class GenieClient {
     req: GenieStartConversationRequest,
     options?: CallOptions
   ): Promise<GenieStartConversationResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}/start-conversation`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/start-conversation`;
     const body = marshalRequest(
       req,
       marshalGenieStartConversationRequestSchema
@@ -1165,7 +1375,7 @@ export class GenieClient {
         unmarshalGenieStartConversationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1208,8 +1418,11 @@ export class GenieClient {
     req: GenieTrashSpaceRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1222,7 +1435,7 @@ export class GenieClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -1234,8 +1447,11 @@ export class GenieClient {
     req: GenieUpdateSpaceRequest,
     options?: CallOptions
   ): Promise<GenieSpace> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/genie/spaces/${req.spaceId ?? ''}`;
+    if (req.spaceId === undefined) {
+      throw new Error('path parameter "space_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}`;
     const body = marshalRequest(req, marshalGenieUpdateSpaceRequestSchema);
     let resp: GenieSpace | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1251,7 +1467,7 @@ export class GenieClient {
       });
       resp = parseResponse(respBody, unmarshalGenieSpaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

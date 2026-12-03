@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /** Permission level */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -132,11 +175,11 @@ export interface ConsistencyToken {
   value?: string | undefined;
 }
 
-/** Request to add a workspace group to the workspace's restricted list. */
+/** Request to add a group to the workspace's restrict sharing list. */
 export interface CreateRestrictedSharingGroupRequest {
   /**
-   * The id of the workspace group to restrict: the numeric id of an existing and
-   * non-system workspace group.
+   * The numeric id of the group to restrict. The group must belong to the
+   * caller's account and can't be a system group.
    */
   restrictedSharingGroupId?: string | undefined;
   /**
@@ -284,7 +327,10 @@ export interface ListRestrictedSharingGroupsRequest {
 
 /** A page of restricted sharing groups in the caller's workspace. */
 export interface ListRestrictedSharingGroupsResponse {
-  /** The restricted sharing groups in the workspace. */
+  /**
+   * The restricted sharing groups in the workspace. Only groups that still
+   * belong to the caller's account are returned.
+   */
   restrictedSharingGroups?: RestrictedSharingGroup[] | undefined;
   /**
    * A token that can be sent as page_token to retrieve the next page. If this
@@ -417,9 +463,11 @@ export interface ResourceInfo {
 }
 
 /**
- * A RestrictedSharingGroup is a workspace group whose members cannot grant or
- * revoke permissions on workspace assets while they have assumed the group or
- * one of its child groups. Users acting as themselves are not affected.
+ * A RestrictedSharingGroup is a group on the workspace's restrict sharing list.
+ * The group must belong to the caller's account. A user or service principal
+ * acting as the group, or as a group nested under it, can't share workspace
+ * assets owned by that group. Users and service principals acting as their own
+ * identities aren't affected.
  */
 export interface RestrictedSharingGroup {
   /**
@@ -429,11 +477,11 @@ export interface RestrictedSharingGroup {
    */
   name?: string | undefined;
   /**
-   * The id of the restricted workspace group: the numeric id of an existing and
-   * non-system workspace group.
+   * The numeric id of the restricted group. The group must belong to the
+   * caller's account and can't be a system group.
    */
   restrictedSharingGroupId?: string | undefined;
-  /** The display name of the restricted workspace group. */
+  /** The display name of the restricted group. */
   groupDisplayName?: string | undefined;
 }
 
@@ -546,16 +594,74 @@ export interface WorkspacePermissionAssignmentOutput {
   error?: string | undefined;
 }
 
+export const unmarshalAccessControlRequestSchema: z.ZodType<AccessControlRequest> =
+  z
+    .object({
+      user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.user_name, d.group_name, d.service_principal_name].filter(
+          v => v !== undefined
+        ).length <= 1,
+      {
+        message:
+          'AccessControlRequest.PrincipalName: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      principalName:
+        d.user_name !== undefined
+          ? {$case: 'userName' as const, userName: d.user_name}
+          : d.group_name !== undefined
+            ? {$case: 'groupName' as const, groupName: d.group_name}
+            : d.service_principal_name !== undefined
+              ? {
+                  $case: 'servicePrincipalName' as const,
+                  servicePrincipalName: d.service_principal_name,
+                }
+              : undefined,
+      permissionLevel: d.permission_level,
+    }));
+
 export const unmarshalAccessControlResponseSchema: z.ZodType<AccessControlResponse> =
   z
     .object({
-      user_name: z.string().optional(),
-      group_name: z.string().optional(),
-      service_principal_name: z.string().optional(),
-      display_name: z.string().optional(),
+      user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_principal_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       all_permissions: z
         .array(z.lazy(() => unmarshalPermissionSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -583,10 +689,65 @@ export const unmarshalAccessControlResponseSchema: z.ZodType<AccessControlRespon
       allPermissions: d.all_permissions,
     }));
 
+export const unmarshalActorSchema: z.ZodType<Actor> = z
+  .object({
+    actor_id: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    kind:
+      d.actor_id !== undefined
+        ? {$case: 'actorId' as const, actorId: d.actor_id}
+        : undefined,
+  }));
+
+export const unmarshalCheckPolicyRequestSchema: z.ZodType<CheckPolicyRequest> =
+  z
+    .object({
+      actor: z
+        .lazy(() => unmarshalActorSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      consistency_token: z
+        .lazy(() => unmarshalConsistencyTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      authz_identity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_info: z
+        .lazy(() => unmarshalResourceInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      actor: d.actor,
+      permission: d.permission,
+      resource: d.resource,
+      consistencyToken: d.consistency_token,
+      authzIdentity: d.authz_identity,
+      resourceInfo: d.resource_info,
+    }));
+
 export const unmarshalCheckPolicyResponseSchema: z.ZodType<CheckPolicyResponse> =
   z
     .object({
-      is_permitted: z.boolean().optional(),
+      is_permitted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       consistency_token: z
         .lazy(() => unmarshalConsistencyTokenSchema)
         .nullish()
@@ -599,32 +760,181 @@ export const unmarshalCheckPolicyResponseSchema: z.ZodType<CheckPolicyResponse> 
 
 export const unmarshalConsistencyTokenSchema: z.ZodType<ConsistencyToken> = z
   .object({
-    value: z.string().optional(),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     value: d.value,
   }));
 
+export const unmarshalCreateRestrictedSharingGroupRequestSchema: z.ZodType<CreateRestrictedSharingGroupRequest> =
+  z
+    .object({
+      restricted_sharing_group_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      restricted_sharing_group: z
+        .lazy(() => unmarshalRestrictedSharingGroupSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      restrictedSharingGroupId: d.restricted_sharing_group_id,
+      restrictedSharingGroup: d.restricted_sharing_group,
+    }));
+
+export const unmarshalDeleteRestrictedSharingGroupRequestSchema: z.ZodType<DeleteRestrictedSharingGroupRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteWorkspacePermissionAssignmentRequestSchema: z.ZodType<DeleteWorkspacePermissionAssignmentRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+      principalId: d.principal_id,
+    }));
+
 export const unmarshalDeleteWorkspacePermissionAssignmentResponseSchema: z.ZodType<DeleteWorkspacePermissionAssignmentResponse> =
   z.object({});
 
+export const unmarshalGetObjectPermissionsRequestSchema: z.ZodType<GetObjectPermissionsRequest> =
+  z
+    .object({
+      request_object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      requestObjectType: d.request_object_type,
+      requestObjectId: d.request_object_id,
+    }));
+
+export const unmarshalGetRestrictedSharingGroupRequestSchema: z.ZodType<GetRestrictedSharingGroupRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetRuleSetRequestSchema: z.ZodType<GetRuleSetRequest> = z
+  .object({
+    account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    accountId: d.account_id,
+    name: d.name,
+    etag: d.etag,
+  }));
+
 export const unmarshalGrantRuleSchema: z.ZodType<GrantRule> = z
   .object({
-    principals: z.array(z.string()).optional(),
-    role: z.string().optional(),
+    principals: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    role: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     principals: d.principals,
     role: d.role,
   }));
 
+export const unmarshalListAssignableRolesForResourceRequestSchema: z.ZodType<ListAssignableRolesForResourceRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      resource: d.resource,
+    }));
+
 export const unmarshalListAssignableRolesForResourceResponseSchema: z.ZodType<ListAssignableRolesForResourceResponse> =
   z
     .object({
-      roles: z.array(z.lazy(() => unmarshalRoleSchema)).optional(),
+      roles: z
+        .array(z.lazy(() => unmarshalRoleSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       roles: d.roles,
+    }));
+
+export const unmarshalListPermissionLevelsRequestSchema: z.ZodType<ListPermissionLevelsRequest> =
+  z
+    .object({
+      request_object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      requestObjectType: d.request_object_type,
+      requestObjectId: d.request_object_id,
     }));
 
 export const unmarshalListPermissionLevelsResponseSchema: z.ZodType<ListPermissionLevelsResponse> =
@@ -632,10 +942,29 @@ export const unmarshalListPermissionLevelsResponseSchema: z.ZodType<ListPermissi
     .object({
       permission_levels: z
         .array(z.lazy(() => unmarshalPermissionsDescriptionSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permissionLevels: d.permission_levels,
+    }));
+
+export const unmarshalListRestrictedSharingGroupsRequestSchema: z.ZodType<ListRestrictedSharingGroupsRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListRestrictedSharingGroupsResponseSchema: z.ZodType<ListRestrictedSharingGroupsResponse> =
@@ -643,12 +972,34 @@ export const unmarshalListRestrictedSharingGroupsResponseSchema: z.ZodType<ListR
     .object({
       restricted_sharing_groups: z
         .array(z.lazy(() => unmarshalRestrictedSharingGroupSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       restrictedSharingGroups: d.restricted_sharing_groups,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListWorkspacePermissionAssignmentsRequestSchema: z.ZodType<ListWorkspacePermissionAssignmentsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
     }));
 
 export const unmarshalListWorkspacePermissionAssignmentsResponseSchema: z.ZodType<ListWorkspacePermissionAssignmentsResponse> =
@@ -656,10 +1007,29 @@ export const unmarshalListWorkspacePermissionAssignmentsResponseSchema: z.ZodTyp
     .object({
       permission_assignments: z
         .array(z.lazy(() => unmarshalWorkspacePermissionAssignmentOutputSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permissionAssignments: d.permission_assignments,
+    }));
+
+export const unmarshalListWorkspacePermissionsRequestSchema: z.ZodType<ListWorkspacePermissionsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
     }));
 
 export const unmarshalListWorkspacePermissionsResponseSchema: z.ZodType<ListWorkspacePermissionsResponse> =
@@ -667,16 +1037,50 @@ export const unmarshalListWorkspacePermissionsResponseSchema: z.ZodType<ListWork
     .object({
       permissions: z
         .array(z.lazy(() => unmarshalPermissionOutputSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permissions: d.permissions,
     }));
 
+export const unmarshalMigratePermissionsRequestSchema: z.ZodType<MigratePermissionsRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      from_workspace_group_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      to_account_group_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      fromWorkspaceGroupName: d.from_workspace_group_name,
+      toAccountGroupName: d.to_account_group_name,
+      size: d.size,
+    }));
+
 export const unmarshalMigratePermissionsResponseSchema: z.ZodType<MigratePermissionsResponse> =
   z
     .object({
-      permissions_migrated: z.number().optional(),
+      permissions_migrated: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permissionsMigrated: d.permissions_migrated,
@@ -684,9 +1088,18 @@ export const unmarshalMigratePermissionsResponseSchema: z.ZodType<MigratePermiss
 
 export const unmarshalPermissionSchema: z.ZodType<Permission> = z
   .object({
-    permission_level: z.string().optional(),
-    inherited: z.boolean().optional(),
-    inherited_from_object: z.array(z.string()).optional(),
+    permission_level: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    inherited: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    inherited_from_object: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     permissionLevel: d.permission_level,
@@ -696,8 +1109,14 @@ export const unmarshalPermissionSchema: z.ZodType<Permission> = z
 
 export const unmarshalPermissionOutputSchema: z.ZodType<PermissionOutput> = z
   .object({
-    permission_level: z.string().optional(),
-    description: z.string().optional(),
+    permission_level: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     permissionLevel: d.permission_level,
@@ -707,8 +1126,14 @@ export const unmarshalPermissionOutputSchema: z.ZodType<PermissionOutput> = z
 export const unmarshalPermissionsDescriptionSchema: z.ZodType<PermissionsDescription> =
   z
     .object({
-      permission_level: z.string().optional(),
-      description: z.string().optional(),
+      permission_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permissionLevel: d.permission_level,
@@ -718,11 +1143,18 @@ export const unmarshalPermissionsDescriptionSchema: z.ZodType<PermissionsDescrip
 export const unmarshalPermissionsResponseSchema: z.ZodType<PermissionsResponse> =
   z
     .object({
-      object_id: z.string().optional(),
-      object_type: z.string().optional(),
+      object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       access_control_list: z
         .array(z.lazy(() => unmarshalAccessControlResponseSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       objectId: d.object_id,
@@ -732,14 +1164,27 @@ export const unmarshalPermissionsResponseSchema: z.ZodType<PermissionsResponse> 
 
 export const unmarshalPrincipalOutputSchema: z.ZodType<PrincipalOutput> = z
   .object({
-    user_name: z.string().optional(),
-    group_name: z.string().optional(),
-    service_principal_name: z.string().optional(),
+    user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    group_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_principal_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     principal_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    display_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -764,12 +1209,42 @@ export const unmarshalPrincipalOutputSchema: z.ZodType<PrincipalOutput> = z
     displayName: d.display_name,
   }));
 
+export const unmarshalResourceInfoSchema: z.ZodType<ResourceInfo> = z
+  .object({
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_resource_info: z
+      .lazy(() => unmarshalResourceInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    legacy_acl_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    id: d.id,
+    parentResourceInfo: d.parent_resource_info,
+    legacyAclPath: d.legacy_acl_path,
+  }));
+
 export const unmarshalRestrictedSharingGroupSchema: z.ZodType<RestrictedSharingGroup> =
   z
     .object({
-      name: z.string().optional(),
-      restricted_sharing_group_id: z.string().optional(),
-      group_display_name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      restricted_sharing_group_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -779,7 +1254,10 @@ export const unmarshalRestrictedSharingGroupSchema: z.ZodType<RestrictedSharingG
 
 export const unmarshalRoleSchema: z.ZodType<Role> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -787,15 +1265,141 @@ export const unmarshalRoleSchema: z.ZodType<Role> = z
 
 export const unmarshalRuleSetSchema: z.ZodType<RuleSet> = z
   .object({
-    name: z.string().optional(),
-    etag: z.string().optional(),
-    grant_rules: z.array(z.lazy(() => unmarshalGrantRuleSchema)).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    grant_rules: z
+      .array(z.lazy(() => unmarshalGrantRuleSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     etag: d.etag,
     grantRules: d.grant_rules,
   }));
+
+export const unmarshalRuleSetUpdateRequestSchema: z.ZodType<RuleSetUpdateRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      grant_rules: z
+        .array(z.lazy(() => unmarshalGrantRuleSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      etag: d.etag,
+      grantRules: d.grant_rules,
+    }));
+
+export const unmarshalSetObjectPermissionsRequestSchema: z.ZodType<SetObjectPermissionsRequest> =
+  z
+    .object({
+      request_object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      access_control_list: z
+        .array(z.lazy(() => unmarshalAccessControlRequestSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      requestObjectType: d.request_object_type,
+      requestObjectId: d.request_object_id,
+      accessControlList: d.access_control_list,
+    }));
+
+export const unmarshalUpdateObjectPermissionsRequestSchema: z.ZodType<UpdateObjectPermissionsRequest> =
+  z
+    .object({
+      request_object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_object_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      access_control_list: z
+        .array(z.lazy(() => unmarshalAccessControlRequestSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      requestObjectType: d.request_object_type,
+      requestObjectId: d.request_object_id,
+      accessControlList: d.access_control_list,
+    }));
+
+export const unmarshalUpdateRuleSetRequestSchema: z.ZodType<UpdateRuleSetRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rule_set: z
+        .lazy(() => unmarshalRuleSetUpdateRequestSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      name: d.name,
+      ruleSet: d.rule_set,
+    }));
+
+export const unmarshalUpdateWorkspacePermissionAssignmentRequestSchema: z.ZodType<UpdateWorkspacePermissionAssignmentRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      permissions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+      principalId: d.principal_id,
+      permissions: d.permissions,
+    }));
 
 export const unmarshalWorkspacePermissionAssignmentOutputSchema: z.ZodType<WorkspacePermissionAssignmentOutput> =
   z
@@ -804,8 +1408,14 @@ export const unmarshalWorkspacePermissionAssignmentOutputSchema: z.ZodType<Works
         .lazy(() => unmarshalPrincipalOutputSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      permissions: z.array(z.string()).optional(),
-      error: z.string().optional(),
+      permissions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      error: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       principal: d.principal,
@@ -840,6 +1450,35 @@ export const marshalAccessControlRequestSchema: z.ZodType = z
     permission_level: d.permissionLevel,
   }));
 
+export const marshalAccessControlResponseSchema: z.ZodType = z
+  .object({
+    principalName: z
+      .discriminatedUnion('$case', [
+        z.object({$case: z.literal('userName'), userName: z.string()}),
+        z.object({$case: z.literal('groupName'), groupName: z.string()}),
+        z.object({
+          $case: z.literal('servicePrincipalName'),
+          servicePrincipalName: z.string(),
+        }),
+      ])
+      .optional(),
+    displayName: z.string().optional(),
+    allPermissions: z.array(z.lazy(() => marshalPermissionSchema)).optional(),
+  })
+  .transform(d => ({
+    ...(d.principalName?.$case === 'userName' && {
+      user_name: d.principalName.userName,
+    }),
+    ...(d.principalName?.$case === 'groupName' && {
+      group_name: d.principalName.groupName,
+    }),
+    ...(d.principalName?.$case === 'servicePrincipalName' && {
+      service_principal_name: d.principalName.servicePrincipalName,
+    }),
+    display_name: d.displayName,
+    all_permissions: d.allPermissions,
+  }));
+
 export const marshalActorSchema: z.ZodType = z
   .object({
     kind: z
@@ -852,12 +1491,106 @@ export const marshalActorSchema: z.ZodType = z
     ...(d.kind?.$case === 'actorId' && {actor_id: d.kind.actorId}),
   }));
 
+export const marshalCheckPolicyRequestSchema: z.ZodType = z
+  .object({
+    actor: z.lazy(() => marshalActorSchema).optional(),
+    permission: z.string().optional(),
+    resource: z.string().optional(),
+    consistencyToken: z.lazy(() => marshalConsistencyTokenSchema).optional(),
+    authzIdentity: z.string().optional(),
+    resourceInfo: z.lazy(() => marshalResourceInfoSchema).optional(),
+  })
+  .transform(d => ({
+    actor: d.actor,
+    permission: d.permission,
+    resource: d.resource,
+    consistency_token: d.consistencyToken,
+    authz_identity: d.authzIdentity,
+    resource_info: d.resourceInfo,
+  }));
+
+export const marshalCheckPolicyResponseSchema: z.ZodType = z
+  .object({
+    isPermitted: z.boolean().optional(),
+    consistencyToken: z.lazy(() => marshalConsistencyTokenSchema).optional(),
+  })
+  .transform(d => ({
+    is_permitted: d.isPermitted,
+    consistency_token: d.consistencyToken,
+  }));
+
 export const marshalConsistencyTokenSchema: z.ZodType = z
   .object({
     value: z.string().optional(),
   })
   .transform(d => ({
     value: d.value,
+  }));
+
+export const marshalCreateRestrictedSharingGroupRequestSchema: z.ZodType = z
+  .object({
+    restrictedSharingGroupId: z.string().optional(),
+    restrictedSharingGroup: z
+      .lazy(() => marshalRestrictedSharingGroupSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    restricted_sharing_group_id: d.restrictedSharingGroupId,
+    restricted_sharing_group: d.restrictedSharingGroup,
+  }));
+
+export const marshalDeleteRestrictedSharingGroupRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteWorkspacePermissionAssignmentRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      workspaceId: z.bigint().optional(),
+      principalId: z.bigint().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      workspace_id: d.workspaceId,
+      principal_id: d.principalId,
+    }));
+
+export const marshalDeleteWorkspacePermissionAssignmentResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalGetObjectPermissionsRequestSchema: z.ZodType = z
+  .object({
+    requestObjectType: z.string().optional(),
+    requestObjectId: z.string().optional(),
+  })
+  .transform(d => ({
+    request_object_type: d.requestObjectType,
+    request_object_id: d.requestObjectId,
+  }));
+
+export const marshalGetRestrictedSharingGroupRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetRuleSetRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    name: z.string().optional(),
+    etag: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    name: d.name,
+    etag: d.etag,
   }));
 
 export const marshalGrantRuleSchema: z.ZodType = z
@@ -870,18 +1603,203 @@ export const marshalGrantRuleSchema: z.ZodType = z
     role: d.role,
   }));
 
+export const marshalListAssignableRolesForResourceRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    resource: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    resource: d.resource,
+  }));
+
+export const marshalListAssignableRolesForResourceResponseSchema: z.ZodType = z
+  .object({
+    roles: z.array(z.lazy(() => marshalRoleSchema)).optional(),
+  })
+  .transform(d => ({
+    roles: d.roles,
+  }));
+
+export const marshalListPermissionLevelsRequestSchema: z.ZodType = z
+  .object({
+    requestObjectType: z.string().optional(),
+    requestObjectId: z.string().optional(),
+  })
+  .transform(d => ({
+    request_object_type: d.requestObjectType,
+    request_object_id: d.requestObjectId,
+  }));
+
+export const marshalListPermissionLevelsResponseSchema: z.ZodType = z
+  .object({
+    permissionLevels: z
+      .array(z.lazy(() => marshalPermissionsDescriptionSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    permission_levels: d.permissionLevels,
+  }));
+
+export const marshalListRestrictedSharingGroupsRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListRestrictedSharingGroupsResponseSchema: z.ZodType = z
+  .object({
+    restrictedSharingGroups: z
+      .array(z.lazy(() => marshalRestrictedSharingGroupSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    restricted_sharing_groups: d.restrictedSharingGroups,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListWorkspacePermissionAssignmentsRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      workspaceId: z.bigint().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      workspace_id: d.workspaceId,
+    }));
+
+export const marshalListWorkspacePermissionAssignmentsResponseSchema: z.ZodType =
+  z
+    .object({
+      permissionAssignments: z
+        .array(z.lazy(() => marshalWorkspacePermissionAssignmentOutputSchema))
+        .optional(),
+    })
+    .transform(d => ({
+      permission_assignments: d.permissionAssignments,
+    }));
+
+export const marshalListWorkspacePermissionsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    workspaceId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    workspace_id: d.workspaceId,
+  }));
+
+export const marshalListWorkspacePermissionsResponseSchema: z.ZodType = z
+  .object({
+    permissions: z
+      .array(z.lazy(() => marshalPermissionOutputSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    permissions: d.permissions,
+  }));
+
 export const marshalMigratePermissionsRequestSchema: z.ZodType = z
   .object({
     workspaceId: z.bigint().optional(),
     fromWorkspaceGroupName: z.string().optional(),
     toAccountGroupName: z.string().optional(),
-    size: z.number().optional(),
+    size: z.number().int().optional(),
   })
   .transform(d => ({
     workspace_id: d.workspaceId,
     from_workspace_group_name: d.fromWorkspaceGroupName,
     to_account_group_name: d.toAccountGroupName,
     size: d.size,
+  }));
+
+export const marshalMigratePermissionsResponseSchema: z.ZodType = z
+  .object({
+    permissionsMigrated: z.number().int().optional(),
+  })
+  .transform(d => ({
+    permissions_migrated: d.permissionsMigrated,
+  }));
+
+export const marshalPermissionSchema: z.ZodType = z
+  .object({
+    permissionLevel: z.string().optional(),
+    inherited: z.boolean().optional(),
+    inheritedFromObject: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    permission_level: d.permissionLevel,
+    inherited: d.inherited,
+    inherited_from_object: d.inheritedFromObject,
+  }));
+
+export const marshalPermissionOutputSchema: z.ZodType = z
+  .object({
+    permissionLevel: z.string().optional(),
+    description: z.string().optional(),
+  })
+  .transform(d => ({
+    permission_level: d.permissionLevel,
+    description: d.description,
+  }));
+
+export const marshalPermissionsDescriptionSchema: z.ZodType = z
+  .object({
+    permissionLevel: z.string().optional(),
+    description: z.string().optional(),
+  })
+  .transform(d => ({
+    permission_level: d.permissionLevel,
+    description: d.description,
+  }));
+
+export const marshalPermissionsResponseSchema: z.ZodType = z
+  .object({
+    objectId: z.string().optional(),
+    objectType: z.string().optional(),
+    accessControlList: z
+      .array(z.lazy(() => marshalAccessControlResponseSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    object_id: d.objectId,
+    object_type: d.objectType,
+    access_control_list: d.accessControlList,
+  }));
+
+export const marshalPrincipalOutputSchema: z.ZodType = z
+  .object({
+    principalName: z
+      .discriminatedUnion('$case', [
+        z.object({$case: z.literal('userName'), userName: z.string()}),
+        z.object({$case: z.literal('groupName'), groupName: z.string()}),
+        z.object({
+          $case: z.literal('servicePrincipalName'),
+          servicePrincipalName: z.string(),
+        }),
+      ])
+      .optional(),
+    principalId: z.bigint().optional(),
+    displayName: z.string().optional(),
+  })
+  .transform(d => ({
+    ...(d.principalName?.$case === 'userName' && {
+      user_name: d.principalName.userName,
+    }),
+    ...(d.principalName?.$case === 'groupName' && {
+      group_name: d.principalName.groupName,
+    }),
+    ...(d.principalName?.$case === 'servicePrincipalName' && {
+      service_principal_name: d.principalName.servicePrincipalName,
+    }),
+    principal_id: d.principalId,
+    display_name: d.displayName,
   }));
 
 export const marshalResourceInfoSchema: z.ZodType = z
@@ -906,6 +1824,26 @@ export const marshalRestrictedSharingGroupSchema: z.ZodType = z
     name: d.name,
     restricted_sharing_group_id: d.restrictedSharingGroupId,
     group_display_name: d.groupDisplayName,
+  }));
+
+export const marshalRoleSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalRuleSetSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    etag: z.string().optional(),
+    grantRules: z.array(z.lazy(() => marshalGrantRuleSchema)).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    etag: d.etag,
+    grant_rules: d.grantRules,
   }));
 
 export const marshalRuleSetUpdateRequestSchema: z.ZodType = z
@@ -974,3 +1912,519 @@ export const marshalUpdateWorkspacePermissionAssignmentRequestSchema: z.ZodType 
       principal_id: d.principalId,
       permissions: d.permissions,
     }));
+
+export const marshalWorkspacePermissionAssignmentOutputSchema: z.ZodType = z
+  .object({
+    principal: z.lazy(() => marshalPrincipalOutputSchema).optional(),
+    permissions: z.array(z.string()).optional(),
+    error: z.string().optional(),
+  })
+  .transform(d => ({
+    principal: d.principal,
+    permissions: d.permissions,
+    error: d.error,
+  }));
+
+/** Converts AccessControlRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccessControlRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccessControlRequest): string =>
+    jsonBigint.stringify(marshalAccessControlRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccessControlRequest =>
+    unmarshalAccessControlRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts AccessControlResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccessControlResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccessControlResponse): string =>
+    jsonBigint.stringify(marshalAccessControlResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccessControlResponse =>
+    unmarshalAccessControlResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Actor messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Actor = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Actor): string =>
+    jsonBigint.stringify(marshalActorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Actor =>
+    unmarshalActorSchema.parse(parseJson(json)),
+};
+
+/** Converts CheckPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CheckPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CheckPolicyRequest): string =>
+    jsonBigint.stringify(marshalCheckPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CheckPolicyRequest =>
+    unmarshalCheckPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CheckPolicyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CheckPolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CheckPolicyResponse): string =>
+    jsonBigint.stringify(marshalCheckPolicyResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CheckPolicyResponse =>
+    unmarshalCheckPolicyResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ConsistencyToken messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ConsistencyToken = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ConsistencyToken): string =>
+    jsonBigint.stringify(marshalConsistencyTokenSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ConsistencyToken =>
+    unmarshalConsistencyTokenSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateRestrictedSharingGroupRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRestrictedSharingGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRestrictedSharingGroupRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateRestrictedSharingGroupRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateRestrictedSharingGroupRequest =>
+    unmarshalCreateRestrictedSharingGroupRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRestrictedSharingGroupRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRestrictedSharingGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRestrictedSharingGroupRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteRestrictedSharingGroupRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRestrictedSharingGroupRequest =>
+    unmarshalDeleteRestrictedSharingGroupRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteWorkspacePermissionAssignmentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteWorkspacePermissionAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteWorkspacePermissionAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteWorkspacePermissionAssignmentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteWorkspacePermissionAssignmentRequest =>
+    unmarshalDeleteWorkspacePermissionAssignmentRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DeleteWorkspacePermissionAssignmentResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteWorkspacePermissionAssignmentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteWorkspacePermissionAssignmentResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteWorkspacePermissionAssignmentResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteWorkspacePermissionAssignmentResponse =>
+    unmarshalDeleteWorkspacePermissionAssignmentResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GetObjectPermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetObjectPermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetObjectPermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalGetObjectPermissionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetObjectPermissionsRequest =>
+    unmarshalGetObjectPermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRestrictedSharingGroupRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRestrictedSharingGroupRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRestrictedSharingGroupRequest): string =>
+    jsonBigint.stringify(
+      marshalGetRestrictedSharingGroupRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRestrictedSharingGroupRequest =>
+    unmarshalGetRestrictedSharingGroupRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRuleSetRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRuleSetRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRuleSetRequest): string =>
+    jsonBigint.stringify(marshalGetRuleSetRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRuleSetRequest =>
+    unmarshalGetRuleSetRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GrantRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GrantRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GrantRule): string =>
+    jsonBigint.stringify(marshalGrantRuleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GrantRule =>
+    unmarshalGrantRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAssignableRolesForResourceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAssignableRolesForResourceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAssignableRolesForResourceRequest): string =>
+    jsonBigint.stringify(
+      marshalListAssignableRolesForResourceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAssignableRolesForResourceRequest =>
+    unmarshalListAssignableRolesForResourceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAssignableRolesForResourceResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAssignableRolesForResourceResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAssignableRolesForResourceResponse): string =>
+    jsonBigint.stringify(
+      marshalListAssignableRolesForResourceResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAssignableRolesForResourceResponse =>
+    unmarshalListAssignableRolesForResourceResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListPermissionLevelsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPermissionLevelsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPermissionLevelsRequest): string =>
+    jsonBigint.stringify(
+      marshalListPermissionLevelsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPermissionLevelsRequest =>
+    unmarshalListPermissionLevelsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPermissionLevelsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPermissionLevelsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPermissionLevelsResponse): string =>
+    jsonBigint.stringify(
+      marshalListPermissionLevelsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPermissionLevelsResponse =>
+    unmarshalListPermissionLevelsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRestrictedSharingGroupsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRestrictedSharingGroupsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRestrictedSharingGroupsRequest): string =>
+    jsonBigint.stringify(
+      marshalListRestrictedSharingGroupsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRestrictedSharingGroupsRequest =>
+    unmarshalListRestrictedSharingGroupsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRestrictedSharingGroupsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRestrictedSharingGroupsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRestrictedSharingGroupsResponse): string =>
+    jsonBigint.stringify(
+      marshalListRestrictedSharingGroupsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRestrictedSharingGroupsResponse =>
+    unmarshalListRestrictedSharingGroupsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListWorkspacePermissionAssignmentsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspacePermissionAssignmentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspacePermissionAssignmentsRequest): string =>
+    jsonBigint.stringify(
+      marshalListWorkspacePermissionAssignmentsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspacePermissionAssignmentsRequest =>
+    unmarshalListWorkspacePermissionAssignmentsRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListWorkspacePermissionAssignmentsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspacePermissionAssignmentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspacePermissionAssignmentsResponse): string =>
+    jsonBigint.stringify(
+      marshalListWorkspacePermissionAssignmentsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspacePermissionAssignmentsResponse =>
+    unmarshalListWorkspacePermissionAssignmentsResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListWorkspacePermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspacePermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspacePermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListWorkspacePermissionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspacePermissionsRequest =>
+    unmarshalListWorkspacePermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListWorkspacePermissionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspacePermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspacePermissionsResponse): string =>
+    jsonBigint.stringify(
+      marshalListWorkspacePermissionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspacePermissionsResponse =>
+    unmarshalListWorkspacePermissionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts MigratePermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MigratePermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MigratePermissionsRequest): string =>
+    jsonBigint.stringify(marshalMigratePermissionsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MigratePermissionsRequest =>
+    unmarshalMigratePermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts MigratePermissionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MigratePermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MigratePermissionsResponse): string =>
+    jsonBigint.stringify(
+      marshalMigratePermissionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MigratePermissionsResponse =>
+    unmarshalMigratePermissionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Permission messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Permission = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Permission): string =>
+    jsonBigint.stringify(marshalPermissionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Permission =>
+    unmarshalPermissionSchema.parse(parseJson(json)),
+};
+
+/** Converts PermissionOutput messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PermissionOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PermissionOutput): string =>
+    jsonBigint.stringify(marshalPermissionOutputSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PermissionOutput =>
+    unmarshalPermissionOutputSchema.parse(parseJson(json)),
+};
+
+/** Converts PermissionsDescription messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PermissionsDescription = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PermissionsDescription): string =>
+    jsonBigint.stringify(marshalPermissionsDescriptionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PermissionsDescription =>
+    unmarshalPermissionsDescriptionSchema.parse(parseJson(json)),
+};
+
+/** Converts PermissionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PermissionsResponse): string =>
+    jsonBigint.stringify(marshalPermissionsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PermissionsResponse =>
+    unmarshalPermissionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts PrincipalOutput messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrincipalOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrincipalOutput): string =>
+    jsonBigint.stringify(marshalPrincipalOutputSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrincipalOutput =>
+    unmarshalPrincipalOutputSchema.parse(parseJson(json)),
+};
+
+/** Converts ResourceInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResourceInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResourceInfo): string =>
+    jsonBigint.stringify(marshalResourceInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResourceInfo =>
+    unmarshalResourceInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts RestrictedSharingGroup messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestrictedSharingGroup = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestrictedSharingGroup): string =>
+    jsonBigint.stringify(marshalRestrictedSharingGroupSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RestrictedSharingGroup =>
+    unmarshalRestrictedSharingGroupSchema.parse(parseJson(json)),
+};
+
+/** Converts Role messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Role = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Role): string =>
+    jsonBigint.stringify(marshalRoleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Role => unmarshalRoleSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleSet messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleSet = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleSet): string =>
+    jsonBigint.stringify(marshalRuleSetSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleSet =>
+    unmarshalRuleSetSchema.parse(parseJson(json)),
+};
+
+/** Converts RuleSetUpdateRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RuleSetUpdateRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RuleSetUpdateRequest): string =>
+    jsonBigint.stringify(marshalRuleSetUpdateRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RuleSetUpdateRequest =>
+    unmarshalRuleSetUpdateRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts SetObjectPermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetObjectPermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetObjectPermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalSetObjectPermissionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SetObjectPermissionsRequest =>
+    unmarshalSetObjectPermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateObjectPermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateObjectPermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateObjectPermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateObjectPermissionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateObjectPermissionsRequest =>
+    unmarshalUpdateObjectPermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRuleSetRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRuleSetRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRuleSetRequest): string =>
+    jsonBigint.stringify(marshalUpdateRuleSetRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRuleSetRequest =>
+    unmarshalUpdateRuleSetRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateWorkspacePermissionAssignmentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateWorkspacePermissionAssignmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateWorkspacePermissionAssignmentRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateWorkspacePermissionAssignmentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateWorkspacePermissionAssignmentRequest =>
+    unmarshalUpdateWorkspacePermissionAssignmentRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts WorkspacePermissionAssignmentOutput messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspacePermissionAssignmentOutput = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspacePermissionAssignmentOutput): string =>
+    jsonBigint.stringify(
+      marshalWorkspacePermissionAssignmentOutputSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WorkspacePermissionAssignmentOutput =>
+    unmarshalWorkspacePermissionAssignmentOutputSchema.parse(parseJson(json)),
+};

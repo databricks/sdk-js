@@ -20,9 +20,6 @@ export {
   AccountPatchSchema_PatchSchema,
   ListSort_Order,
   PasswordPermission_Level,
-} from './model';
-
-export type {
   AccountComplexValue,
   AccountGetSortOrder,
   AccountGroup,

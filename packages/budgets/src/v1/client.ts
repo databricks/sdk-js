@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -65,6 +66,7 @@ export class BudgetsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -82,8 +84,11 @@ export class BudgetsClient {
     req: CreateBudgetConfigurationRequest,
     options?: CallOptions
   ): Promise<CreateBudgetConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.budget?.accountId ?? accountId ?? ''}/budgets`;
+    if (req.budget?.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.budget?.accountId ?? accountId ?? '')}/budgets`;
     const body = marshalRequest(
       req,
       marshalCreateBudgetConfigurationRequestSchema
@@ -102,7 +107,7 @@ export class BudgetsClient {
         unmarshalCreateBudgetConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -114,8 +119,14 @@ export class BudgetsClient {
     req: DeleteBudgetConfigurationRequest,
     options?: CallOptions
   ): Promise<DeleteBudgetConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budgets/${req.budgetId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.budgetId === undefined) {
+      throw new Error('path parameter "budget_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budgets/${encodePathVariable(req.budgetId)}`;
     let resp: DeleteBudgetConfigurationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -130,7 +141,7 @@ export class BudgetsClient {
         unmarshalDeleteBudgetConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -142,8 +153,14 @@ export class BudgetsClient {
     req: GetBudgetConfigurationRequest,
     options?: CallOptions
   ): Promise<GetBudgetConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budgets/${req.budgetId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.budgetId === undefined) {
+      throw new Error('path parameter "budget_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budgets/${encodePathVariable(req.budgetId)}`;
     let resp: GetBudgetConfigurationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -158,7 +175,7 @@ export class BudgetsClient {
         unmarshalGetBudgetConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -175,8 +192,11 @@ export class BudgetsClient {
     req: GetBudgetSpendStatusRequest,
     options?: CallOptions
   ): Promise<BudgetSpendStatus> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.name)}`;
     let resp: BudgetSpendStatus | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -191,7 +211,7 @@ export class BudgetsClient {
       });
       resp = parseResponse(respBody, unmarshalBudgetSpendStatusSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -203,12 +223,16 @@ export class BudgetsClient {
     req: ListBudgetConfigurationsRequest,
     options?: CallOptions
   ): Promise<ListBudgetConfigurationsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.accountId ?? accountId ?? ''}/budgets`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/budgets`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListBudgetConfigurationsResponse | undefined;
@@ -225,7 +249,7 @@ export class BudgetsClient {
         unmarshalListBudgetConfigurationsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -260,8 +284,11 @@ export class BudgetsClient {
     req: ListBudgetSpendStatusesRequest,
     options?: CallOptions
   ): Promise<ListBudgetSpendStatusesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/${req.parent ?? ''}/budget-spend-statuses`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/${encodePathVariable(req.parent)}/budget-spend-statuses`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -272,6 +299,7 @@ export class BudgetsClient {
     if (req.filter !== undefined) {
       params.append('filter', req.filter);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListBudgetSpendStatusesResponse | undefined;
@@ -291,7 +319,7 @@ export class BudgetsClient {
         unmarshalListBudgetSpendStatusesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -303,8 +331,14 @@ export class BudgetsClient {
     req: UpdateBudgetConfigurationRequest,
     options?: CallOptions
   ): Promise<UpdateBudgetConfigurationResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/accounts/${req.budget?.accountId ?? accountId ?? ''}/budgets/${req.budgetId ?? ''}`;
+    if (req.budget?.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.budgetId === undefined) {
+      throw new Error('path parameter "budget_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/accounts/${encodePathVariable(req.budget?.accountId ?? accountId ?? '')}/budgets/${encodePathVariable(req.budgetId)}`;
     const body = marshalRequest(
       req,
       marshalUpdateBudgetConfigurationRequestSchema
@@ -323,7 +357,7 @@ export class BudgetsClient {
         unmarshalUpdateBudgetConfigurationResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

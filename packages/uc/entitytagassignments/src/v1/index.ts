@@ -6,9 +6,8 @@
 
 export {EntityTagAssignmentsClient} from './client';
 
-export {TagAssignmentSourceType} from './model';
-
-export type {
+export {
+  TagAssignmentSourceType,
   CreateEntityTagAssignmentRequest,
   DeleteEntityTagAssignmentRequest,
   EntityTagAssignment,

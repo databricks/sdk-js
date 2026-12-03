@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -54,6 +55,7 @@ export class VolumesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -90,7 +92,7 @@ export class VolumesClient {
     req: CreateVolumeRequest,
     options?: CallOptions
   ): Promise<VolumeInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/volumes`;
     const body = marshalRequest(req, marshalCreateVolumeRequestSchema);
     let resp: VolumeInfo | undefined;
@@ -107,7 +109,7 @@ export class VolumesClient {
       });
       resp = parseResponse(respBody, unmarshalVolumeInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -125,8 +127,11 @@ export class VolumesClient {
     req: DeleteVolumeRequest,
     options?: CallOptions
   ): Promise<DeleteVolumeResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/volumes/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/volumes/${encodePathVariable(req.fullNameArg)}`;
     let resp: DeleteVolumeResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -141,7 +146,7 @@ export class VolumesClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteVolumeResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -160,12 +165,16 @@ export class VolumesClient {
     req: GetVolumeRequest,
     options?: CallOptions
   ): Promise<VolumeInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/volumes/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/volumes/${encodePathVariable(req.fullNameArg)}`;
     const params = new URLSearchParams();
     if (req.includeBrowse !== undefined) {
       params.append('include_browse', String(req.includeBrowse));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: VolumeInfo | undefined;
@@ -182,7 +191,7 @@ export class VolumesClient {
       });
       resp = parseResponse(respBody, unmarshalVolumeInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -209,7 +218,7 @@ export class VolumesClient {
     req: ListVolumesRequest,
     options?: CallOptions
   ): Promise<ListVolumesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/volumes`;
     const params = new URLSearchParams();
     if (req.catalogName !== undefined) {
@@ -227,6 +236,7 @@ export class VolumesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListVolumesResponse | undefined;
@@ -243,7 +253,7 @@ export class VolumesClient {
       });
       resp = parseResponse(respBody, unmarshalListVolumesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -280,8 +290,11 @@ export class VolumesClient {
     req: UpdateVolumeRequest,
     options?: CallOptions
   ): Promise<VolumeInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/volumes/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/volumes/${encodePathVariable(req.fullNameArg)}`;
     const body = marshalRequest(req, marshalUpdateVolumeRequestSchema);
     let resp: VolumeInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -297,7 +310,7 @@ export class VolumesClient {
       });
       resp = parseResponse(respBody, unmarshalVolumeInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

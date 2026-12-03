@@ -6,9 +6,8 @@
 
 export {OAuthClient} from './client';
 
-export {ExchangeTokenType} from './model';
-
-export type {
+export {
+  ExchangeTokenType,
   CreateCustomOAuthAppIntegrationRequest,
   CreatePublishedOAuthAppIntegrationRequest,
   CreatePublishedOAuthAppIntegrationResponse,

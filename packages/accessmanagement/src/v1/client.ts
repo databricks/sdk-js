@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -92,6 +93,7 @@ export class AccessManagementClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -109,8 +111,11 @@ export class AccessManagementClient {
     req: DeleteWorkspacePermissionAssignmentRequest,
     options?: CallOptions
   ): Promise<DeleteWorkspacePermissionAssignmentResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments/principals/${String(req.principalId ?? '')}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments/principals/${String(req.principalId ?? '')}`;
     let resp: DeleteWorkspacePermissionAssignmentResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -125,7 +130,7 @@ export class AccessManagementClient {
         unmarshalDeleteWorkspacePermissionAssignmentResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -137,8 +142,11 @@ export class AccessManagementClient {
     req: ListWorkspacePermissionAssignmentsRequest,
     options?: CallOptions
   ): Promise<ListWorkspacePermissionAssignmentsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments`;
     let resp: ListWorkspacePermissionAssignmentsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -153,7 +161,7 @@ export class AccessManagementClient {
         unmarshalListWorkspacePermissionAssignmentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -165,8 +173,11 @@ export class AccessManagementClient {
     req: ListWorkspacePermissionsRequest,
     options?: CallOptions
   ): Promise<ListWorkspacePermissionsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments/permissions`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments/permissions`;
     let resp: ListWorkspacePermissionsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -181,7 +192,7 @@ export class AccessManagementClient {
         unmarshalListWorkspacePermissionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -193,8 +204,11 @@ export class AccessManagementClient {
     req: UpdateWorkspacePermissionAssignmentRequest,
     options?: CallOptions
   ): Promise<WorkspacePermissionAssignmentOutput> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments/principals/${String(req.principalId ?? '')}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments/principals/${String(req.principalId ?? '')}`;
     const body = marshalRequest(
       req,
       marshalUpdateWorkspacePermissionAssignmentRequestSchema
@@ -213,7 +227,7 @@ export class AccessManagementClient {
         unmarshalWorkspacePermissionAssignmentOutputSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -228,8 +242,11 @@ export class AccessManagementClient {
     req: GetRuleSetRequest,
     options?: CallOptions
   ): Promise<RuleSet> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/accounts/${req.accountId ?? accountId ?? ''}/access-control/rule-sets`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/access-control/rule-sets`;
     const params = new URLSearchParams();
     if (req.name !== undefined) {
       params.append('name', req.name);
@@ -237,6 +254,7 @@ export class AccessManagementClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: RuleSet | undefined;
@@ -250,7 +268,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalRuleSetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -265,7 +283,7 @@ export class AccessManagementClient {
     req: GetRuleSetRequest,
     options?: CallOptions
   ): Promise<RuleSet> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/accounts/access-control/rule-sets`;
     const params = new URLSearchParams();
     if (req.accountId !== undefined) {
@@ -277,6 +295,7 @@ export class AccessManagementClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: RuleSet | undefined;
@@ -293,7 +312,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalRuleSetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -308,12 +327,16 @@ export class AccessManagementClient {
     req: ListAssignableRolesForResourceRequest,
     options?: CallOptions
   ): Promise<ListAssignableRolesForResourceResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/accounts/${req.accountId ?? accountId ?? ''}/access-control/assignable-roles`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/access-control/assignable-roles`;
     const params = new URLSearchParams();
     if (req.resource !== undefined) {
       params.append('resource', req.resource);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAssignableRolesForResourceResponse | undefined;
@@ -330,7 +353,7 @@ export class AccessManagementClient {
         unmarshalListAssignableRolesForResourceResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -345,7 +368,7 @@ export class AccessManagementClient {
     req: ListAssignableRolesForResourceRequest,
     options?: CallOptions
   ): Promise<ListAssignableRolesForResourceResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/accounts/access-control/assignable-roles`;
     const params = new URLSearchParams();
     if (req.accountId !== undefined) {
@@ -354,6 +377,7 @@ export class AccessManagementClient {
     if (req.resource !== undefined) {
       params.append('resource', req.resource);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAssignableRolesForResourceResponse | undefined;
@@ -373,7 +397,7 @@ export class AccessManagementClient {
         unmarshalListAssignableRolesForResourceResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -388,8 +412,11 @@ export class AccessManagementClient {
     req: UpdateRuleSetRequest,
     options?: CallOptions
   ): Promise<RuleSet> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/preview/accounts/${req.accountId ?? accountId ?? ''}/access-control/rule-sets`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/preview/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/access-control/rule-sets`;
     const body = marshalRequest(req, marshalUpdateRuleSetRequestSchema);
     let resp: RuleSet | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -402,7 +429,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalRuleSetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -417,7 +444,7 @@ export class AccessManagementClient {
     req: UpdateRuleSetRequest,
     options?: CallOptions
   ): Promise<RuleSet> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/accounts/access-control/rule-sets`;
     const body = marshalRequest(req, marshalUpdateRuleSetRequestSchema);
     let resp: RuleSet | undefined;
@@ -434,7 +461,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalRuleSetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -449,7 +476,7 @@ export class AccessManagementClient {
     req: CreateRestrictedSharingGroupRequest,
     options?: CallOptions
   ): Promise<RestrictedSharingGroup> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/access-control/restricted-sharing-groups`;
     const params = new URLSearchParams();
     if (req.restrictedSharingGroupId !== undefined) {
@@ -458,12 +485,16 @@ export class AccessManagementClient {
         req.restrictedSharingGroupId
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.restrictedSharingGroup,
-      marshalRestrictedSharingGroupSchema
-    );
+    const body =
+      req.restrictedSharingGroup === undefined
+        ? 'null'
+        : marshalRequest(
+            req.restrictedSharingGroup,
+            marshalRestrictedSharingGroupSchema
+          );
     let resp: RestrictedSharingGroup | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -484,7 +515,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalRestrictedSharingGroupSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -499,8 +530,11 @@ export class AccessManagementClient {
     req: DeleteRestrictedSharingGroupRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/access-control/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/access-control/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -513,7 +547,7 @@ export class AccessManagementClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -524,8 +558,11 @@ export class AccessManagementClient {
     req: GetRestrictedSharingGroupRequest,
     options?: CallOptions
   ): Promise<RestrictedSharingGroup> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/access-control/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/access-control/${encodePathVariable(req.name)}`;
     let resp: RestrictedSharingGroup | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -540,7 +577,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalRestrictedSharingGroupSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -555,7 +592,7 @@ export class AccessManagementClient {
     req: ListRestrictedSharingGroupsRequest,
     options?: CallOptions
   ): Promise<ListRestrictedSharingGroupsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/access-control/restricted-sharing-groups`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -564,6 +601,7 @@ export class AccessManagementClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListRestrictedSharingGroupsResponse | undefined;
@@ -583,7 +621,7 @@ export class AccessManagementClient {
         unmarshalListRestrictedSharingGroupsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -612,7 +650,7 @@ export class AccessManagementClient {
     req: MigratePermissionsRequest,
     options?: CallOptions
   ): Promise<MigratePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/permissionmigration`;
     const body = marshalRequest(req, marshalMigratePermissionsRequestSchema);
     let resp: MigratePermissionsResponse | undefined;
@@ -629,7 +667,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalMigratePermissionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -641,8 +679,8 @@ export class AccessManagementClient {
     req: GetObjectPermissionsRequest,
     options?: CallOptions
   ): Promise<PermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/permissions/${req.requestObjectType ?? ''}/${req.requestObjectId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/permissions/${encodePathVariable(req.requestObjectType ?? '')}/${encodePathVariable(req.requestObjectId ?? '')}`;
     let resp: PermissionsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -657,7 +695,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalPermissionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -669,8 +707,8 @@ export class AccessManagementClient {
     req: ListPermissionLevelsRequest,
     options?: CallOptions
   ): Promise<ListPermissionLevelsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/permissions/${req.requestObjectType ?? ''}/${req.requestObjectId ?? ''}/permissionLevels`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/permissions/${encodePathVariable(req.requestObjectType ?? '')}/${encodePathVariable(req.requestObjectId ?? '')}/permissionLevels`;
     let resp: ListPermissionLevelsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -688,7 +726,7 @@ export class AccessManagementClient {
         unmarshalListPermissionLevelsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -700,8 +738,8 @@ export class AccessManagementClient {
     req: SetObjectPermissionsRequest,
     options?: CallOptions
   ): Promise<PermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/permissions/${req.requestObjectType ?? ''}/${req.requestObjectId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/permissions/${encodePathVariable(req.requestObjectType ?? '')}/${encodePathVariable(req.requestObjectId ?? '')}`;
     const body = marshalRequest(req, marshalSetObjectPermissionsRequestSchema);
     let resp: PermissionsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -717,7 +755,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalPermissionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -729,8 +767,8 @@ export class AccessManagementClient {
     req: UpdateObjectPermissionsRequest,
     options?: CallOptions
   ): Promise<PermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/permissions/${req.requestObjectType ?? ''}/${req.requestObjectId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/permissions/${encodePathVariable(req.requestObjectType ?? '')}/${encodePathVariable(req.requestObjectId ?? '')}`;
     const body = marshalRequest(
       req,
       marshalUpdateObjectPermissionsRequestSchema
@@ -749,7 +787,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalPermissionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -761,7 +799,7 @@ export class AccessManagementClient {
     req: CheckPolicyRequest,
     options?: CallOptions
   ): Promise<CheckPolicyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/access-control/check-policy-v2`;
     const params = new URLSearchParams();
     if (req.actor !== undefined) {
@@ -790,6 +828,7 @@ export class AccessManagementClient {
         params
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: CheckPolicyResponse | undefined;
@@ -806,7 +845,7 @@ export class AccessManagementClient {
       });
       resp = parseResponse(respBody, unmarshalCheckPolicyResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

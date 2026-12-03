@@ -6,7 +6,7 @@
 
 export {SystemSchemasClient} from './client';
 
-export type {
+export {
   DisableSystemSchemaRequest,
   DisableSystemSchemaResponse,
   EnableSystemSchemaRequest,

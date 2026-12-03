@@ -2,7 +2,50 @@
 
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const DestinationType = {
@@ -280,18 +323,28 @@ export const unmarshalAccessRequestDestinationsSchema: z.ZodType<AccessRequestDe
     .object({
       destinations: z
         .array(z.lazy(() => unmarshalNotificationDestinationSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       securable: z
         .lazy(() => unmarshalSecurableSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      are_any_destinations_hidden: z.boolean().optional(),
+      are_any_destinations_hidden: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       destination_source_securable: z
         .lazy(() => unmarshalSecurableSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      securable_type: z.string().optional(),
-      full_name: z.string().optional(),
+      securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       url_configuration: z
         .lazy(() => unmarshalUrlConfigurationSchema)
         .nullish()
@@ -307,15 +360,50 @@ export const unmarshalAccessRequestDestinationsSchema: z.ZodType<AccessRequestDe
       urlConfiguration: d.url_configuration,
     }));
 
+export const unmarshalBatchCreateAccessRequestsRequestSchema: z.ZodType<BatchCreateAccessRequestsRequest> =
+  z
+    .object({
+      requests: z
+        .array(z.lazy(() => unmarshalCreateAccessRequestSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      requests: d.requests,
+    }));
+
 export const unmarshalBatchCreateAccessRequestsResponseSchema: z.ZodType<BatchCreateAccessRequestsResponse> =
   z
     .object({
       responses: z
         .array(z.lazy(() => unmarshalCreateAccessRequestResponseSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       responses: d.responses,
+    }));
+
+export const unmarshalCreateAccessRequestSchema: z.ZodType<CreateAccessRequest> =
+  z
+    .object({
+      behalf_of: z
+        .lazy(() => unmarshalPrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      securable_permissions: z
+        .array(z.lazy(() => unmarshalSecurablePermissionsSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      behalfOf: d.behalf_of,
+      comment: d.comment,
+      securablePermissions: d.securable_permissions,
     }));
 
 export const unmarshalCreateAccessRequestResponseSchema: z.ZodType<CreateAccessRequestResponse> =
@@ -327,19 +415,46 @@ export const unmarshalCreateAccessRequestResponseSchema: z.ZodType<CreateAccessR
         .transform(v => v ?? undefined),
       request_destinations: z
         .array(z.lazy(() => unmarshalAccessRequestDestinationsSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       behalfOf: d.behalf_of,
       requestDestinations: d.request_destinations,
     }));
 
+export const unmarshalGetAccessRequestDestinationsRequestSchema: z.ZodType<GetAccessRequestDestinationsRequest> =
+  z
+    .object({
+      securable_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      securableType: d.securable_type,
+      fullName: d.full_name,
+    }));
+
 export const unmarshalNotificationDestinationSchema: z.ZodType<NotificationDestination> =
   z
     .object({
-      destination_id: z.string().optional(),
-      destination_type: z.string().optional(),
-      special_destination: z.string().optional(),
+      destination_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      special_destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destinationId: d.destination_id,
@@ -349,8 +464,14 @@ export const unmarshalNotificationDestinationSchema: z.ZodType<NotificationDesti
 
 export const unmarshalPrincipalSchema: z.ZodType<Principal> = z
   .object({
-    id: z.string().optional(),
-    principal_type: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    principal_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -359,9 +480,18 @@ export const unmarshalPrincipalSchema: z.ZodType<Principal> = z
 
 export const unmarshalSecurableSchema: z.ZodType<Securable> = z
   .object({
-    type: z.string().optional(),
-    full_name: z.string().optional(),
-    provider_share: z.string().optional(),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    provider_share: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     type: d.type,
@@ -369,11 +499,61 @@ export const unmarshalSecurableSchema: z.ZodType<Securable> = z
     providerShare: d.provider_share,
   }));
 
+export const unmarshalSecurablePermissionsSchema: z.ZodType<SecurablePermissions> =
+  z
+    .object({
+      securable: z
+        .lazy(() => unmarshalSecurableSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      permissions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      securable: d.securable,
+      permissions: d.permissions,
+    }));
+
+export const unmarshalUpdateAccessRequestDestinationsRequestSchema: z.ZodType<UpdateAccessRequestDestinationsRequest> =
+  z
+    .object({
+      access_request_destinations: z
+        .lazy(() => unmarshalAccessRequestDestinationsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<AccessRequestDestinations>(
+            s,
+            accessRequestDestinationsFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accessRequestDestinations: d.access_request_destinations,
+      updateMask: d.update_mask,
+    }));
+
 export const unmarshalUrlConfigurationSchema: z.ZodType<UrlConfiguration> = z
   .object({
-    redirect_url: z.string().optional(),
-    dynamic_url: z.string().optional(),
-    syntax_version: z.number().optional(),
+    redirect_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dynamic_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    syntax_version: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     redirectUrl: d.redirect_url,
@@ -413,6 +593,16 @@ export const marshalBatchCreateAccessRequestsRequestSchema: z.ZodType = z
     requests: d.requests,
   }));
 
+export const marshalBatchCreateAccessRequestsResponseSchema: z.ZodType = z
+  .object({
+    responses: z
+      .array(z.lazy(() => marshalCreateAccessRequestResponseSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    responses: d.responses,
+  }));
+
 export const marshalCreateAccessRequestSchema: z.ZodType = z
   .object({
     behalfOf: z.lazy(() => marshalPrincipalSchema).optional(),
@@ -425,6 +615,28 @@ export const marshalCreateAccessRequestSchema: z.ZodType = z
     behalf_of: d.behalfOf,
     comment: d.comment,
     securable_permissions: d.securablePermissions,
+  }));
+
+export const marshalCreateAccessRequestResponseSchema: z.ZodType = z
+  .object({
+    behalfOf: z.lazy(() => marshalPrincipalSchema).optional(),
+    requestDestinations: z
+      .array(z.lazy(() => marshalAccessRequestDestinationsSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    behalf_of: d.behalfOf,
+    request_destinations: d.requestDestinations,
+  }));
+
+export const marshalGetAccessRequestDestinationsRequestSchema: z.ZodType = z
+  .object({
+    securableType: z.string().optional(),
+    fullName: z.string().optional(),
+  })
+  .transform(d => ({
+    securable_type: d.securableType,
+    full_name: d.fullName,
   }));
 
 export const marshalNotificationDestinationSchema: z.ZodType = z
@@ -471,11 +683,26 @@ export const marshalSecurablePermissionsSchema: z.ZodType = z
     permissions: d.permissions,
   }));
 
+export const marshalUpdateAccessRequestDestinationsRequestSchema: z.ZodType = z
+  .object({
+    accessRequestDestinations: z
+      .lazy(() => marshalAccessRequestDestinationsSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    access_request_destinations: d.accessRequestDestinations,
+    update_mask: d.updateMask,
+  }));
+
 export const marshalUrlConfigurationSchema: z.ZodType = z
   .object({
     redirectUrl: z.string().optional(),
     dynamicUrl: z.string().optional(),
-    syntaxVersion: z.number().optional(),
+    syntaxVersion: z.number().int().optional(),
   })
   .transform(d => ({
     redirect_url: d.redirectUrl,
@@ -518,4 +745,177 @@ const urlConfigurationFieldMaskSchema: FieldMaskSchema = {
   dynamicUrl: {wire: 'dynamic_url'},
   redirectUrl: {wire: 'redirect_url'},
   syntaxVersion: {wire: 'syntax_version'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AccessRequestDestinations messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccessRequestDestinations = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccessRequestDestinations): string =>
+    jsonBigint.stringify(marshalAccessRequestDestinationsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccessRequestDestinations =>
+    unmarshalAccessRequestDestinationsSchema.parse(parseJson(json)),
+};
+
+/** Converts BatchCreateAccessRequestsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BatchCreateAccessRequestsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BatchCreateAccessRequestsRequest): string =>
+    jsonBigint.stringify(
+      marshalBatchCreateAccessRequestsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BatchCreateAccessRequestsRequest =>
+    unmarshalBatchCreateAccessRequestsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts BatchCreateAccessRequestsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BatchCreateAccessRequestsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BatchCreateAccessRequestsResponse): string =>
+    jsonBigint.stringify(
+      marshalBatchCreateAccessRequestsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BatchCreateAccessRequestsResponse =>
+    unmarshalBatchCreateAccessRequestsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAccessRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAccessRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAccessRequest): string =>
+    jsonBigint.stringify(marshalCreateAccessRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAccessRequest =>
+    unmarshalCreateAccessRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAccessRequestResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAccessRequestResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAccessRequestResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateAccessRequestResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAccessRequestResponse =>
+    unmarshalCreateAccessRequestResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAccessRequestDestinationsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAccessRequestDestinationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAccessRequestDestinationsRequest): string =>
+    jsonBigint.stringify(
+      marshalGetAccessRequestDestinationsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAccessRequestDestinationsRequest =>
+    unmarshalGetAccessRequestDestinationsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts NotificationDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotificationDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotificationDestination): string =>
+    jsonBigint.stringify(marshalNotificationDestinationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NotificationDestination =>
+    unmarshalNotificationDestinationSchema.parse(parseJson(json)),
+};
+
+/** Converts Principal messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Principal = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Principal): string =>
+    jsonBigint.stringify(marshalPrincipalSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Principal =>
+    unmarshalPrincipalSchema.parse(parseJson(json)),
+};
+
+/** Converts Securable messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Securable = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Securable): string =>
+    jsonBigint.stringify(marshalSecurableSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Securable =>
+    unmarshalSecurableSchema.parse(parseJson(json)),
+};
+
+/** Converts SecurablePermissions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SecurablePermissions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SecurablePermissions): string =>
+    jsonBigint.stringify(marshalSecurablePermissionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SecurablePermissions =>
+    unmarshalSecurablePermissionsSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAccessRequestDestinationsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAccessRequestDestinationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAccessRequestDestinationsRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateAccessRequestDestinationsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAccessRequestDestinationsRequest =>
+    unmarshalUpdateAccessRequestDestinationsRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts UrlConfiguration messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UrlConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UrlConfiguration): string =>
+    jsonBigint.stringify(marshalUrlConfigurationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UrlConfiguration =>
+    unmarshalUrlConfigurationSchema.parse(parseJson(json)),
 };

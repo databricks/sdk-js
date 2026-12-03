@@ -29,9 +29,6 @@ export {
   EgressNetworkPolicy_InternetAccessPolicy_RestrictionMode,
   EgressNetworkPolicy_InternetAccessPolicy_StorageDestination_StorageDestinationType,
   PartitionSpecification_Partition_PartitionValue_PartitionValueOp,
-} from './model';
-
-export type {
   CleanRoom,
   CleanRoom_Status,
   CleanRoomAsset,

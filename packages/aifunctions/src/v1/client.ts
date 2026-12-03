@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -69,6 +70,7 @@ export class AiFunctionsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -86,8 +88,11 @@ export class AiFunctionsClient {
     req: CancelBatchRequest,
     options?: CallOptions
   ): Promise<CancelBatchResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-functions/batches/${req.name ?? ''}/cancel`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-functions/batches/${encodePathVariable(req.name)}/cancel`;
     const body = marshalRequest(req, marshalCancelBatchRequestSchema);
     let resp: CancelBatchResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -103,7 +108,7 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalCancelBatchResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -115,9 +120,12 @@ export class AiFunctionsClient {
     req: CreateBatchRequest,
     options?: CallOptions
   ): Promise<Batch> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-functions/batches`;
-    const body = marshalRequest(req.batch, marshalBatchSchema);
+    const body =
+      req.batch === undefined
+        ? 'null'
+        : marshalRequest(req.batch, marshalBatchSchema);
     let resp: Batch | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -132,7 +140,7 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalBatchSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -141,8 +149,11 @@ export class AiFunctionsClient {
 
   /** Gets the latest status and progress of a batch. */
   async getBatch(req: GetBatchRequest, options?: CallOptions): Promise<Batch> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ai-functions/batches/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-functions/batches/${encodePathVariable(req.name)}`;
     let resp: Batch | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -157,7 +168,7 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalBatchSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -169,7 +180,7 @@ export class AiFunctionsClient {
     req: ListBatchesRequest,
     options?: CallOptions
   ): Promise<ListBatchesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-functions/batches`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -178,6 +189,7 @@ export class AiFunctionsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListBatchesResponse | undefined;
@@ -194,7 +206,7 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalListBatchesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -223,7 +235,7 @@ export class AiFunctionsClient {
     req: AiClassifyRequest,
     options?: CallOptions
   ): Promise<AiClassifyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-functions/ai-classify`;
     const body = marshalRequest(req, marshalAiClassifyRequestSchema);
     let resp: AiClassifyResponse | undefined;
@@ -240,19 +252,26 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalAiClassifyResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Turn text and structured data into decisions your application can use. Define questions and criteria to choose an option, estimate a probability, or assign a score given a provided state. The AI Decide REST API has a default rate limit of 1,200 requests per minute per workspace. Contact your account team to request a higher limit. */
+  /**
+   * Turn text and structured data into decisions your application can use. Define questions and criteria to choose an option, estimate a probability, or assign a score given a provided state. The AI Decide REST API has a default rate limit of 1,200 requests per minute per workspace. Contact your account team to request a higher limit.
+   *
+   * > **Note:** The v1 AI Decide syntax supporting strings and objects in `state` and objects
+   * and arrays in `instructions` will no longer be supported starting February 1, 2027. To use
+   * AI Decide, you must set `options.version` to `"2.0"`, pass an array of typed content objects
+   * to `state`, and a nonblank string to `instructions`.
+   */
   async aiDecide(
     req: AiDecideRequest,
     options?: CallOptions
   ): Promise<AiDecideResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-functions/ai-decide`;
     const body = marshalRequest(req, marshalAiDecideRequestSchema);
     let resp: AiDecideResponse | undefined;
@@ -269,7 +288,7 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalAiDecideResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -281,7 +300,7 @@ export class AiFunctionsClient {
     req: AiExtractRequest,
     options?: CallOptions
   ): Promise<AiExtractResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-functions/ai-extract`;
     const body = marshalRequest(req, marshalAiExtractRequestSchema);
     let resp: AiExtractResponse | undefined;
@@ -298,7 +317,7 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalAiExtractResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -310,7 +329,7 @@ export class AiFunctionsClient {
     req: AiParseDocumentRequest,
     options?: CallOptions
   ): Promise<AiParseDocumentResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-functions/ai-parse-document`;
     const body = marshalRequest(req, marshalAiParseDocumentRequestSchema);
     let resp: AiParseDocumentResponse | undefined;
@@ -327,7 +346,7 @@ export class AiFunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalAiParseDocumentResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

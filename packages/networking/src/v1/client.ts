@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -174,6 +175,7 @@ export class NetworkingClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -206,8 +208,11 @@ export class NetworkingClient {
     req: CreateAccountIpAccessListRequest,
     options?: CallOptions
   ): Promise<CreateAccountIpAccessListResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/ip-access-lists`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists`;
     const body = marshalRequest(
       req,
       marshalCreateAccountIpAccessListRequestSchema
@@ -226,7 +231,7 @@ export class NetworkingClient {
         unmarshalCreateAccountIpAccessListResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -238,8 +243,11 @@ export class NetworkingClient {
     req: DeleteAccountIpAccessListRequest,
     options?: CallOptions
   ): Promise<DeleteAccountIpAccessListResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/ip-access-lists/${req.listId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
     let resp: DeleteAccountIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -254,7 +262,7 @@ export class NetworkingClient {
         unmarshalDeleteAccountIpAccessListResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -266,8 +274,11 @@ export class NetworkingClient {
     req: GetAccountIpAccessListRequest,
     options?: CallOptions
   ): Promise<GetAccountIpAccessListResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/ip-access-lists/${req.listId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
     let resp: GetAccountIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -282,7 +293,7 @@ export class NetworkingClient {
         unmarshalGetAccountIpAccessListResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -294,8 +305,11 @@ export class NetworkingClient {
     req: ListAccountIpAccessListsRequest,
     options?: CallOptions
   ): Promise<ListAccountIpAccessListsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/ip-access-lists`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists`;
     let resp: ListAccountIpAccessListsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -310,7 +324,7 @@ export class NetworkingClient {
         unmarshalListAccountIpAccessListsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -334,8 +348,11 @@ export class NetworkingClient {
     req: ReplaceAccountIpAccessListRequest,
     options?: CallOptions
   ): Promise<ReplaceAccountIpAccessListResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/ip-access-lists/${req.listId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
     const body = marshalRequest(
       req,
       marshalReplaceAccountIpAccessListRequestSchema
@@ -354,7 +371,7 @@ export class NetworkingClient {
         unmarshalReplaceAccountIpAccessListResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -381,8 +398,14 @@ export class NetworkingClient {
     req: UpdateAccountIpAccessListRequest,
     options?: CallOptions
   ): Promise<UpdateAccountIpAccessListResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/ip-access-lists/${req.listId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.listId === undefined) {
+      throw new Error('path parameter "list_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists/${encodePathVariable(req.listId)}`;
     const body = marshalRequest(
       req,
       marshalUpdateAccountIpAccessListRequestSchema
@@ -401,7 +424,7 @@ export class NetworkingClient {
         unmarshalUpdateAccountIpAccessListResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -422,9 +445,15 @@ export class NetworkingClient {
     req: CreateEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.parent ?? ''}/endpoints`;
-    const body = marshalRequest(req.endpoint, marshalEndpointSchema);
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.parent)}/endpoints`;
+    const body =
+      req.endpoint === undefined
+        ? 'null'
+        : marshalRequest(req.endpoint, marshalEndpointSchema);
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -439,7 +468,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -455,8 +484,11 @@ export class NetworkingClient {
     req: DeleteEndpointRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -469,7 +501,7 @@ export class NetworkingClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets details of a specific network endpoint. */
@@ -477,8 +509,11 @@ export class NetworkingClient {
     req: GetEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.name)}`;
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -493,7 +528,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -505,8 +540,11 @@ export class NetworkingClient {
     req: ListEndpointsRequest,
     options?: CallOptions
   ): Promise<ListEndpointsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.parent ?? ''}/endpoints`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.parent)}/endpoints`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -514,6 +552,7 @@ export class NetworkingClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListEndpointsResponse | undefined;
@@ -530,7 +569,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalListEndpointsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -572,7 +611,7 @@ export class NetworkingClient {
     req: CreateIpAccessListRequest,
     options?: CallOptions
   ): Promise<CreateIpAccessListResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ip-access-lists`;
     const body = marshalRequest(req, marshalCreateIpAccessListRequestSchema);
     let resp: CreateIpAccessListResponse | undefined;
@@ -589,7 +628,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalCreateIpAccessListResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -601,8 +640,8 @@ export class NetworkingClient {
     req: DeleteIpAccessListRequest,
     options?: CallOptions
   ): Promise<DeleteIpAccessListResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ip-access-lists/${req.listId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
     let resp: DeleteIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -617,7 +656,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteIpAccessListResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -629,8 +668,8 @@ export class NetworkingClient {
     req: GetIpAccessListRequest,
     options?: CallOptions
   ): Promise<GetIpAccessListResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ip-access-lists/${req.listId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
     let resp: GetIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -645,7 +684,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalGetIpAccessListResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -657,7 +696,7 @@ export class NetworkingClient {
     _req: ListIpAccessLists,
     options?: CallOptions
   ): Promise<ListIpAccessListsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ip-access-lists`;
     let resp: ListIpAccessListsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -673,7 +712,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalListIpAccessListsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -698,8 +737,8 @@ export class NetworkingClient {
     req: ReplaceIpAccessListRequest,
     options?: CallOptions
   ): Promise<ReplaceIpAccessListResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ip-access-lists/${req.listId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
     const body = marshalRequest(req, marshalReplaceIpAccessListRequestSchema);
     let resp: ReplaceIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -718,7 +757,7 @@ export class NetworkingClient {
         unmarshalReplaceIpAccessListResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -744,8 +783,11 @@ export class NetworkingClient {
     req: UpdateIpAccessListRequest,
     options?: CallOptions
   ): Promise<UpdateIpAccessListResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/ip-access-lists/${req.listId ?? ''}`;
+    if (req.listId === undefined) {
+      throw new Error('path parameter "list_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ip-access-lists/${encodePathVariable(req.listId)}`;
     const body = marshalRequest(req, marshalUpdateIpAccessListRequestSchema);
     let resp: UpdateIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -761,7 +803,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateIpAccessListResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -783,12 +825,18 @@ export class NetworkingClient {
     req: CreateNetworkConnectivityConfigRequest,
     options?: CallOptions
   ): Promise<NetworkConnectivityConfig> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs`;
-    const body = marshalRequest(
-      req.networkConnectivityConfig,
-      marshalCreateNetworkConnectivityConfigurationSchema
-    );
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs`;
+    const body =
+      req.networkConnectivityConfig === undefined
+        ? 'null'
+        : marshalRequest(
+            req.networkConnectivityConfig,
+            marshalCreateNetworkConnectivityConfigurationSchema
+          );
     let resp: NetworkConnectivityConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -800,7 +848,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNetworkConnectivityConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -812,8 +860,11 @@ export class NetworkingClient {
     req: DeleteNetworkConnectivityConfigRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       const httpReq = buildHttpRequest('DELETE', url, headers, callSignal);
@@ -823,7 +874,7 @@ export class NetworkingClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets a network connectivity configuration. */
@@ -831,8 +882,11 @@ export class NetworkingClient {
     req: GetNetworkConnectivityConfigRequest,
     options?: CallOptions
   ): Promise<NetworkConnectivityConfig> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}`;
     let resp: NetworkConnectivityConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -844,7 +898,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNetworkConnectivityConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -856,12 +910,16 @@ export class NetworkingClient {
     req: ListNetworkConnectivityConfigsRequest,
     options?: CallOptions
   ): Promise<ListNetworkConnectivityConfigsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListNetworkConnectivityConfigsResponse | undefined;
@@ -878,7 +936,7 @@ export class NetworkingClient {
         unmarshalListNetworkConnectivityConfigsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -910,18 +968,25 @@ export class NetworkingClient {
     req: UpdateNetworkConnectivityConfigRequest,
     options?: CallOptions
   ): Promise<NetworkConnectivityConfig> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.networkConnectivityConfig,
-      marshalNetworkConnectivityConfigSchema
-    );
+    const body =
+      req.networkConnectivityConfig === undefined
+        ? 'null'
+        : marshalRequest(
+            req.networkConnectivityConfig,
+            marshalNetworkConnectivityConfigSchema
+          );
     let resp: NetworkConnectivityConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -939,7 +1004,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNetworkConnectivityConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -959,12 +1024,18 @@ export class NetworkingClient {
     req: CreateNccPrivateEndpointRuleRequest,
     options?: CallOptions
   ): Promise<NccPrivateEndpointRule> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}/private-endpoint-rules`;
-    const body = marshalRequest(
-      req.privateEndpointRule,
-      marshalCreatePrivateEndpointRuleSchema
-    );
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}/private-endpoint-rules`;
+    const body =
+      req.privateEndpointRule === undefined
+        ? 'null'
+        : marshalRequest(
+            req.privateEndpointRule,
+            marshalCreatePrivateEndpointRuleSchema
+          );
     let resp: NccPrivateEndpointRule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -976,7 +1047,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNccPrivateEndpointRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -994,8 +1065,11 @@ export class NetworkingClient {
     req: DeleteNccPrivateEndpointRuleRequest,
     options?: CallOptions
   ): Promise<NccPrivateEndpointRule> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}/private-endpoint-rules/${req.privateEndpointRuleId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}/private-endpoint-rules/${encodePathVariable(req.privateEndpointRuleId ?? '')}`;
     let resp: NccPrivateEndpointRule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1007,7 +1081,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNccPrivateEndpointRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1019,8 +1093,11 @@ export class NetworkingClient {
     req: GetNccPrivateEndpointRuleRequest,
     options?: CallOptions
   ): Promise<NccPrivateEndpointRule> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}/private-endpoint-rules/${req.privateEndpointRuleId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}/private-endpoint-rules/${encodePathVariable(req.privateEndpointRuleId ?? '')}`;
     let resp: NccPrivateEndpointRule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1032,7 +1109,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNccPrivateEndpointRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1044,12 +1121,16 @@ export class NetworkingClient {
     req: ListNccPrivateEndpointRulesRequest,
     options?: CallOptions
   ): Promise<ListNccPrivateEndpointRulesResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}/private-endpoint-rules`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}/private-endpoint-rules`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListNccPrivateEndpointRulesResponse | undefined;
@@ -1066,7 +1147,7 @@ export class NetworkingClient {
         unmarshalListNccPrivateEndpointRulesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1095,18 +1176,25 @@ export class NetworkingClient {
     req: UpdateNccPrivateEndpointRuleRequest,
     options?: CallOptions
   ): Promise<NccPrivateEndpointRule> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-connectivity-configs/${req.networkConnectivityConfigId ?? ''}/private-endpoint-rules/${req.privateEndpointRuleId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-connectivity-configs/${encodePathVariable(req.networkConnectivityConfigId ?? '')}/private-endpoint-rules/${encodePathVariable(req.privateEndpointRuleId ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.privateEndpointRule,
-      marshalUpdatePrivateEndpointRuleSchema
-    );
+    const body =
+      req.privateEndpointRule === undefined
+        ? 'null'
+        : marshalRequest(
+            req.privateEndpointRule,
+            marshalUpdatePrivateEndpointRuleSchema
+          );
     let resp: NccPrivateEndpointRule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1124,7 +1212,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNccPrivateEndpointRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1139,12 +1227,15 @@ export class NetworkingClient {
     req: CreateNetworkPolicyRequest,
     options?: CallOptions
   ): Promise<AccountNetworkPolicy> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-policies`;
-    const body = marshalRequest(
-      req.networkPolicy,
-      marshalAccountNetworkPolicySchema
-    );
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-policies`;
+    const body =
+      req.networkPolicy === undefined
+        ? 'null'
+        : marshalRequest(req.networkPolicy, marshalAccountNetworkPolicySchema);
     let resp: AccountNetworkPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1156,7 +1247,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalAccountNetworkPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1168,8 +1259,14 @@ export class NetworkingClient {
     req: DeleteNetworkPolicyRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-policies/${req.networkPolicyId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.networkPolicyId === undefined) {
+      throw new Error('path parameter "network_policy_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-policies/${encodePathVariable(req.networkPolicyId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       const httpReq = buildHttpRequest('DELETE', url, headers, callSignal);
@@ -1179,7 +1276,7 @@ export class NetworkingClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets a network policy. */
@@ -1187,8 +1284,14 @@ export class NetworkingClient {
     req: GetNetworkPolicyRequest,
     options?: CallOptions
   ): Promise<AccountNetworkPolicy> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-policies/${req.networkPolicyId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.networkPolicyId === undefined) {
+      throw new Error('path parameter "network_policy_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-policies/${encodePathVariable(req.networkPolicyId)}`;
     let resp: AccountNetworkPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1200,7 +1303,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalAccountNetworkPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1212,12 +1315,16 @@ export class NetworkingClient {
     req: ListNetworkPoliciesRequest,
     options?: CallOptions
   ): Promise<ListNetworkPoliciesResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-policies`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-policies`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListNetworkPoliciesResponse | undefined;
@@ -1234,7 +1341,7 @@ export class NetworkingClient {
         unmarshalListNetworkPoliciesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1263,12 +1370,18 @@ export class NetworkingClient {
     req: UpdateNetworkPolicyRequest,
     options?: CallOptions
   ): Promise<AccountNetworkPolicy> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/network-policies/${req.networkPolicyId ?? ''}`;
-    const body = marshalRequest(
-      req.networkPolicy,
-      marshalAccountNetworkPolicySchema
-    );
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.networkPolicyId === undefined) {
+      throw new Error('path parameter "network_policy_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/network-policies/${encodePathVariable(req.networkPolicyId)}`;
+    const body =
+      req.networkPolicy === undefined
+        ? 'null'
+        : marshalRequest(req.networkPolicy, marshalAccountNetworkPolicySchema);
     let resp: AccountNetworkPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1280,7 +1393,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalAccountNetworkPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1292,18 +1405,28 @@ export class NetworkingClient {
     req: CreatePrivateNetworkGatewayRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.parent ?? ''}/private-network-gateways`;
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.parent)}/private-network-gateways`;
     const params = new URLSearchParams();
     if (req.requestId !== undefined) {
       params.append('request_id', req.requestId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.privateNetworkGateway,
-      marshalPrivateNetworkGatewaySchema
-    );
+    const body =
+      req.privateNetworkGateway === undefined
+        ? 'null'
+        : marshalRequest(
+            req.privateNetworkGateway,
+            marshalPrivateNetworkGatewaySchema
+          );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1324,7 +1447,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1350,8 +1473,11 @@ export class NetworkingClient {
     req: DeletePrivateNetworkGatewayRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1364,7 +1490,7 @@ export class NetworkingClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Gets a private network gateway. */
@@ -1372,8 +1498,11 @@ export class NetworkingClient {
     req: GetPrivateNetworkGatewayRequest,
     options?: CallOptions
   ): Promise<PrivateNetworkGateway> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.name)}`;
     let resp: PrivateNetworkGateway | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1388,7 +1517,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalPrivateNetworkGatewaySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1400,8 +1529,8 @@ export class NetworkingClient {
     req: GetOperationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.name ?? '')}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1416,7 +1545,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1428,12 +1557,16 @@ export class NetworkingClient {
     req: ListPrivateNetworkGatewaysRequest,
     options?: CallOptions
   ): Promise<ListPrivateNetworkGatewaysResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.parent ?? ''}/private-network-gateways`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.parent)}/private-network-gateways`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPrivateNetworkGatewaysResponse | undefined;
@@ -1453,7 +1586,7 @@ export class NetworkingClient {
         unmarshalListPrivateNetworkGatewaysResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1482,18 +1615,22 @@ export class NetworkingClient {
     req: UpdatePrivateNetworkGatewayRequest,
     options?: CallOptions
   ): Promise<PrivateNetworkGateway> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/networking/v1/${req.privateNetworkGateway?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/networking/v1/${encodePathVariable(req.privateNetworkGateway?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.privateNetworkGateway,
-      marshalPrivateNetworkGatewaySchema
-    );
+    const body =
+      req.privateNetworkGateway === undefined
+        ? 'null'
+        : marshalRequest(
+            req.privateNetworkGateway,
+            marshalPrivateNetworkGatewaySchema
+          );
     let resp: PrivateNetworkGateway | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1514,7 +1651,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalPrivateNetworkGatewaySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1526,8 +1663,11 @@ export class NetworkingClient {
     req: CreateNetworkRequest,
     options?: CallOptions
   ): Promise<Network> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/networks`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/networks`;
     const body = marshalRequest(req, marshalCreateNetworkRequestSchema);
     let resp: Network | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1540,7 +1680,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNetworkSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1557,8 +1697,11 @@ export class NetworkingClient {
     req: CreatePrivateAccessSettingsRequest,
     options?: CallOptions
   ): Promise<PrivateAccessSettings> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/private-access-settings`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/private-access-settings`;
     const body = marshalRequest(
       req,
       marshalCreatePrivateAccessSettingsRequestSchema
@@ -1574,7 +1717,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalPrivateAccessSettingsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1598,8 +1741,11 @@ export class NetworkingClient {
     req: CreateVpcEndpointRequest,
     options?: CallOptions
   ): Promise<VpcEndpoint> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/vpc-endpoints`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/vpc-endpoints`;
     const body = marshalRequest(req, marshalCreateVpcEndpointRequestSchema);
     let resp: VpcEndpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1612,7 +1758,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalVpcEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1628,8 +1774,14 @@ export class NetworkingClient {
     req: DeleteNetworkRequest,
     options?: CallOptions
   ): Promise<Network> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/networks/${req.networkId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.networkId === undefined) {
+      throw new Error('path parameter "network_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/networks/${encodePathVariable(req.networkId)}`;
     let resp: Network | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1641,7 +1793,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNetworkSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1653,8 +1805,16 @@ export class NetworkingClient {
     req: DeletePrivateAccessSettingsRequest,
     options?: CallOptions
   ): Promise<PrivateAccessSettings> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/private-access-settings/${req.privateAccessSettingsId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.privateAccessSettingsId === undefined) {
+      throw new Error(
+        'path parameter "private_access_settings_id" is required'
+      );
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/private-access-settings/${encodePathVariable(req.privateAccessSettingsId)}`;
     let resp: PrivateAccessSettings | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1666,7 +1826,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalPrivateAccessSettingsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1678,8 +1838,14 @@ export class NetworkingClient {
     req: DeleteVpcEndpointRequest,
     options?: CallOptions
   ): Promise<VpcEndpoint> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/vpc-endpoints/${req.vpcEndpointId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.vpcEndpointId === undefined) {
+      throw new Error('path parameter "vpc_endpoint_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/vpc-endpoints/${encodePathVariable(req.vpcEndpointId)}`;
     let resp: VpcEndpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1691,7 +1857,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalVpcEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1703,8 +1869,14 @@ export class NetworkingClient {
     req: GetNetworkRequest,
     options?: CallOptions
   ): Promise<Network> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/networks/${req.networkId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.networkId === undefined) {
+      throw new Error('path parameter "network_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/networks/${encodePathVariable(req.networkId)}`;
     let resp: Network | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1716,7 +1888,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalNetworkSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1728,8 +1900,16 @@ export class NetworkingClient {
     req: GetPrivateAccessSettingsRequest,
     options?: CallOptions
   ): Promise<PrivateAccessSettings> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/private-access-settings/${req.privateAccessSettingsId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.privateAccessSettingsId === undefined) {
+      throw new Error(
+        'path parameter "private_access_settings_id" is required'
+      );
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/private-access-settings/${encodePathVariable(req.privateAccessSettingsId)}`;
     let resp: PrivateAccessSettings | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1741,7 +1921,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalPrivateAccessSettingsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1758,8 +1938,14 @@ export class NetworkingClient {
     req: GetVpcEndpointRequest,
     options?: CallOptions
   ): Promise<VpcEndpoint> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/vpc-endpoints/${req.vpcEndpointId ?? ''}`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    if (req.vpcEndpointId === undefined) {
+      throw new Error('path parameter "vpc_endpoint_id" is required');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/vpc-endpoints/${encodePathVariable(req.vpcEndpointId)}`;
     let resp: VpcEndpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1771,7 +1957,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalVpcEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1783,8 +1969,11 @@ export class NetworkingClient {
     req: ListNetworkRequest,
     options?: CallOptions
   ): Promise<ListNetworkResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/networks`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/networks`;
     let resp: ListNetworkResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1801,7 +1990,7 @@ export class NetworkingClient {
         ),
       };
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1813,8 +2002,11 @@ export class NetworkingClient {
     req: ListPrivateAccessSettingsRequest,
     options?: CallOptions
   ): Promise<ListPrivateAccessSettingsResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/private-access-settings`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/private-access-settings`;
     let resp: ListPrivateAccessSettingsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1831,7 +2023,7 @@ export class NetworkingClient {
         ),
       };
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1843,8 +2035,11 @@ export class NetworkingClient {
     req: ListVpcEndpointRequest,
     options?: CallOptions
   ): Promise<ListVpcEndpointResponse> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/vpc-endpoints`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/vpc-endpoints`;
     let resp: ListVpcEndpointResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1861,7 +2056,7 @@ export class NetworkingClient {
         ),
       };
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1878,12 +2073,18 @@ export class NetworkingClient {
     req: UpdatePrivateAccessSettingsRequest,
     options?: CallOptions
   ): Promise<PrivateAccessSettings> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.customerFacingPrivateAccessSettings?.accountId ?? accountId ?? ''}/private-access-settings/${req.customerFacingPrivateAccessSettings?.privateAccessSettingsId ?? ''}`;
-    const body = marshalRequest(
-      req.customerFacingPrivateAccessSettings,
-      marshalPrivateAccessSettingsSchema
-    );
+    if (req.customerFacingPrivateAccessSettings?.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.customerFacingPrivateAccessSettings?.accountId ?? accountId ?? '')}/private-access-settings/${encodePathVariable(req.customerFacingPrivateAccessSettings?.privateAccessSettingsId ?? '')}`;
+    const body =
+      req.customerFacingPrivateAccessSettings === undefined
+        ? 'null'
+        : marshalRequest(
+            req.customerFacingPrivateAccessSettings,
+            marshalPrivateAccessSettingsSchema
+          );
     let resp: PrivateAccessSettings | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1895,7 +2096,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalPrivateAccessSettingsSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1910,8 +2111,11 @@ export class NetworkingClient {
     req: GetWorkspaceNetworkOptionRequest,
     options?: CallOptions
   ): Promise<WorkspaceNetworkOption> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/network`;
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/network`;
     let resp: WorkspaceNetworkOption | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1923,7 +2127,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalWorkspaceNetworkOptionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1938,12 +2142,18 @@ export class NetworkingClient {
     req: UpdateWorkspaceNetworkOptionRequest,
     options?: CallOptions
   ): Promise<WorkspaceNetworkOption> {
-    const {host, accountId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/accounts/${req.accountId ?? accountId ?? ''}/workspaces/${String(req.workspaceId ?? '')}/network`;
-    const body = marshalRequest(
-      req.workspaceNetworkOption,
-      marshalWorkspaceNetworkOptionSchema
-    );
+    if (req.accountId === '') {
+      throw new Error('path parameter "accountId" must not be empty');
+    }
+    const {host, accountId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/network`;
+    const body =
+      req.workspaceNetworkOption === undefined
+        ? 'null'
+        : marshalRequest(
+            req.workspaceNetworkOption,
+            marshalWorkspaceNetworkOptionSchema
+          );
     let resp: WorkspaceNetworkOption | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1955,7 +2165,7 @@ export class NetworkingClient {
       });
       resp = parseResponse(respBody, unmarshalWorkspaceNetworkOptionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

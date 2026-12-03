@@ -2,7 +2,50 @@
 
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * Corresponds to compute mode defined here:
@@ -163,7 +206,7 @@ export interface CreateWorkspaceRequest {
   cloudResourceContainer?: CloudResourceContainer | undefined;
   /** ID of the workspace's credential configuration object. */
   credentialsId?: string | undefined;
-  /** ID of the workspace's storage configuration object. */
+  /** ID of the workspace's storage configuration object. For `SERVERLESS` workspaces this is optional: if set, workspace storage uses your S3 bucket instead of default storage. */
   storageConfigurationId?: string | undefined;
   /** The ID of the workspace's network configuration object. To use AWS PrivateLink, this field is required. */
   networkId?: string | undefined;
@@ -184,7 +227,8 @@ export interface CreateWorkspaceRequest {
    */
   customTags?: Record<string, string> | undefined;
   /**
-   * If the compute mode is `SERVERLESS`, a serverless workspace is created that comes pre-configured with serverless compute and default storage, providing a fully-managed, enterprise-ready SaaS experience. This means you don't need to provide any resources managed by you, such as credentials, storage, or network.
+   * If the compute mode is `SERVERLESS`, a serverless workspace is created that comes pre-configured with serverless compute and default storage, providing a fully-managed, enterprise-ready SaaS experience. You don't need to provide any resources managed by you, such as credentials, storage, or network.
+   * On AWS, you can optionally set `storage_configuration_id` to use your own S3 bucket for workspace storage instead of default storage. When you do, `credentials_id` and `network_id` are not supported.
    * If the compute mode is `HYBRID` (which is the default option), a classic workspace is created that uses customer-managed resources.
    */
   computeMode?: ComputeMode | undefined;
@@ -368,8 +412,14 @@ export interface WorkspaceNetwork {
 export const unmarshalAzureWorkspaceInfoSchema: z.ZodType<AzureWorkspaceInfo> =
   z
     .object({
-      resource_group: z.string().optional(),
-      subscription_id: z.string().optional(),
+      resource_group: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      subscription_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       resourceGroup: d.resource_group,
@@ -379,17 +429,144 @@ export const unmarshalAzureWorkspaceInfoSchema: z.ZodType<AzureWorkspaceInfo> =
 export const unmarshalCloudResourceContainerSchema: z.ZodType<CloudResourceContainer> =
   z
     .object({
-      gcp: z.lazy(() => unmarshalGcpCloudResourceContainerSchema).optional(),
+      gcp: z
+        .lazy(() => unmarshalGcpCloudResourceContainerSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       cloudResourceContainer:
         d.gcp !== undefined ? {$case: 'gcp' as const, gcp: d.gcp} : undefined,
     }));
 
+export const unmarshalCreateWorkspaceRequestSchema: z.ZodType<CreateWorkspaceRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deployment_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      pricing_tier: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud_resource_container: z
+        .lazy(() => unmarshalCloudResourceContainerSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      credentials_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_managed_network_config: z
+        .lazy(() => unmarshalGcpManagedNetworkConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gke_config: z
+        .lazy(() => unmarshalGkeConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_access_settings_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      managed_services_customer_managed_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_customer_managed_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      compute_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceName: d.workspace_name,
+      deploymentName: d.deployment_name,
+      awsRegion: d.aws_region,
+      location: d.location,
+      cloud: d.cloud,
+      pricingTier: d.pricing_tier,
+      cloudResourceContainer: d.cloud_resource_container,
+      credentialsId: d.credentials_id,
+      storageConfigurationId: d.storage_configuration_id,
+      networkId: d.network_id,
+      gcpManagedNetworkConfig: d.gcp_managed_network_config,
+      gkeConfig: d.gke_config,
+      privateAccessSettingsId: d.private_access_settings_id,
+      managedServicesCustomerManagedKeyId:
+        d.managed_services_customer_managed_key_id,
+      storageCustomerManagedKeyId: d.storage_customer_managed_key_id,
+      customTags: d.custom_tags,
+      computeMode: d.compute_mode,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+    }));
+
+export const unmarshalDeleteWorkspaceRequestSchema: z.ZodType<DeleteWorkspaceRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      accountId: d.account_id,
+    }));
+
 export const unmarshalGcpCloudResourceContainerSchema: z.ZodType<GcpCloudResourceContainer> =
   z
     .object({
-      project_id: z.string().optional(),
+      project_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       projectId: d.project_id,
@@ -398,8 +575,14 @@ export const unmarshalGcpCloudResourceContainerSchema: z.ZodType<GcpCloudResourc
 export const unmarshalGcpCommonNetworkConfigSchema: z.ZodType<GcpCommonNetworkConfig> =
   z
     .object({
-      gke_connectivity_type: z.string().optional(),
-      gke_cluster_master_ip_range: z.string().optional(),
+      gke_connectivity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gke_cluster_master_ip_range: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       gkeConnectivityType: d.gke_connectivity_type,
@@ -409,9 +592,18 @@ export const unmarshalGcpCommonNetworkConfigSchema: z.ZodType<GcpCommonNetworkCo
 export const unmarshalGcpManagedNetworkConfigSchema: z.ZodType<GcpManagedNetworkConfig> =
   z
     .object({
-      subnet_cidr: z.string().optional(),
-      gke_cluster_pod_ip_range: z.string().optional(),
-      gke_cluster_service_ip_range: z.string().optional(),
+      subnet_cidr: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gke_cluster_pod_ip_range: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gke_cluster_service_ip_range: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       subnetCidr: d.subnet_cidr,
@@ -419,44 +611,160 @@ export const unmarshalGcpManagedNetworkConfigSchema: z.ZodType<GcpManagedNetwork
       gkeClusterServiceIpRange: d.gke_cluster_service_ip_range,
     }));
 
+export const unmarshalGetWorkspaceRequestSchema: z.ZodType<GetWorkspaceRequest> =
+  z
+    .object({
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceId: d.workspace_id,
+      accountId: d.account_id,
+    }));
+
 export const unmarshalGkeConfigSchema: z.ZodType<GkeConfig> = z
   .object({
-    connectivity_type: z.string().optional(),
-    master_ip_range: z.string().optional(),
+    connectivity_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    master_ip_range: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     connectivityType: d.connectivity_type,
     masterIpRange: d.master_ip_range,
   }));
 
+export const unmarshalListWorkspacesRequestSchema: z.ZodType<ListWorkspacesRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+    }));
+
+export const unmarshalListWorkspacesResponseSchema: z.ZodType<ListWorkspacesResponse> =
+  z
+    .object({
+      workspaces: z
+        .array(z.lazy(() => unmarshalWorkspaceSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaces: d.workspaces,
+    }));
+
+export const unmarshalUpdateWorkspaceRequestSchema: z.ZodType<UpdateWorkspaceRequest> =
+  z
+    .object({
+      customer_facing_workspace: z
+        .lazy(() => unmarshalWorkspaceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<Workspace>(s, workspaceFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      customerFacingWorkspace: d.customer_facing_workspace,
+      updateMask: d.update_mask,
+    }));
+
 export const unmarshalWorkspaceSchema: z.ZodType<Workspace> = z
   .object({
     workspace_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    workspace_name: z.string().optional(),
-    aws_region: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    aws_region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    deployment_name: z.string().optional(),
-    workspace_status: z.string().optional(),
-    account_id: z.string().optional(),
-    credentials_id: z.string().optional(),
-    storage_configuration_id: z.string().optional(),
-    workspace_status_message: z.string().optional(),
-    network_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    deployment_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    credentials_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_configuration_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace_status_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    network_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     gcp_managed_network_config: z
       .lazy(() => unmarshalGcpManagedNetworkConfigSchema)
-      .optional(),
-    pricing_tier: z.string().optional(),
-    private_access_settings_id: z.string().optional(),
-    managed_services_customer_managed_key_id: z.string().optional(),
-    storage_customer_managed_key_id: z.string().optional(),
-    location: z.string().optional(),
-    cloud: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    pricing_tier: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    private_access_settings_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    managed_services_customer_managed_key_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_customer_managed_key_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cloud: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     network: z
       .lazy(() => unmarshalWorkspaceNetworkSchema)
       .nullish()
@@ -473,11 +781,26 @@ export const unmarshalWorkspaceSchema: z.ZodType<Workspace> = z
       .lazy(() => unmarshalCloudResourceContainerSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    custom_tags: z.record(z.string(), z.string()).optional(),
-    network_connectivity_config_id: z.string().optional(),
-    storage_mode: z.string().optional(),
-    compute_mode: z.string().optional(),
-    expected_workspace_status: z.string().optional(),
+    custom_tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    network_connectivity_config_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    compute_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    expected_workspace_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -527,8 +850,12 @@ export const unmarshalWorkspaceNetworkSchema: z.ZodType<WorkspaceNetwork> = z
   .object({
     gcp_managed_network_config: z
       .lazy(() => unmarshalGcpManagedNetworkConfigSchema)
-      .optional(),
-    network_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    network_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     gcp_common_network_config: z
       .lazy(() => unmarshalGcpCommonNetworkConfigSchema)
       .nullish()
@@ -629,6 +956,16 @@ export const marshalCreateWorkspaceRequestSchema: z.ZodType = z
     network_connectivity_config_id: d.networkConnectivityConfigId,
   }));
 
+export const marshalDeleteWorkspaceRequestSchema: z.ZodType = z
+  .object({
+    workspaceId: z.bigint().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    workspace_id: d.workspaceId,
+    account_id: d.accountId,
+  }));
+
 export const marshalGcpCloudResourceContainerSchema: z.ZodType = z
   .object({
     projectId: z.string().optional(),
@@ -659,6 +996,16 @@ export const marshalGcpManagedNetworkConfigSchema: z.ZodType = z
     gke_cluster_service_ip_range: d.gkeClusterServiceIpRange,
   }));
 
+export const marshalGetWorkspaceRequestSchema: z.ZodType = z
+  .object({
+    workspaceId: z.bigint().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    workspace_id: d.workspaceId,
+    account_id: d.accountId,
+  }));
+
 export const marshalGkeConfigSchema: z.ZodType = z
   .object({
     connectivityType: z.string().optional(),
@@ -667,6 +1014,35 @@ export const marshalGkeConfigSchema: z.ZodType = z
   .transform(d => ({
     connectivity_type: d.connectivityType,
     master_ip_range: d.masterIpRange,
+  }));
+
+export const marshalListWorkspacesRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+  }));
+
+export const marshalListWorkspacesResponseSchema: z.ZodType = z
+  .object({
+    workspaces: z.array(z.lazy(() => marshalWorkspaceSchema)).optional(),
+  })
+  .transform(d => ({
+    workspaces: d.workspaces,
+  }));
+
+export const marshalUpdateWorkspaceRequestSchema: z.ZodType = z
+  .object({
+    customerFacingWorkspace: z.lazy(() => marshalWorkspaceSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    customer_facing_workspace: d.customerFacingWorkspace,
+    update_mask: d.updateMask,
   }));
 
 export const marshalWorkspaceSchema: z.ZodType = z
@@ -856,4 +1232,187 @@ const workspaceNetworkFieldMaskSchema: FieldMaskSchema = {
     children: () => gcpManagedNetworkConfigFieldMaskSchema,
   },
   networkId: {wire: 'network_id'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AzureWorkspaceInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureWorkspaceInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureWorkspaceInfo): string =>
+    jsonBigint.stringify(marshalAzureWorkspaceInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureWorkspaceInfo =>
+    unmarshalAzureWorkspaceInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts CloudResourceContainer messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CloudResourceContainer = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CloudResourceContainer): string =>
+    jsonBigint.stringify(marshalCloudResourceContainerSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CloudResourceContainer =>
+    unmarshalCloudResourceContainerSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateWorkspaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateWorkspaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateWorkspaceRequest): string =>
+    jsonBigint.stringify(marshalCreateWorkspaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateWorkspaceRequest =>
+    unmarshalCreateWorkspaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteWorkspaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteWorkspaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteWorkspaceRequest): string =>
+    jsonBigint.stringify(marshalDeleteWorkspaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteWorkspaceRequest =>
+    unmarshalDeleteWorkspaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpCloudResourceContainer messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpCloudResourceContainer = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpCloudResourceContainer): string =>
+    jsonBigint.stringify(marshalGcpCloudResourceContainerSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpCloudResourceContainer =>
+    unmarshalGcpCloudResourceContainerSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpCommonNetworkConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpCommonNetworkConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpCommonNetworkConfig): string =>
+    jsonBigint.stringify(marshalGcpCommonNetworkConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpCommonNetworkConfig =>
+    unmarshalGcpCommonNetworkConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpManagedNetworkConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpManagedNetworkConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpManagedNetworkConfig): string =>
+    jsonBigint.stringify(marshalGcpManagedNetworkConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpManagedNetworkConfig =>
+    unmarshalGcpManagedNetworkConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts GetWorkspaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetWorkspaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetWorkspaceRequest): string =>
+    jsonBigint.stringify(marshalGetWorkspaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetWorkspaceRequest =>
+    unmarshalGetWorkspaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GkeConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GkeConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GkeConfig): string =>
+    jsonBigint.stringify(marshalGkeConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GkeConfig =>
+    unmarshalGkeConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ListWorkspacesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspacesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspacesRequest): string =>
+    jsonBigint.stringify(marshalListWorkspacesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspacesRequest =>
+    unmarshalListWorkspacesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListWorkspacesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspacesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspacesResponse): string =>
+    jsonBigint.stringify(marshalListWorkspacesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspacesResponse =>
+    unmarshalListWorkspacesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateWorkspaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateWorkspaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateWorkspaceRequest): string =>
+    jsonBigint.stringify(marshalUpdateWorkspaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateWorkspaceRequest =>
+    unmarshalUpdateWorkspaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Workspace messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Workspace = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Workspace): string =>
+    jsonBigint.stringify(marshalWorkspaceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Workspace =>
+    unmarshalWorkspaceSchema.parse(parseJson(json)),
+};
+
+/** Converts WorkspaceNetwork messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceNetwork = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceNetwork): string =>
+    jsonBigint.stringify(marshalWorkspaceNetworkSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WorkspaceNetwork =>
+    unmarshalWorkspaceNetworkSchema.parse(parseJson(json)),
 };

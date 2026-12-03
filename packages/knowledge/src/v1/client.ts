@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -57,6 +58,7 @@ export class KnowledgeClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -79,9 +81,15 @@ export class KnowledgeClient {
     req: CreateAssetLinkRequest,
     options?: CallOptions
   ): Promise<AssetLink> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/knowledge/${req.parent ?? ''}/asset-links`;
-    const body = marshalRequest(req.assetLink, marshalAssetLinkSchema);
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/knowledge/${encodePathVariable(req.parent)}/asset-links`;
+    const body =
+      req.assetLink === undefined
+        ? 'null'
+        : marshalRequest(req.assetLink, marshalAssetLinkSchema);
     let resp: AssetLink | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -96,7 +104,7 @@ export class KnowledgeClient {
       });
       resp = parseResponse(respBody, unmarshalAssetLinkSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -121,15 +129,22 @@ export class KnowledgeClient {
     req: CreatePageRequest,
     options?: CallOptions
   ): Promise<Page> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/knowledge/pages`;
     const params = new URLSearchParams();
     if (req.requestId !== undefined) {
       params.append('request_id', req.requestId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.page, marshalPageSchema);
+    const body =
+      req.page === undefined
+        ? 'null'
+        : marshalRequest(req.page, marshalPageSchema);
     let resp: Page | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -150,7 +165,7 @@ export class KnowledgeClient {
       });
       resp = parseResponse(respBody, unmarshalPageSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -165,8 +180,11 @@ export class KnowledgeClient {
     req: DeleteAssetLinkRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/knowledge/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/knowledge/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -179,7 +197,7 @@ export class KnowledgeClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -191,8 +209,11 @@ export class KnowledgeClient {
     req: DeletePageRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/knowledge/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/knowledge/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -205,7 +226,7 @@ export class KnowledgeClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -219,8 +240,11 @@ export class KnowledgeClient {
     req: GetAssetLinkRequest,
     options?: CallOptions
   ): Promise<AssetLink> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/knowledge/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/knowledge/${encodePathVariable(req.name)}`;
     let resp: AssetLink | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -235,7 +259,7 @@ export class KnowledgeClient {
       });
       resp = parseResponse(respBody, unmarshalAssetLinkSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -248,8 +272,11 @@ export class KnowledgeClient {
    * Returns `NOT_FOUND` if no page with the given `name` exists.
    */
   async getPage(req: GetPageRequest, options?: CallOptions): Promise<Page> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/knowledge/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/knowledge/${encodePathVariable(req.name)}`;
     let resp: Page | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -264,7 +291,7 @@ export class KnowledgeClient {
       });
       resp = parseResponse(respBody, unmarshalPageSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -282,7 +309,7 @@ export class KnowledgeClient {
     req: ListPagesRequest,
     options?: CallOptions
   ): Promise<ListPagesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/knowledge/pages`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -294,6 +321,7 @@ export class KnowledgeClient {
     if (req.filter !== undefined) {
       params.append('filter', req.filter);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPagesResponse | undefined;
@@ -310,7 +338,7 @@ export class KnowledgeClient {
       });
       resp = parseResponse(respBody, unmarshalListPagesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -348,15 +376,19 @@ export class KnowledgeClient {
     req: UpdatePageRequest,
     options?: CallOptions
   ): Promise<Page> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/knowledge/${req.page?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/knowledge/${encodePathVariable(req.page?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.page, marshalPageSchema);
+    const body =
+      req.page === undefined
+        ? 'null'
+        : marshalRequest(req.page, marshalPageSchema);
     let resp: Page | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -377,7 +409,7 @@ export class KnowledgeClient {
       });
       resp = parseResponse(respBody, unmarshalPageSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

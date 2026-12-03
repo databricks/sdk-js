@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -56,6 +57,7 @@ export class FeatureStoreClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -73,9 +75,12 @@ export class FeatureStoreClient {
     req: CreateOnlineStoreRequest,
     options?: CallOptions
   ): Promise<OnlineStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-store/online-stores`;
-    const body = marshalRequest(req.onlineStore, marshalOnlineStoreSchema);
+    const body =
+      req.onlineStore === undefined
+        ? 'null'
+        : marshalRequest(req.onlineStore, marshalOnlineStoreSchema);
     let resp: OnlineStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -90,7 +95,7 @@ export class FeatureStoreClient {
       });
       resp = parseResponse(respBody, unmarshalOnlineStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -102,8 +107,11 @@ export class FeatureStoreClient {
     req: DeleteOnlineStoreRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-store/online-stores/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-store/online-stores/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -116,7 +124,7 @@ export class FeatureStoreClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Delete online table. */
@@ -124,8 +132,11 @@ export class FeatureStoreClient {
     req: DeleteOnlineTableRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-store/online-tables/${req.onlineTableName ?? ''}`;
+    if (req.onlineTableName === undefined) {
+      throw new Error('path parameter "online_table_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-store/online-tables/${encodePathVariable(req.onlineTableName)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -138,7 +149,7 @@ export class FeatureStoreClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Get an Online Feature Store. */
@@ -146,8 +157,11 @@ export class FeatureStoreClient {
     req: GetOnlineStoreRequest,
     options?: CallOptions
   ): Promise<OnlineStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-store/online-stores/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-store/online-stores/${encodePathVariable(req.name)}`;
     let resp: OnlineStore | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -162,7 +176,7 @@ export class FeatureStoreClient {
       });
       resp = parseResponse(respBody, unmarshalOnlineStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -174,7 +188,7 @@ export class FeatureStoreClient {
     req: ListOnlineStoresRequest,
     options?: CallOptions
   ): Promise<ListOnlineStoresResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-store/online-stores`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -183,6 +197,7 @@ export class FeatureStoreClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListOnlineStoresResponse | undefined;
@@ -199,7 +214,7 @@ export class FeatureStoreClient {
       });
       resp = parseResponse(respBody, unmarshalListOnlineStoresResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -228,8 +243,11 @@ export class FeatureStoreClient {
     req: PublishTableRequest,
     options?: CallOptions
   ): Promise<PublishTableResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-store/tables/${req.sourceTableName ?? ''}/publish`;
+    if (req.sourceTableName === undefined) {
+      throw new Error('path parameter "source_table_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-store/tables/${encodePathVariable(req.sourceTableName)}/publish`;
     const body = marshalRequest(req, marshalPublishTableRequestSchema);
     let resp: PublishTableResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -245,7 +263,7 @@ export class FeatureStoreClient {
       });
       resp = parseResponse(respBody, unmarshalPublishTableResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -263,12 +281,16 @@ export class FeatureStoreClient {
     req: UpdateOnlineStoreRequest,
     options?: CallOptions
   ): Promise<OnlineStore> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-store/online-stores/${req.onlineStore?.name ?? ''}`;
+    if (req.onlineStore?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-store/online-stores/${encodePathVariable(req.onlineStore.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(req.onlineStore, marshalOnlineStoreSchema);
@@ -292,7 +314,7 @@ export class FeatureStoreClient {
       });
       resp = parseResponse(respBody, unmarshalOnlineStoreSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

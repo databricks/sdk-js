@@ -2,18 +2,63 @@
 
 import {Temporal} from '@js-temporal/polyfill';
 import type {JsonValue} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
 
+// parseJson reads an integer beyond 2^53 as a bigint, which a JSON number holds as a double.
 const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.null(),
     z.number(),
+    z.bigint().transform(v => Number(v)),
     z.string(),
     z.boolean(),
     z.record(z.string(), jsonValueSchema),
     z.array(jsonValueSchema),
   ])
 );
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ColumnTypeName = {
@@ -1974,21 +2019,35 @@ export interface Thought {
 
 export const unmarshalChunkInfoSchema: z.ZodType<ChunkInfo> = z
   .object({
-    chunk_index: z.number().optional(),
+    chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     row_offset: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    next_chunk_index: z.number().optional(),
-    next_chunk_internal_link: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_internal_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     chunkIndex: d.chunk_index,
@@ -2001,17 +2060,54 @@ export const unmarshalChunkInfoSchema: z.ZodType<ChunkInfo> = z
 
 export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
   .object({
-    name: z.string().optional(),
-    type_text: z.string().optional(),
-    type_name: z.string().optional(),
-    position: z.number().optional(),
-    type_precision: z.number().optional(),
-    type_scale: z.number().optional(),
-    type_interval_type: z.string().optional(),
-    type_json: z.string().optional(),
-    comment: z.string().optional(),
-    nullable: z.boolean().optional(),
-    partition_index: z.number().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_text: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    position: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_precision: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_scale: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_interval_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type_json: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    nullable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    partition_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     mask: z
       .lazy(() => unmarshalColumnMaskSchema)
       .nullish()
@@ -2034,11 +2130,18 @@ export const unmarshalColumnInfoSchema: z.ZodType<ColumnInfo> = z
 
 export const unmarshalColumnMaskSchema: z.ZodType<ColumnMask> = z
   .object({
-    function_name: z.string().optional(),
-    using_column_names: z.array(z.string()).optional(),
+    function_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    using_column_names: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     using_arguments: z
       .array(z.lazy(() => unmarshalPolicyFunctionArgumentSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     functionName: d.function_name,
@@ -2049,9 +2152,18 @@ export const unmarshalColumnMaskSchema: z.ZodType<ColumnMask> = z
 export const unmarshalDatabricksServiceExceptionProtoSchema: z.ZodType<DatabricksServiceExceptionProto> =
   z
     .object({
-      error_code: z.string().optional(),
-      message: z.string().optional(),
-      stack_trace: z.string().optional(),
+      error_code: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stack_trace: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       errorCode: d.error_code,
@@ -2059,26 +2171,61 @@ export const unmarshalDatabricksServiceExceptionProtoSchema: z.ZodType<Databrick
       stackTrace: d.stack_trace,
     }));
 
+export const unmarshalDownloadMessageAttachmentVisualizationRequestSchema: z.ZodType<DownloadMessageAttachmentVisualizationRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalExternalLinkSchema: z.ZodType<ExternalLink> = z
   .object({
-    external_link: z.string().optional(),
-    expiration: z.string().optional(),
-    http_headers: z.record(z.string(), z.string()).optional(),
-    chunk_index: z.number().optional(),
+    external_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    expiration: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    http_headers: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     row_offset: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    next_chunk_index: z.number().optional(),
-    next_chunk_internal_link: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_internal_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     externalLink: d.external_link,
@@ -2094,13 +2241,26 @@ export const unmarshalExternalLinkSchema: z.ZodType<ExternalLink> = z
 
 export const unmarshalGenieAttachmentSchema: z.ZodType<GenieAttachment> = z
   .object({
-    text: z.lazy(() => unmarshalTextAttachmentSchema).optional(),
-    query: z.lazy(() => unmarshalGenieQueryAttachmentSchema).optional(),
+    text: z
+      .lazy(() => unmarshalTextAttachmentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    query: z
+      .lazy(() => unmarshalGenieQueryAttachmentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     suggested_questions: z
       .lazy(() => unmarshalGenieSuggestedQuestionsAttachmentSchema)
-      .optional(),
-    viz: z.lazy(() => unmarshalGenieVizAttachmentSchema).optional(),
-    attachment_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    viz: z
+      .lazy(() => unmarshalGenieVizAttachmentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    attachment_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2126,24 +2286,61 @@ export const unmarshalGenieAttachmentSchema: z.ZodType<GenieAttachment> = z
     attachmentId: d.attachment_id,
   }));
 
+export const unmarshalGenieCancelResponseRequestSchema: z.ZodType<GenieCancelResponseRequest> =
+  z
+    .object({
+      agent_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      response_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      agentId: d.agent_id,
+      conversationId: d.conversation_id,
+      responseId: d.response_id,
+    }));
+
 export const unmarshalGenieConversationSchema: z.ZodType<GenieConversation> = z
   .object({
-    id: z.string().optional(),
-    space_id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    space_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     user_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     created_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    title: z.string().optional(),
-    conversation_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    title: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    conversation_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -2158,13 +2355,23 @@ export const unmarshalGenieConversationSchema: z.ZodType<GenieConversation> = z
 export const unmarshalGenieConversationSummarySchema: z.ZodType<GenieConversationSummary> =
   z
     .object({
-      conversation_id: z.string().optional(),
-      title: z.string().optional(),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      title: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      agent_type: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      agent_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       conversationId: d.conversation_id,
@@ -2173,14 +2380,162 @@ export const unmarshalGenieConversationSummarySchema: z.ZodType<GenieConversatio
       agentType: d.agent_type,
     }));
 
+export const unmarshalGenieCreateConversationMessageRequestSchema: z.ZodType<GenieCreateConversationMessageRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_visualization: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      content: d.content,
+      enableVisualization: d.enable_visualization,
+    }));
+
+export const unmarshalGenieCreateEvalRunRequestSchema: z.ZodType<GenieCreateEvalRunRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      benchmark_question_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      benchmarkQuestionIds: d.benchmark_question_ids,
+    }));
+
+export const unmarshalGenieCreateMessageCommentRequestSchema: z.ZodType<GenieCreateMessageCommentRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      messageId: d.message_id,
+      content: d.content,
+    }));
+
+export const unmarshalGenieCreateSpaceRequestSchema: z.ZodType<GenieCreateSpaceRequest> =
+  z
+    .object({
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      serialized_space: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      title: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      warehouseId: d.warehouse_id,
+      parentPath: d.parent_path,
+      serializedSpace: d.serialized_space,
+      title: d.title,
+      description: d.description,
+    }));
+
+export const unmarshalGenieDeleteConversationMessageRequestSchema: z.ZodType<GenieDeleteConversationMessageRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      messageId: d.message_id,
+    }));
+
+export const unmarshalGenieDeleteConversationRequestSchema: z.ZodType<GenieDeleteConversationRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+    }));
+
 export const unmarshalGenieEvalResponseSchema: z.ZodType<GenieEvalResponse> = z
   .object({
-    response: z.string().optional(),
+    response: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     sql_execution_result: z
       .lazy(() => unmarshalStatementResponseSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    response_type: z.string().optional(),
+    response_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     response: d.response,
@@ -2190,16 +2545,35 @@ export const unmarshalGenieEvalResponseSchema: z.ZodType<GenieEvalResponse> = z
 
 export const unmarshalGenieEvalResultSchema: z.ZodType<GenieEvalResult> = z
   .object({
-    result_id: z.string().optional(),
-    space_id: z.string().optional(),
-    benchmark_question_id: z.string().optional(),
-    status: z.string().optional(),
-    question: z.string().optional(),
-    benchmark_answer: z.string().optional(),
+    result_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    space_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    benchmark_question_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    question: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    benchmark_answer: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_by_user: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     resultId: d.result_id,
@@ -2214,19 +2588,42 @@ export const unmarshalGenieEvalResultSchema: z.ZodType<GenieEvalResult> = z
 export const unmarshalGenieEvalResultDetailsSchema: z.ZodType<GenieEvalResultDetails> =
   z
     .object({
-      result_id: z.string().optional(),
-      space_id: z.string().optional(),
-      benchmark_question_id: z.string().optional(),
-      eval_run_status: z.string().optional(),
-      assessment: z.string().optional(),
-      manual_assessment: z.boolean().optional(),
-      assessment_reasons: z.array(z.string()).optional(),
+      result_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      benchmark_question_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      eval_run_status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      assessment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      manual_assessment: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      assessment_reasons: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       actual_response: z
         .array(z.lazy(() => unmarshalGenieEvalResponseSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       expected_response: z
         .array(z.lazy(() => unmarshalGenieEvalResponseSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       resultId: d.result_id,
@@ -2243,36 +2640,49 @@ export const unmarshalGenieEvalResultDetailsSchema: z.ZodType<GenieEvalResultDet
 export const unmarshalGenieEvalRunResponseSchema: z.ZodType<GenieEvalRunResponse> =
   z
     .object({
-      eval_run_id: z.string().optional(),
-      eval_run_status: z.string().optional(),
+      eval_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      eval_run_status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       run_by_user: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       created_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       num_questions: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       num_correct: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       num_needs_review: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       num_done: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       last_updated_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       evalRunId: d.eval_run_id,
@@ -2286,23 +2696,170 @@ export const unmarshalGenieEvalRunResponseSchema: z.ZodType<GenieEvalRunResponse
       lastUpdatedTimestamp: d.last_updated_timestamp,
     }));
 
+export const unmarshalGenieExecuteMessageAttachmentQueryRequestSchema: z.ZodType<GenieExecuteMessageAttachmentQueryRequest> =
+  z
+    .object({
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      messageId: d.message_id,
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      attachmentId: d.attachment_id,
+    }));
+
+export const unmarshalGenieExecuteMessageQueryRequestSchema: z.ZodType<GenieExecuteMessageQueryRequest> =
+  z
+    .object({
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      messageId: d.message_id,
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+    }));
+
 export const unmarshalGenieFeedbackSchema: z.ZodType<GenieFeedback> = z
   .object({
-    rating: z.string().optional(),
-    comment: z.string().optional(),
+    rating: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     rating: d.rating,
     comment: d.comment,
   }));
 
+export const unmarshalGenieGenerateDownloadFullQueryResultRequestSchema: z.ZodType<GenieGenerateDownloadFullQueryResultRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      messageId: d.message_id,
+      attachmentId: d.attachment_id,
+    }));
+
 export const unmarshalGenieGenerateDownloadFullQueryResultResponseSchema: z.ZodType<GenieGenerateDownloadFullQueryResultResponse> =
   z
     .object({
-      download_id: z.string().optional(),
-      download_id_signature: z.string().optional(),
+      download_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      download_id_signature: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
+      downloadId: d.download_id,
+      downloadIdSignature: d.download_id_signature,
+    }));
+
+export const unmarshalGenieGetConversationMessageRequestSchema: z.ZodType<GenieGetConversationMessageRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      messageId: d.message_id,
+    }));
+
+export const unmarshalGenieGetDownloadFullQueryResultRequestSchema: z.ZodType<GenieGetDownloadFullQueryResultRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      download_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      download_id_signature: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      messageId: d.message_id,
+      attachmentId: d.attachment_id,
       downloadId: d.download_id,
       downloadIdSignature: d.download_id_signature,
     }));
@@ -2319,6 +2876,94 @@ export const unmarshalGenieGetDownloadFullQueryResultResponseSchema: z.ZodType<G
       statementResponse: d.statement_response,
     }));
 
+export const unmarshalGenieGetEvalResultDetailsRequestSchema: z.ZodType<GenieGetEvalResultDetailsRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      eval_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      result_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      evalRunId: d.eval_run_id,
+      resultId: d.result_id,
+    }));
+
+export const unmarshalGenieGetEvalRunRequestSchema: z.ZodType<GenieGetEvalRunRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      eval_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      evalRunId: d.eval_run_id,
+    }));
+
+export const unmarshalGenieGetMessageAttachmentQueryResultRequestSchema: z.ZodType<GenieGetMessageAttachmentQueryResultRequest> =
+  z
+    .object({
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      messageId: d.message_id,
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      attachmentId: d.attachment_id,
+    }));
+
+export const unmarshalGenieGetMessageQueryResultRequestSchema: z.ZodType<GenieGetMessageQueryResultRequest> =
+  z
+    .object({
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      messageId: d.message_id,
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+    }));
+
 export const unmarshalGenieGetMessageQueryResultResponseSchema: z.ZodType<GenieGetMessageQueryResultResponse> =
   z
     .object({
@@ -2331,28 +2976,166 @@ export const unmarshalGenieGetMessageQueryResultResponseSchema: z.ZodType<GenieG
       statementResponse: d.statement_response,
     }));
 
+export const unmarshalGenieGetQueryResultByAttachmentRequestSchema: z.ZodType<GenieGetQueryResultByAttachmentRequest> =
+  z
+    .object({
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      messageId: d.message_id,
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      attachmentId: d.attachment_id,
+    }));
+
+export const unmarshalGenieGetSpaceRequestSchema: z.ZodType<GenieGetSpaceRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_serialized_space: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      includeSerializedSpace: d.include_serialized_space,
+    }));
+
+export const unmarshalGenieListConversationCommentsRequestSchema: z.ZodType<GenieListConversationCommentsRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalGenieListConversationCommentsResponseSchema: z.ZodType<GenieListConversationCommentsResponse> =
   z
     .object({
       comments: z
         .array(z.lazy(() => unmarshalGenieMessageCommentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       comments: d.comments,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalGenieListConversationMessagesRequestSchema: z.ZodType<GenieListConversationMessagesRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalGenieListConversationMessagesResponseSchema: z.ZodType<GenieListConversationMessagesResponse> =
   z
     .object({
-      messages: z.array(z.lazy(() => unmarshalGenieMessageSchema)).optional(),
-      next_page_token: z.string().optional(),
+      messages: z
+        .array(z.lazy(() => unmarshalGenieMessageSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       messages: d.messages,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGenieListConversationsRequestSchema: z.ZodType<GenieListConversationsRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_all: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+      includeAll: d.include_all,
     }));
 
 export const unmarshalGenieListConversationsResponseSchema: z.ZodType<GenieListConversationsResponse> =
@@ -2360,12 +3143,44 @@ export const unmarshalGenieListConversationsResponseSchema: z.ZodType<GenieListC
     .object({
       conversations: z
         .array(z.lazy(() => unmarshalGenieConversationSummarySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       conversations: d.conversations,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGenieListEvalResultsRequestSchema: z.ZodType<GenieListEvalResultsRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      eval_run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      evalRunId: d.eval_run_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalGenieListEvalResultsResponseSchema: z.ZodType<GenieListEvalResultsResponse> =
@@ -2373,12 +3188,39 @@ export const unmarshalGenieListEvalResultsResponseSchema: z.ZodType<GenieListEva
     .object({
       eval_results: z
         .array(z.lazy(() => unmarshalGenieEvalResultSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       evalResults: d.eval_results,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGenieListEvalRunsRequestSchema: z.ZodType<GenieListEvalRunsRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalGenieListEvalRunsResponseSchema: z.ZodType<GenieListEvalRunsResponse> =
@@ -2386,12 +3228,49 @@ export const unmarshalGenieListEvalRunsResponseSchema: z.ZodType<GenieListEvalRu
     .object({
       eval_runs: z
         .array(z.lazy(() => unmarshalGenieEvalRunResponseSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       evalRuns: d.eval_runs,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalGenieListMessageCommentsRequestSchema: z.ZodType<GenieListMessageCommentsRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      messageId: d.message_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalGenieListMessageCommentsResponseSchema: z.ZodType<GenieListMessageCommentsResponse> =
@@ -2399,19 +3278,47 @@ export const unmarshalGenieListMessageCommentsResponseSchema: z.ZodType<GenieLis
     .object({
       comments: z
         .array(z.lazy(() => unmarshalGenieMessageCommentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       comments: d.comments,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalGenieListSpacesRequestSchema: z.ZodType<GenieListSpacesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalGenieListSpacesResponseSchema: z.ZodType<GenieListSpacesResponse> =
   z
     .object({
-      spaces: z.array(z.lazy(() => unmarshalGenieSpaceSchema)).optional(),
-      next_page_token: z.string().optional(),
+      spaces: z
+        .array(z.lazy(() => unmarshalGenieSpaceSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       spaces: d.spaces,
@@ -2420,26 +3327,45 @@ export const unmarshalGenieListSpacesResponseSchema: z.ZodType<GenieListSpacesRe
 
 export const unmarshalGenieMessageSchema: z.ZodType<GenieMessage> = z
   .object({
-    id: z.string().optional(),
-    space_id: z.string().optional(),
-    conversation_id: z.string().optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    space_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    conversation_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     user_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     created_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    status: z.string().optional(),
-    content: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    content: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     attachments: z
       .array(z.lazy(() => unmarshalGenieAttachmentSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     query_result: z
       .lazy(() => unmarshalResultSchema)
       .nullish()
@@ -2448,7 +3374,10 @@ export const unmarshalGenieMessageSchema: z.ZodType<GenieMessage> = z
       .lazy(() => unmarshalMessageErrorSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    message_id: z.string().optional(),
+    message_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     feedback: z
       .lazy(() => unmarshalGenieFeedbackSchema)
       .nullish()
@@ -2473,19 +3402,36 @@ export const unmarshalGenieMessageSchema: z.ZodType<GenieMessage> = z
 export const unmarshalGenieMessageCommentSchema: z.ZodType<GenieMessageComment> =
   z
     .object({
-      space_id: z.string().optional(),
-      conversation_id: z.string().optional(),
-      message_id: z.string().optional(),
-      message_comment_id: z.string().optional(),
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_comment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       user_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      content: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       spaceId: d.space_id,
@@ -2500,23 +3446,43 @@ export const unmarshalGenieMessageCommentSchema: z.ZodType<GenieMessageComment> 
 export const unmarshalGenieQueryAttachmentSchema: z.ZodType<GenieQueryAttachment> =
   z
     .object({
-      title: z.string().optional(),
-      query: z.string().optional(),
-      description: z.string().optional(),
+      title: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       last_updated_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       parameters: z
         .array(z.lazy(() => unmarshalQueryAttachmentParameterSchema))
-        .optional(),
-      id: z.string().optional(),
-      statement_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      statement_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       query_result_metadata: z
         .lazy(() => unmarshalGenieResultMetadataSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      thoughts: z.array(z.lazy(() => unmarshalThoughtSchema)).optional(),
+      thoughts: z
+        .array(z.lazy(() => unmarshalThoughtSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       title: d.title,
@@ -2534,33 +3500,92 @@ export const unmarshalGenieResultMetadataSchema: z.ZodType<GenieResultMetadata> 
   z
     .object({
       row_count: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      is_truncated: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_truncated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       rowCount: d.row_count,
       isTruncated: d.is_truncated,
     }));
 
+export const unmarshalGenieSendMessageFeedbackRequestSchema: z.ZodType<GenieSendMessageFeedbackRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rating: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      conversationId: d.conversation_id,
+      messageId: d.message_id,
+      rating: d.rating,
+      comment: d.comment,
+    }));
+
 export const unmarshalGenieSpaceSchema: z.ZodType<GenieSpace> = z
   .object({
-    space_id: z.string().optional(),
-    title: z.string().optional(),
-    description: z.string().optional(),
-    warehouse_id: z.string().optional(),
-    parent_path: z.string().optional(),
-    serialized_space: z.string().optional(),
-    etag: z.string().optional(),
+    space_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    title: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warehouse_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parent_path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    serialized_space: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    etag: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     spaceId: d.space_id,
@@ -2574,15 +3599,43 @@ export const unmarshalGenieSpaceSchema: z.ZodType<GenieSpace> = z
     updateTime: d.update_time,
   }));
 
+export const unmarshalGenieStartConversationRequestSchema: z.ZodType<GenieStartConversationRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      content: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_visualization: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      content: d.content,
+      enableVisualization: d.enable_visualization,
+    }));
+
 export const unmarshalGenieStartConversationResponseSchema: z.ZodType<GenieStartConversationResponse> =
   z
     .object({
-      message_id: z.string().optional(),
+      message_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       message: z
         .lazy(() => unmarshalGenieMessageSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      conversation_id: z.string().optional(),
+      conversation_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       conversation: z
         .lazy(() => unmarshalGenieConversationSchema)
         .nullish()
@@ -2598,17 +3651,80 @@ export const unmarshalGenieStartConversationResponseSchema: z.ZodType<GenieStart
 export const unmarshalGenieSuggestedQuestionsAttachmentSchema: z.ZodType<GenieSuggestedQuestionsAttachment> =
   z
     .object({
-      questions: z.array(z.string()).optional(),
+      questions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       questions: d.questions,
     }));
 
+export const unmarshalGenieTrashSpaceRequestSchema: z.ZodType<GenieTrashSpaceRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+    }));
+
+export const unmarshalGenieUpdateSpaceRequestSchema: z.ZodType<GenieUpdateSpaceRequest> =
+  z
+    .object({
+      space_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      serialized_space: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      title: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      etag: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parent_path: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      spaceId: d.space_id,
+      serializedSpace: d.serialized_space,
+      title: d.title,
+      description: d.description,
+      warehouseId: d.warehouse_id,
+      etag: d.etag,
+      parentPath: d.parent_path,
+    }));
+
 export const unmarshalGenieVizAttachmentSchema: z.ZodType<GenieVizAttachment> =
   z
     .object({
-      title: z.string().optional(),
-      query_attachment_id: z.string().optional(),
+      title: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      query_attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       title: d.title,
@@ -2617,19 +3733,35 @@ export const unmarshalGenieVizAttachmentSchema: z.ZodType<GenieVizAttachment> =
 
 export const unmarshalMessageErrorSchema: z.ZodType<MessageError> = z
   .object({
-    error: z.string().optional(),
-    type: z.string().optional(),
+    error: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     error: d.error,
     type: d.type,
   }));
 
+export const unmarshalMessageStatusSchema: z.ZodType<MessageStatus> = z.object(
+  {}
+);
+
 export const unmarshalPolicyFunctionArgumentSchema: z.ZodType<PolicyFunctionArgument> =
   z
     .object({
-      column: z.string().optional(),
-      constant: z.string().optional(),
+      column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      constant: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d => [d.column, d.constant].filter(v => v !== undefined).length <= 1,
@@ -2647,9 +3779,18 @@ export const unmarshalPolicyFunctionArgumentSchema: z.ZodType<PolicyFunctionArgu
 export const unmarshalQueryAttachmentParameterSchema: z.ZodType<QueryAttachmentParameter> =
   z
     .object({
-      keyword: z.string().optional(),
-      value: z.string().optional(),
-      sql_type: z.string().optional(),
+      keyword: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       keyword: d.keyword,
@@ -2659,13 +3800,23 @@ export const unmarshalQueryAttachmentParameterSchema: z.ZodType<QueryAttachmentP
 
 export const unmarshalResultSchema: z.ZodType<Result> = z
   .object({
-    statement_id: z.string().optional(),
+    statement_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    is_truncated: z.boolean().optional(),
-    statement_id_signature: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_truncated: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    statement_id_signature: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     statementId: d.statement_id,
@@ -2678,23 +3829,41 @@ export const unmarshalResultDataSchema: z.ZodType<ResultData> = z
   .object({
     external_links: z
       .array(z.lazy(() => unmarshalExternalLinkSchema))
-      .optional(),
-    data_array: z.array(z.array(jsonValueSchema)).optional(),
-    chunk_index: z.number().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_array: z
+      .array(z.array(jsonValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     row_offset: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    next_chunk_index: z.number().optional(),
-    next_chunk_internal_link: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_index: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_chunk_internal_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     externalLinks: d.external_links,
@@ -2709,22 +3878,37 @@ export const unmarshalResultDataSchema: z.ZodType<ResultData> = z
 
 export const unmarshalResultManifestSchema: z.ZodType<ResultManifest> = z
   .object({
-    format: z.string().optional(),
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     schema: z
       .lazy(() => unmarshalSchemaSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    total_chunk_count: z.number().optional(),
-    chunks: z.array(z.lazy(() => unmarshalChunkInfoSchema)).optional(),
+    total_chunk_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    chunks: z
+      .array(z.lazy(() => unmarshalChunkInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     total_row_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     total_byte_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    truncated: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    truncated: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     format: d.format,
@@ -2738,8 +3922,15 @@ export const unmarshalResultManifestSchema: z.ZodType<ResultManifest> = z
 
 export const unmarshalSchemaSchema: z.ZodType<Schema> = z
   .object({
-    column_count: z.number().optional(),
-    columns: z.array(z.lazy(() => unmarshalColumnInfoSchema)).optional(),
+    column_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    columns: z
+      .array(z.lazy(() => unmarshalColumnInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     columnCount: d.column_count,
@@ -2748,7 +3939,10 @@ export const unmarshalSchemaSchema: z.ZodType<Schema> = z
 
 export const unmarshalStatementResponseSchema: z.ZodType<StatementResponse> = z
   .object({
-    statement_id: z.string().optional(),
+    statement_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     status: z
       .lazy(() => unmarshalStatementStatusSchema)
       .nullish()
@@ -2771,12 +3965,18 @@ export const unmarshalStatementResponseSchema: z.ZodType<StatementResponse> = z
 
 export const unmarshalStatementStatusSchema: z.ZodType<StatementStatus> = z
   .object({
-    state: z.string().optional(),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     error: z
       .lazy(() => unmarshalDatabricksServiceExceptionProtoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    sql_state: z.string().optional(),
+    sql_state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     state: d.state,
@@ -2786,9 +3986,18 @@ export const unmarshalStatementStatusSchema: z.ZodType<StatementStatus> = z
 
 export const unmarshalTextAttachmentSchema: z.ZodType<TextAttachment> = z
   .object({
-    content: z.string().optional(),
-    id: z.string().optional(),
-    purpose: z.string().optional(),
+    content: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    purpose: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     content: d.content,
@@ -2798,12 +4007,161 @@ export const unmarshalTextAttachmentSchema: z.ZodType<TextAttachment> = z
 
 export const unmarshalThoughtSchema: z.ZodType<Thought> = z
   .object({
-    thought_type: z.string().optional(),
-    content: z.string().optional(),
+    thought_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    content: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     thoughtType: d.thought_type,
     content: d.content,
+  }));
+
+export const marshalChunkInfoSchema: z.ZodType = z
+  .object({
+    chunkIndex: z.number().int().optional(),
+    rowOffset: z.bigint().optional(),
+    rowCount: z.bigint().optional(),
+    byteCount: z.bigint().optional(),
+    nextChunkIndex: z.number().int().optional(),
+    nextChunkInternalLink: z.string().optional(),
+  })
+  .transform(d => ({
+    chunk_index: d.chunkIndex,
+    row_offset: d.rowOffset,
+    row_count: d.rowCount,
+    byte_count: d.byteCount,
+    next_chunk_index: d.nextChunkIndex,
+    next_chunk_internal_link: d.nextChunkInternalLink,
+  }));
+
+export const marshalColumnInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    typeText: z.string().optional(),
+    typeName: z.string().optional(),
+    position: z.number().int().optional(),
+    typePrecision: z.number().int().optional(),
+    typeScale: z.number().int().optional(),
+    typeIntervalType: z.string().optional(),
+    typeJson: z.string().optional(),
+    comment: z.string().optional(),
+    nullable: z.boolean().optional(),
+    partitionIndex: z.number().int().optional(),
+    mask: z.lazy(() => marshalColumnMaskSchema).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    type_text: d.typeText,
+    type_name: d.typeName,
+    position: d.position,
+    type_precision: d.typePrecision,
+    type_scale: d.typeScale,
+    type_interval_type: d.typeIntervalType,
+    type_json: d.typeJson,
+    comment: d.comment,
+    nullable: d.nullable,
+    partition_index: d.partitionIndex,
+    mask: d.mask,
+  }));
+
+export const marshalColumnMaskSchema: z.ZodType = z
+  .object({
+    functionName: z.string().optional(),
+    usingColumnNames: z.array(z.string()).optional(),
+    usingArguments: z
+      .array(z.lazy(() => marshalPolicyFunctionArgumentSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    function_name: d.functionName,
+    using_column_names: d.usingColumnNames,
+    using_arguments: d.usingArguments,
+  }));
+
+export const marshalDatabricksServiceExceptionProtoSchema: z.ZodType = z
+  .object({
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+    stackTrace: z.string().optional(),
+  })
+  .transform(d => ({
+    error_code: d.errorCode,
+    message: d.message,
+    stack_trace: d.stackTrace,
+  }));
+
+export const marshalDownloadMessageAttachmentVisualizationRequestSchema: z.ZodType =
+  z
+    .object({
+      name: z.string().optional(),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const marshalExternalLinkSchema: z.ZodType = z
+  .object({
+    externalLink: z.string().optional(),
+    expiration: z.string().optional(),
+    httpHeaders: z.record(z.string(), z.string()).optional(),
+    chunkIndex: z.number().int().optional(),
+    rowOffset: z.bigint().optional(),
+    rowCount: z.bigint().optional(),
+    byteCount: z.bigint().optional(),
+    nextChunkIndex: z.number().int().optional(),
+    nextChunkInternalLink: z.string().optional(),
+  })
+  .transform(d => ({
+    external_link: d.externalLink,
+    expiration: d.expiration,
+    http_headers: d.httpHeaders,
+    chunk_index: d.chunkIndex,
+    row_offset: d.rowOffset,
+    row_count: d.rowCount,
+    byte_count: d.byteCount,
+    next_chunk_index: d.nextChunkIndex,
+    next_chunk_internal_link: d.nextChunkInternalLink,
+  }));
+
+export const marshalGenieAttachmentSchema: z.ZodType = z
+  .object({
+    attachment: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('text'),
+          text: z.lazy(() => marshalTextAttachmentSchema),
+        }),
+        z.object({
+          $case: z.literal('query'),
+          query: z.lazy(() => marshalGenieQueryAttachmentSchema),
+        }),
+        z.object({
+          $case: z.literal('suggestedQuestions'),
+          suggestedQuestions: z.lazy(
+            () => marshalGenieSuggestedQuestionsAttachmentSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('viz'),
+          viz: z.lazy(() => marshalGenieVizAttachmentSchema),
+        }),
+      ])
+      .optional(),
+    attachmentId: z.string().optional(),
+  })
+  .transform(d => ({
+    ...(d.attachment?.$case === 'text' && {text: d.attachment.text}),
+    ...(d.attachment?.$case === 'query' && {query: d.attachment.query}),
+    ...(d.attachment?.$case === 'suggestedQuestions' && {
+      suggested_questions: d.attachment.suggestedQuestions,
+    }),
+    ...(d.attachment?.$case === 'viz' && {viz: d.attachment.viz}),
+    attachment_id: d.attachmentId,
   }));
 
 export const marshalGenieCancelResponseRequestSchema: z.ZodType = z
@@ -2816,6 +4174,40 @@ export const marshalGenieCancelResponseRequestSchema: z.ZodType = z
     agent_id: d.agentId,
     conversation_id: d.conversationId,
     response_id: d.responseId,
+  }));
+
+export const marshalGenieConversationSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    spaceId: z.string().optional(),
+    userId: z.bigint().optional(),
+    createdTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    title: z.string().optional(),
+    conversationId: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    space_id: d.spaceId,
+    user_id: d.userId,
+    created_timestamp: d.createdTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    title: d.title,
+    conversation_id: d.conversationId,
+  }));
+
+export const marshalGenieConversationSummarySchema: z.ZodType = z
+  .object({
+    conversationId: z.string().optional(),
+    title: z.string().optional(),
+    createdTimestamp: z.bigint().optional(),
+    agentType: z.string().optional(),
+  })
+  .transform(d => ({
+    conversation_id: d.conversationId,
+    title: d.title,
+    created_timestamp: d.createdTimestamp,
+    agent_type: d.agentType,
   }));
 
 export const marshalGenieCreateConversationMessageRequestSchema: z.ZodType = z
@@ -2872,6 +4264,112 @@ export const marshalGenieCreateSpaceRequestSchema: z.ZodType = z
     description: d.description,
   }));
 
+export const marshalGenieDeleteConversationMessageRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    messageId: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    message_id: d.messageId,
+  }));
+
+export const marshalGenieDeleteConversationRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+  }));
+
+export const marshalGenieEvalResponseSchema: z.ZodType = z
+  .object({
+    response: z.string().optional(),
+    sqlExecutionResult: z.lazy(() => marshalStatementResponseSchema).optional(),
+    responseType: z.string().optional(),
+  })
+  .transform(d => ({
+    response: d.response,
+    sql_execution_result: d.sqlExecutionResult,
+    response_type: d.responseType,
+  }));
+
+export const marshalGenieEvalResultSchema: z.ZodType = z
+  .object({
+    resultId: z.string().optional(),
+    spaceId: z.string().optional(),
+    benchmarkQuestionId: z.string().optional(),
+    status: z.string().optional(),
+    question: z.string().optional(),
+    benchmarkAnswer: z.string().optional(),
+    createdByUser: z.bigint().optional(),
+  })
+  .transform(d => ({
+    result_id: d.resultId,
+    space_id: d.spaceId,
+    benchmark_question_id: d.benchmarkQuestionId,
+    status: d.status,
+    question: d.question,
+    benchmark_answer: d.benchmarkAnswer,
+    created_by_user: d.createdByUser,
+  }));
+
+export const marshalGenieEvalResultDetailsSchema: z.ZodType = z
+  .object({
+    resultId: z.string().optional(),
+    spaceId: z.string().optional(),
+    benchmarkQuestionId: z.string().optional(),
+    evalRunStatus: z.string().optional(),
+    assessment: z.string().optional(),
+    manualAssessment: z.boolean().optional(),
+    assessmentReasons: z.array(z.string()).optional(),
+    actualResponse: z
+      .array(z.lazy(() => marshalGenieEvalResponseSchema))
+      .optional(),
+    expectedResponse: z
+      .array(z.lazy(() => marshalGenieEvalResponseSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    result_id: d.resultId,
+    space_id: d.spaceId,
+    benchmark_question_id: d.benchmarkQuestionId,
+    eval_run_status: d.evalRunStatus,
+    assessment: d.assessment,
+    manual_assessment: d.manualAssessment,
+    assessment_reasons: d.assessmentReasons,
+    actual_response: d.actualResponse,
+    expected_response: d.expectedResponse,
+  }));
+
+export const marshalGenieEvalRunResponseSchema: z.ZodType = z
+  .object({
+    evalRunId: z.string().optional(),
+    evalRunStatus: z.string().optional(),
+    runByUser: z.bigint().optional(),
+    createdTimestamp: z.bigint().optional(),
+    numQuestions: z.bigint().optional(),
+    numCorrect: z.bigint().optional(),
+    numNeedsReview: z.bigint().optional(),
+    numDone: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+  })
+  .transform(d => ({
+    eval_run_id: d.evalRunId,
+    eval_run_status: d.evalRunStatus,
+    run_by_user: d.runByUser,
+    created_timestamp: d.createdTimestamp,
+    num_questions: d.numQuestions,
+    num_correct: d.numCorrect,
+    num_needs_review: d.numNeedsReview,
+    num_done: d.numDone,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+  }));
+
 export const marshalGenieExecuteMessageAttachmentQueryRequestSchema: z.ZodType =
   z
     .object({
@@ -2899,6 +4397,16 @@ export const marshalGenieExecuteMessageQueryRequestSchema: z.ZodType = z
     conversation_id: d.conversationId,
   }));
 
+export const marshalGenieFeedbackSchema: z.ZodType = z
+  .object({
+    rating: z.string().optional(),
+    comment: z.string().optional(),
+  })
+  .transform(d => ({
+    rating: d.rating,
+    comment: d.comment,
+  }));
+
 export const marshalGenieGenerateDownloadFullQueryResultRequestSchema: z.ZodType =
   z
     .object({
@@ -2913,6 +4421,398 @@ export const marshalGenieGenerateDownloadFullQueryResultRequestSchema: z.ZodType
       message_id: d.messageId,
       attachment_id: d.attachmentId,
     }));
+
+export const marshalGenieGenerateDownloadFullQueryResultResponseSchema: z.ZodType =
+  z
+    .object({
+      downloadId: z.string().optional(),
+      downloadIdSignature: z.string().optional(),
+    })
+    .transform(d => ({
+      download_id: d.downloadId,
+      download_id_signature: d.downloadIdSignature,
+    }));
+
+export const marshalGenieGetConversationMessageRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    messageId: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    message_id: d.messageId,
+  }));
+
+export const marshalGenieGetDownloadFullQueryResultRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    messageId: z.string().optional(),
+    attachmentId: z.string().optional(),
+    downloadId: z.string().optional(),
+    downloadIdSignature: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    message_id: d.messageId,
+    attachment_id: d.attachmentId,
+    download_id: d.downloadId,
+    download_id_signature: d.downloadIdSignature,
+  }));
+
+export const marshalGenieGetDownloadFullQueryResultResponseSchema: z.ZodType = z
+  .object({
+    statementResponse: z.lazy(() => marshalStatementResponseSchema).optional(),
+  })
+  .transform(d => ({
+    statement_response: d.statementResponse,
+  }));
+
+export const marshalGenieGetEvalResultDetailsRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    evalRunId: z.string().optional(),
+    resultId: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    eval_run_id: d.evalRunId,
+    result_id: d.resultId,
+  }));
+
+export const marshalGenieGetEvalRunRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    evalRunId: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    eval_run_id: d.evalRunId,
+  }));
+
+export const marshalGenieGetMessageAttachmentQueryResultRequestSchema: z.ZodType =
+  z
+    .object({
+      messageId: z.string().optional(),
+      spaceId: z.string().optional(),
+      conversationId: z.string().optional(),
+      attachmentId: z.string().optional(),
+    })
+    .transform(d => ({
+      message_id: d.messageId,
+      space_id: d.spaceId,
+      conversation_id: d.conversationId,
+      attachment_id: d.attachmentId,
+    }));
+
+export const marshalGenieGetMessageQueryResultRequestSchema: z.ZodType = z
+  .object({
+    messageId: z.string().optional(),
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+  })
+  .transform(d => ({
+    message_id: d.messageId,
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+  }));
+
+export const marshalGenieGetMessageQueryResultResponseSchema: z.ZodType = z
+  .object({
+    statementResponse: z.lazy(() => marshalStatementResponseSchema).optional(),
+  })
+  .transform(d => ({
+    statement_response: d.statementResponse,
+  }));
+
+export const marshalGenieGetQueryResultByAttachmentRequestSchema: z.ZodType = z
+  .object({
+    messageId: z.string().optional(),
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    attachmentId: z.string().optional(),
+  })
+  .transform(d => ({
+    message_id: d.messageId,
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    attachment_id: d.attachmentId,
+  }));
+
+export const marshalGenieGetSpaceRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    includeSerializedSpace: z.boolean().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    include_serialized_space: d.includeSerializedSpace,
+  }));
+
+export const marshalGenieListConversationCommentsRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGenieListConversationCommentsResponseSchema: z.ZodType = z
+  .object({
+    comments: z
+      .array(z.lazy(() => marshalGenieMessageCommentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    comments: d.comments,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGenieListConversationMessagesRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGenieListConversationMessagesResponseSchema: z.ZodType = z
+  .object({
+    messages: z.array(z.lazy(() => marshalGenieMessageSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    messages: d.messages,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGenieListConversationsRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+    includeAll: z.boolean().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+    include_all: d.includeAll,
+  }));
+
+export const marshalGenieListConversationsResponseSchema: z.ZodType = z
+  .object({
+    conversations: z
+      .array(z.lazy(() => marshalGenieConversationSummarySchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    conversations: d.conversations,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGenieListEvalResultsRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    evalRunId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    eval_run_id: d.evalRunId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGenieListEvalResultsResponseSchema: z.ZodType = z
+  .object({
+    evalResults: z.array(z.lazy(() => marshalGenieEvalResultSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    eval_results: d.evalResults,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGenieListEvalRunsRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGenieListEvalRunsResponseSchema: z.ZodType = z
+  .object({
+    evalRuns: z
+      .array(z.lazy(() => marshalGenieEvalRunResponseSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    eval_runs: d.evalRuns,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGenieListMessageCommentsRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    messageId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    message_id: d.messageId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGenieListMessageCommentsResponseSchema: z.ZodType = z
+  .object({
+    comments: z
+      .array(z.lazy(() => marshalGenieMessageCommentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    comments: d.comments,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGenieListSpacesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalGenieListSpacesResponseSchema: z.ZodType = z
+  .object({
+    spaces: z.array(z.lazy(() => marshalGenieSpaceSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    spaces: d.spaces,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGenieMessageSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    userId: z.bigint().optional(),
+    createdTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    status: z.string().optional(),
+    content: z.string().optional(),
+    attachments: z.array(z.lazy(() => marshalGenieAttachmentSchema)).optional(),
+    queryResult: z.lazy(() => marshalResultSchema).optional(),
+    error: z.lazy(() => marshalMessageErrorSchema).optional(),
+    messageId: z.string().optional(),
+    feedback: z.lazy(() => marshalGenieFeedbackSchema).optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    user_id: d.userId,
+    created_timestamp: d.createdTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    status: d.status,
+    content: d.content,
+    attachments: d.attachments,
+    query_result: d.queryResult,
+    error: d.error,
+    message_id: d.messageId,
+    feedback: d.feedback,
+  }));
+
+export const marshalGenieMessageCommentSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    conversationId: z.string().optional(),
+    messageId: z.string().optional(),
+    messageCommentId: z.string().optional(),
+    userId: z.bigint().optional(),
+    content: z.string().optional(),
+    createdTimestamp: z.bigint().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    conversation_id: d.conversationId,
+    message_id: d.messageId,
+    message_comment_id: d.messageCommentId,
+    user_id: d.userId,
+    content: d.content,
+    created_timestamp: d.createdTimestamp,
+  }));
+
+export const marshalGenieQueryAttachmentSchema: z.ZodType = z
+  .object({
+    title: z.string().optional(),
+    query: z.string().optional(),
+    description: z.string().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    parameters: z
+      .array(z.lazy(() => marshalQueryAttachmentParameterSchema))
+      .optional(),
+    id: z.string().optional(),
+    statementId: z.string().optional(),
+    queryResultMetadata: z
+      .lazy(() => marshalGenieResultMetadataSchema)
+      .optional(),
+    thoughts: z.array(z.lazy(() => marshalThoughtSchema)).optional(),
+  })
+  .transform(d => ({
+    title: d.title,
+    query: d.query,
+    description: d.description,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    parameters: d.parameters,
+    id: d.id,
+    statement_id: d.statementId,
+    query_result_metadata: d.queryResultMetadata,
+    thoughts: d.thoughts,
+  }));
+
+export const marshalGenieResultMetadataSchema: z.ZodType = z
+  .object({
+    rowCount: z.bigint().optional(),
+    isTruncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    row_count: d.rowCount,
+    is_truncated: d.isTruncated,
+  }));
 
 export const marshalGenieSendMessageFeedbackRequestSchema: z.ZodType = z
   .object({
@@ -2930,6 +4830,36 @@ export const marshalGenieSendMessageFeedbackRequestSchema: z.ZodType = z
     comment: d.comment,
   }));
 
+export const marshalGenieSpaceSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+    title: z.string().optional(),
+    description: z.string().optional(),
+    warehouseId: z.string().optional(),
+    parentPath: z.string().optional(),
+    serializedSpace: z.string().optional(),
+    etag: z.string().optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    updateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
+    title: d.title,
+    description: d.description,
+    warehouse_id: d.warehouseId,
+    parent_path: d.parentPath,
+    serialized_space: d.serializedSpace,
+    etag: d.etag,
+    create_time: d.createTime,
+    update_time: d.updateTime,
+  }));
+
 export const marshalGenieStartConversationRequestSchema: z.ZodType = z
   .object({
     spaceId: z.string().optional(),
@@ -2940,6 +4870,36 @@ export const marshalGenieStartConversationRequestSchema: z.ZodType = z
     space_id: d.spaceId,
     content: d.content,
     enable_visualization: d.enableVisualization,
+  }));
+
+export const marshalGenieStartConversationResponseSchema: z.ZodType = z
+  .object({
+    messageId: z.string().optional(),
+    message: z.lazy(() => marshalGenieMessageSchema).optional(),
+    conversationId: z.string().optional(),
+    conversation: z.lazy(() => marshalGenieConversationSchema).optional(),
+  })
+  .transform(d => ({
+    message_id: d.messageId,
+    message: d.message,
+    conversation_id: d.conversationId,
+    conversation: d.conversation,
+  }));
+
+export const marshalGenieSuggestedQuestionsAttachmentSchema: z.ZodType = z
+  .object({
+    questions: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    questions: d.questions,
+  }));
+
+export const marshalGenieTrashSpaceRequestSchema: z.ZodType = z
+  .object({
+    spaceId: z.string().optional(),
+  })
+  .transform(d => ({
+    space_id: d.spaceId,
   }));
 
 export const marshalGenieUpdateSpaceRequestSchema: z.ZodType = z
@@ -2961,3 +4921,1052 @@ export const marshalGenieUpdateSpaceRequestSchema: z.ZodType = z
     etag: d.etag,
     parent_path: d.parentPath,
   }));
+
+export const marshalGenieVizAttachmentSchema: z.ZodType = z
+  .object({
+    title: z.string().optional(),
+    queryAttachmentId: z.string().optional(),
+  })
+  .transform(d => ({
+    title: d.title,
+    query_attachment_id: d.queryAttachmentId,
+  }));
+
+export const marshalMessageErrorSchema: z.ZodType = z
+  .object({
+    error: z.string().optional(),
+    type: z.string().optional(),
+  })
+  .transform(d => ({
+    error: d.error,
+    type: d.type,
+  }));
+
+export const marshalMessageStatusSchema: z.ZodType = z.object({});
+
+export const marshalPolicyFunctionArgumentSchema: z.ZodType = z
+  .object({
+    arg: z
+      .discriminatedUnion('$case', [
+        z.object({$case: z.literal('column'), column: z.string()}),
+        z.object({$case: z.literal('constant'), constant: z.string()}),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.arg?.$case === 'column' && {column: d.arg.column}),
+    ...(d.arg?.$case === 'constant' && {constant: d.arg.constant}),
+  }));
+
+export const marshalQueryAttachmentParameterSchema: z.ZodType = z
+  .object({
+    keyword: z.string().optional(),
+    value: z.string().optional(),
+    sqlType: z.string().optional(),
+  })
+  .transform(d => ({
+    keyword: d.keyword,
+    value: d.value,
+    sql_type: d.sqlType,
+  }));
+
+export const marshalResultSchema: z.ZodType = z
+  .object({
+    statementId: z.string().optional(),
+    rowCount: z.bigint().optional(),
+    isTruncated: z.boolean().optional(),
+    statementIdSignature: z.string().optional(),
+  })
+  .transform(d => ({
+    statement_id: d.statementId,
+    row_count: d.rowCount,
+    is_truncated: d.isTruncated,
+    statement_id_signature: d.statementIdSignature,
+  }));
+
+export const marshalResultDataSchema: z.ZodType = z
+  .object({
+    externalLinks: z.array(z.lazy(() => marshalExternalLinkSchema)).optional(),
+    dataArray: z.array(z.array(jsonValueSchema)).optional(),
+    chunkIndex: z.number().int().optional(),
+    rowOffset: z.bigint().optional(),
+    rowCount: z.bigint().optional(),
+    byteCount: z.bigint().optional(),
+    nextChunkIndex: z.number().int().optional(),
+    nextChunkInternalLink: z.string().optional(),
+  })
+  .transform(d => ({
+    external_links: d.externalLinks,
+    data_array: d.dataArray,
+    chunk_index: d.chunkIndex,
+    row_offset: d.rowOffset,
+    row_count: d.rowCount,
+    byte_count: d.byteCount,
+    next_chunk_index: d.nextChunkIndex,
+    next_chunk_internal_link: d.nextChunkInternalLink,
+  }));
+
+export const marshalResultManifestSchema: z.ZodType = z
+  .object({
+    format: z.string().optional(),
+    schema: z.lazy(() => marshalSchemaSchema).optional(),
+    totalChunkCount: z.number().int().optional(),
+    chunks: z.array(z.lazy(() => marshalChunkInfoSchema)).optional(),
+    totalRowCount: z.bigint().optional(),
+    totalByteCount: z.bigint().optional(),
+    truncated: z.boolean().optional(),
+  })
+  .transform(d => ({
+    format: d.format,
+    schema: d.schema,
+    total_chunk_count: d.totalChunkCount,
+    chunks: d.chunks,
+    total_row_count: d.totalRowCount,
+    total_byte_count: d.totalByteCount,
+    truncated: d.truncated,
+  }));
+
+export const marshalSchemaSchema: z.ZodType = z
+  .object({
+    columnCount: z.number().int().optional(),
+    columns: z.array(z.lazy(() => marshalColumnInfoSchema)).optional(),
+  })
+  .transform(d => ({
+    column_count: d.columnCount,
+    columns: d.columns,
+  }));
+
+export const marshalStatementResponseSchema: z.ZodType = z
+  .object({
+    statementId: z.string().optional(),
+    status: z.lazy(() => marshalStatementStatusSchema).optional(),
+    manifest: z.lazy(() => marshalResultManifestSchema).optional(),
+    result: z.lazy(() => marshalResultDataSchema).optional(),
+  })
+  .transform(d => ({
+    statement_id: d.statementId,
+    status: d.status,
+    manifest: d.manifest,
+    result: d.result,
+  }));
+
+export const marshalStatementStatusSchema: z.ZodType = z
+  .object({
+    state: z.string().optional(),
+    error: z
+      .lazy(() => marshalDatabricksServiceExceptionProtoSchema)
+      .optional(),
+    sqlState: z.string().optional(),
+  })
+  .transform(d => ({
+    state: d.state,
+    error: d.error,
+    sql_state: d.sqlState,
+  }));
+
+export const marshalTextAttachmentSchema: z.ZodType = z
+  .object({
+    content: z.string().optional(),
+    id: z.string().optional(),
+    purpose: z.string().optional(),
+  })
+  .transform(d => ({
+    content: d.content,
+    id: d.id,
+    purpose: d.purpose,
+  }));
+
+export const marshalThoughtSchema: z.ZodType = z
+  .object({
+    thoughtType: z.string().optional(),
+    content: z.string().optional(),
+  })
+  .transform(d => ({
+    thought_type: d.thoughtType,
+    content: d.content,
+  }));
+
+/** Converts ChunkInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ChunkInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ChunkInfo): string =>
+    jsonBigint.stringify(marshalChunkInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ChunkInfo =>
+    unmarshalChunkInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ColumnInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnInfo): string =>
+    jsonBigint.stringify(marshalColumnInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ColumnInfo =>
+    unmarshalColumnInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ColumnMask messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ColumnMask = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ColumnMask): string =>
+    jsonBigint.stringify(marshalColumnMaskSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ColumnMask =>
+    unmarshalColumnMaskSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabricksServiceExceptionProto messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabricksServiceExceptionProto = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabricksServiceExceptionProto): string =>
+    jsonBigint.stringify(
+      marshalDatabricksServiceExceptionProtoSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabricksServiceExceptionProto =>
+    unmarshalDatabricksServiceExceptionProtoSchema.parse(parseJson(json)),
+};
+
+/** Converts DownloadMessageAttachmentVisualizationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DownloadMessageAttachmentVisualizationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DownloadMessageAttachmentVisualizationRequest): string =>
+    jsonBigint.stringify(
+      marshalDownloadMessageAttachmentVisualizationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DownloadMessageAttachmentVisualizationRequest =>
+    unmarshalDownloadMessageAttachmentVisualizationRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ExternalLink messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ExternalLink = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ExternalLink): string =>
+    jsonBigint.stringify(marshalExternalLinkSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ExternalLink =>
+    unmarshalExternalLinkSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieAttachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieAttachment): string =>
+    jsonBigint.stringify(marshalGenieAttachmentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieAttachment =>
+    unmarshalGenieAttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieCancelResponseRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieCancelResponseRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieCancelResponseRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieCancelResponseRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieCancelResponseRequest =>
+    unmarshalGenieCancelResponseRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieConversation messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieConversation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieConversation): string =>
+    jsonBigint.stringify(marshalGenieConversationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieConversation =>
+    unmarshalGenieConversationSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieConversationSummary messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieConversationSummary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieConversationSummary): string =>
+    jsonBigint.stringify(marshalGenieConversationSummarySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieConversationSummary =>
+    unmarshalGenieConversationSummarySchema.parse(parseJson(json)),
+};
+
+/** Converts GenieCreateConversationMessageRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieCreateConversationMessageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieCreateConversationMessageRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieCreateConversationMessageRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieCreateConversationMessageRequest =>
+    unmarshalGenieCreateConversationMessageRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieCreateEvalRunRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieCreateEvalRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieCreateEvalRunRequest): string =>
+    jsonBigint.stringify(marshalGenieCreateEvalRunRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieCreateEvalRunRequest =>
+    unmarshalGenieCreateEvalRunRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieCreateMessageCommentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieCreateMessageCommentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieCreateMessageCommentRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieCreateMessageCommentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieCreateMessageCommentRequest =>
+    unmarshalGenieCreateMessageCommentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieCreateSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieCreateSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieCreateSpaceRequest): string =>
+    jsonBigint.stringify(marshalGenieCreateSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieCreateSpaceRequest =>
+    unmarshalGenieCreateSpaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieDeleteConversationMessageRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieDeleteConversationMessageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieDeleteConversationMessageRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieDeleteConversationMessageRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieDeleteConversationMessageRequest =>
+    unmarshalGenieDeleteConversationMessageRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieDeleteConversationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieDeleteConversationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieDeleteConversationRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieDeleteConversationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieDeleteConversationRequest =>
+    unmarshalGenieDeleteConversationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieEvalResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieEvalResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieEvalResponse): string =>
+    jsonBigint.stringify(marshalGenieEvalResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieEvalResponse =>
+    unmarshalGenieEvalResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieEvalResult messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieEvalResult = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieEvalResult): string =>
+    jsonBigint.stringify(marshalGenieEvalResultSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieEvalResult =>
+    unmarshalGenieEvalResultSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieEvalResultDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieEvalResultDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieEvalResultDetails): string =>
+    jsonBigint.stringify(marshalGenieEvalResultDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieEvalResultDetails =>
+    unmarshalGenieEvalResultDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieEvalRunResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieEvalRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieEvalRunResponse): string =>
+    jsonBigint.stringify(marshalGenieEvalRunResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieEvalRunResponse =>
+    unmarshalGenieEvalRunResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieExecuteMessageAttachmentQueryRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieExecuteMessageAttachmentQueryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieExecuteMessageAttachmentQueryRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieExecuteMessageAttachmentQueryRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieExecuteMessageAttachmentQueryRequest =>
+    unmarshalGenieExecuteMessageAttachmentQueryRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenieExecuteMessageQueryRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieExecuteMessageQueryRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieExecuteMessageQueryRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieExecuteMessageQueryRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieExecuteMessageQueryRequest =>
+    unmarshalGenieExecuteMessageQueryRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieFeedback messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieFeedback = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieFeedback): string =>
+    jsonBigint.stringify(marshalGenieFeedbackSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieFeedback =>
+    unmarshalGenieFeedbackSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieGenerateDownloadFullQueryResultRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGenerateDownloadFullQueryResultRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGenerateDownloadFullQueryResultRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieGenerateDownloadFullQueryResultRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGenerateDownloadFullQueryResultRequest =>
+    unmarshalGenieGenerateDownloadFullQueryResultRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenieGenerateDownloadFullQueryResultResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGenerateDownloadFullQueryResultResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGenerateDownloadFullQueryResultResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieGenerateDownloadFullQueryResultResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGenerateDownloadFullQueryResultResponse =>
+    unmarshalGenieGenerateDownloadFullQueryResultResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenieGetConversationMessageRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetConversationMessageRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetConversationMessageRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieGetConversationMessageRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetConversationMessageRequest =>
+    unmarshalGenieGetConversationMessageRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieGetDownloadFullQueryResultRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetDownloadFullQueryResultRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetDownloadFullQueryResultRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieGetDownloadFullQueryResultRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetDownloadFullQueryResultRequest =>
+    unmarshalGenieGetDownloadFullQueryResultRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenieGetDownloadFullQueryResultResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetDownloadFullQueryResultResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetDownloadFullQueryResultResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieGetDownloadFullQueryResultResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetDownloadFullQueryResultResponse =>
+    unmarshalGenieGetDownloadFullQueryResultResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenieGetEvalResultDetailsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetEvalResultDetailsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetEvalResultDetailsRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieGetEvalResultDetailsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetEvalResultDetailsRequest =>
+    unmarshalGenieGetEvalResultDetailsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieGetEvalRunRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetEvalRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetEvalRunRequest): string =>
+    jsonBigint.stringify(marshalGenieGetEvalRunRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetEvalRunRequest =>
+    unmarshalGenieGetEvalRunRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieGetMessageAttachmentQueryResultRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetMessageAttachmentQueryResultRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetMessageAttachmentQueryResultRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieGetMessageAttachmentQueryResultRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetMessageAttachmentQueryResultRequest =>
+    unmarshalGenieGetMessageAttachmentQueryResultRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenieGetMessageQueryResultRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetMessageQueryResultRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetMessageQueryResultRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieGetMessageQueryResultRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetMessageQueryResultRequest =>
+    unmarshalGenieGetMessageQueryResultRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieGetMessageQueryResultResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetMessageQueryResultResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetMessageQueryResultResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieGetMessageQueryResultResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetMessageQueryResultResponse =>
+    unmarshalGenieGetMessageQueryResultResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieGetQueryResultByAttachmentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetQueryResultByAttachmentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetQueryResultByAttachmentRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieGetQueryResultByAttachmentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetQueryResultByAttachmentRequest =>
+    unmarshalGenieGetQueryResultByAttachmentRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenieGetSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieGetSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieGetSpaceRequest): string =>
+    jsonBigint.stringify(marshalGenieGetSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieGetSpaceRequest =>
+    unmarshalGenieGetSpaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListConversationCommentsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListConversationCommentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListConversationCommentsRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieListConversationCommentsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListConversationCommentsRequest =>
+    unmarshalGenieListConversationCommentsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListConversationCommentsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListConversationCommentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListConversationCommentsResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieListConversationCommentsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListConversationCommentsResponse =>
+    unmarshalGenieListConversationCommentsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListConversationMessagesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListConversationMessagesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListConversationMessagesRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieListConversationMessagesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListConversationMessagesRequest =>
+    unmarshalGenieListConversationMessagesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListConversationMessagesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListConversationMessagesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListConversationMessagesResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieListConversationMessagesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListConversationMessagesResponse =>
+    unmarshalGenieListConversationMessagesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListConversationsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListConversationsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListConversationsRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieListConversationsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListConversationsRequest =>
+    unmarshalGenieListConversationsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListConversationsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListConversationsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListConversationsResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieListConversationsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListConversationsResponse =>
+    unmarshalGenieListConversationsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListEvalResultsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListEvalResultsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListEvalResultsRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieListEvalResultsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListEvalResultsRequest =>
+    unmarshalGenieListEvalResultsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListEvalResultsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListEvalResultsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListEvalResultsResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieListEvalResultsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListEvalResultsResponse =>
+    unmarshalGenieListEvalResultsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListEvalRunsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListEvalRunsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListEvalRunsRequest): string =>
+    jsonBigint.stringify(marshalGenieListEvalRunsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListEvalRunsRequest =>
+    unmarshalGenieListEvalRunsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListEvalRunsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListEvalRunsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListEvalRunsResponse): string =>
+    jsonBigint.stringify(marshalGenieListEvalRunsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListEvalRunsResponse =>
+    unmarshalGenieListEvalRunsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListMessageCommentsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListMessageCommentsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListMessageCommentsRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieListMessageCommentsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListMessageCommentsRequest =>
+    unmarshalGenieListMessageCommentsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListMessageCommentsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListMessageCommentsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListMessageCommentsResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieListMessageCommentsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListMessageCommentsResponse =>
+    unmarshalGenieListMessageCommentsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListSpacesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListSpacesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListSpacesRequest): string =>
+    jsonBigint.stringify(marshalGenieListSpacesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListSpacesRequest =>
+    unmarshalGenieListSpacesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieListSpacesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieListSpacesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieListSpacesResponse): string =>
+    jsonBigint.stringify(marshalGenieListSpacesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieListSpacesResponse =>
+    unmarshalGenieListSpacesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieMessage): string =>
+    jsonBigint.stringify(marshalGenieMessageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieMessage =>
+    unmarshalGenieMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieMessageComment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieMessageComment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieMessageComment): string =>
+    jsonBigint.stringify(marshalGenieMessageCommentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieMessageComment =>
+    unmarshalGenieMessageCommentSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieQueryAttachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieQueryAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieQueryAttachment): string =>
+    jsonBigint.stringify(marshalGenieQueryAttachmentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieQueryAttachment =>
+    unmarshalGenieQueryAttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieResultMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieResultMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieResultMetadata): string =>
+    jsonBigint.stringify(marshalGenieResultMetadataSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieResultMetadata =>
+    unmarshalGenieResultMetadataSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieSendMessageFeedbackRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieSendMessageFeedbackRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieSendMessageFeedbackRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieSendMessageFeedbackRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieSendMessageFeedbackRequest =>
+    unmarshalGenieSendMessageFeedbackRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieSpace messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieSpace = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieSpace): string =>
+    jsonBigint.stringify(marshalGenieSpaceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieSpace =>
+    unmarshalGenieSpaceSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieStartConversationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieStartConversationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieStartConversationRequest): string =>
+    jsonBigint.stringify(
+      marshalGenieStartConversationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieStartConversationRequest =>
+    unmarshalGenieStartConversationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieStartConversationResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieStartConversationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieStartConversationResponse): string =>
+    jsonBigint.stringify(
+      marshalGenieStartConversationResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieStartConversationResponse =>
+    unmarshalGenieStartConversationResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieSuggestedQuestionsAttachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieSuggestedQuestionsAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieSuggestedQuestionsAttachment): string =>
+    jsonBigint.stringify(
+      marshalGenieSuggestedQuestionsAttachmentSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieSuggestedQuestionsAttachment =>
+    unmarshalGenieSuggestedQuestionsAttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieTrashSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieTrashSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieTrashSpaceRequest): string =>
+    jsonBigint.stringify(marshalGenieTrashSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieTrashSpaceRequest =>
+    unmarshalGenieTrashSpaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieUpdateSpaceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieUpdateSpaceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieUpdateSpaceRequest): string =>
+    jsonBigint.stringify(marshalGenieUpdateSpaceRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieUpdateSpaceRequest =>
+    unmarshalGenieUpdateSpaceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GenieVizAttachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenieVizAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenieVizAttachment): string =>
+    jsonBigint.stringify(marshalGenieVizAttachmentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenieVizAttachment =>
+    unmarshalGenieVizAttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts MessageError messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MessageError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MessageError): string =>
+    jsonBigint.stringify(marshalMessageErrorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MessageError =>
+    unmarshalMessageErrorSchema.parse(parseJson(json)),
+};
+
+/** Converts MessageStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MessageStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MessageStatus): string =>
+    jsonBigint.stringify(marshalMessageStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MessageStatus =>
+    unmarshalMessageStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts PolicyFunctionArgument messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PolicyFunctionArgument = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PolicyFunctionArgument): string =>
+    jsonBigint.stringify(marshalPolicyFunctionArgumentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PolicyFunctionArgument =>
+    unmarshalPolicyFunctionArgumentSchema.parse(parseJson(json)),
+};
+
+/** Converts QueryAttachmentParameter messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const QueryAttachmentParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: QueryAttachmentParameter): string =>
+    jsonBigint.stringify(marshalQueryAttachmentParameterSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): QueryAttachmentParameter =>
+    unmarshalQueryAttachmentParameterSchema.parse(parseJson(json)),
+};
+
+/** Converts Result messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Result = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Result): string =>
+    jsonBigint.stringify(marshalResultSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Result =>
+    unmarshalResultSchema.parse(parseJson(json)),
+};
+
+/** Converts ResultData messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResultData = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResultData): string =>
+    jsonBigint.stringify(marshalResultDataSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResultData =>
+    unmarshalResultDataSchema.parse(parseJson(json)),
+};
+
+/** Converts ResultManifest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResultManifest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResultManifest): string =>
+    jsonBigint.stringify(marshalResultManifestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResultManifest =>
+    unmarshalResultManifestSchema.parse(parseJson(json)),
+};
+
+/** Converts Schema messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schema = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schema): string =>
+    jsonBigint.stringify(marshalSchemaSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schema =>
+    unmarshalSchemaSchema.parse(parseJson(json)),
+};
+
+/** Converts StatementResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StatementResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StatementResponse): string =>
+    jsonBigint.stringify(marshalStatementResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StatementResponse =>
+    unmarshalStatementResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts StatementStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StatementStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StatementStatus): string =>
+    jsonBigint.stringify(marshalStatementStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StatementStatus =>
+    unmarshalStatementStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts TextAttachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TextAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TextAttachment): string =>
+    jsonBigint.stringify(marshalTextAttachmentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TextAttachment =>
+    unmarshalTextAttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts Thought messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Thought = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Thought): string =>
+    jsonBigint.stringify(marshalThoughtSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Thought =>
+    unmarshalThoughtSchema.parse(parseJson(json)),
+};

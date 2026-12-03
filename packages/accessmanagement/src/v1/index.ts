@@ -10,9 +10,6 @@ export {
   PermissionLevel,
   RequestAuthzIdentity,
   WorkspacePermission,
-} from './model';
-
-export type {
   AccessControlRequest,
   AccessControlResponse,
   Actor,

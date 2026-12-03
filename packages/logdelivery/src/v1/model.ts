@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * *
@@ -252,6 +295,101 @@ export interface UpdateLogDeliveryConfigurationRequest {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface UpdateLogDeliveryConfigurationResponse {}
 
+export const unmarshalCreateLogDeliveryConfigurationParamsSchema: z.ZodType<CreateLogDeliveryConfigurationParams> =
+  z
+    .object({
+      config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      config_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      log_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      output_format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credentials_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_ids_filter: z
+        .array(
+          z
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+            .transform(v => BigInt(v))
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      delivery_path_prefix: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delivery_start_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creation_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      log_delivery_status: z
+        .lazy(() => unmarshalLogDeliveryStatusSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      configId: d.config_id,
+      configName: d.config_name,
+      logType: d.log_type,
+      outputFormat: d.output_format,
+      accountId: d.account_id,
+      credentialsId: d.credentials_id,
+      storageConfigurationId: d.storage_configuration_id,
+      workspaceIdsFilter: d.workspace_ids_filter,
+      deliveryPathPrefix: d.delivery_path_prefix,
+      deliveryStartTime: d.delivery_start_time,
+      status: d.status,
+      creationTime: d.creation_time,
+      updateTime: d.update_time,
+      logDeliveryStatus: d.log_delivery_status,
+    }));
+
+export const unmarshalCreateLogDeliveryConfigurationRequestSchema: z.ZodType<CreateLogDeliveryConfigurationRequest> =
+  z
+    .object({
+      log_delivery_configuration: z
+        .lazy(() => unmarshalCreateLogDeliveryConfigurationParamsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      logDeliveryConfiguration: d.log_delivery_configuration,
+    }));
+
 export const unmarshalCreateLogDeliveryConfigurationResponseSchema: z.ZodType<CreateLogDeliveryConfigurationResponse> =
   z
     .object({
@@ -262,6 +400,23 @@ export const unmarshalCreateLogDeliveryConfigurationResponseSchema: z.ZodType<Cr
     })
     .transform(d => ({
       logDeliveryConfiguration: d.log_delivery_configuration,
+    }));
+
+export const unmarshalGetLogDeliveryConfigurationRequestSchema: z.ZodType<GetLogDeliveryConfigurationRequest> =
+  z
+    .object({
+      config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      configId: d.config_id,
+      accountId: d.account_id,
     }));
 
 export const unmarshalGetLogDeliveryConfigurationResponseSchema: z.ZodType<GetLogDeliveryConfigurationResponse> =
@@ -276,13 +431,49 @@ export const unmarshalGetLogDeliveryConfigurationResponseSchema: z.ZodType<GetLo
       logDeliveryConfiguration: d.log_delivery_configuration,
     }));
 
+export const unmarshalListLogDeliveryConfigurationRequestSchema: z.ZodType<ListLogDeliveryConfigurationRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credentials_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      credentialsId: d.credentials_id,
+      storageConfigurationId: d.storage_configuration_id,
+      status: d.status,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListLogDeliveryConfigurationResponseSchema: z.ZodType<ListLogDeliveryConfigurationResponse> =
   z
     .object({
       log_delivery_configurations: z
         .array(z.lazy(() => unmarshalLogDeliveryConfigurationSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       logDeliveryConfigurations: d.log_delivery_configurations,
@@ -292,31 +483,64 @@ export const unmarshalListLogDeliveryConfigurationResponseSchema: z.ZodType<List
 export const unmarshalLogDeliveryConfigurationSchema: z.ZodType<LogDeliveryConfiguration> =
   z
     .object({
-      config_id: z.string().optional(),
-      config_name: z.string().optional(),
-      log_type: z.string().optional(),
-      output_format: z.string().optional(),
-      account_id: z.string().optional(),
-      credentials_id: z.string().optional(),
-      storage_configuration_id: z.string().optional(),
+      config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      config_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      log_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      output_format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credentials_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_configuration_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       workspace_ids_filter: z
         .array(
           z
-            .union([z.number(), z.bigint(), z.string()])
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
             .transform(v => BigInt(v))
         )
-        .optional(),
-      delivery_path_prefix: z.string().optional(),
-      delivery_start_time: z.string().optional(),
-      status: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      delivery_path_prefix: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      delivery_start_time: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       creation_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       log_delivery_status: z
         .lazy(() => unmarshalLogDeliveryStatusSchema)
         .nullish()
@@ -341,10 +565,22 @@ export const unmarshalLogDeliveryConfigurationSchema: z.ZodType<LogDeliveryConfi
 
 export const unmarshalLogDeliveryStatusSchema: z.ZodType<LogDeliveryStatus> = z
   .object({
-    status: z.string().optional(),
-    last_attempt_time: z.string().optional(),
-    last_successful_attempt_time: z.string().optional(),
-    message: z.string().optional(),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_attempt_time: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_successful_attempt_time: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     status: d.status,
@@ -352,6 +588,28 @@ export const unmarshalLogDeliveryStatusSchema: z.ZodType<LogDeliveryStatus> = z
     lastSuccessfulAttemptTime: d.last_successful_attempt_time,
     message: d.message,
   }));
+
+export const unmarshalUpdateLogDeliveryConfigurationRequestSchema: z.ZodType<UpdateLogDeliveryConfigurationRequest> =
+  z
+    .object({
+      config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      configId: d.config_id,
+      accountId: d.account_id,
+      status: d.status,
+    }));
 
 export const unmarshalUpdateLogDeliveryConfigurationResponseSchema: z.ZodType<UpdateLogDeliveryConfigurationResponse> =
   z.object({});
@@ -400,6 +658,98 @@ export const marshalCreateLogDeliveryConfigurationRequestSchema: z.ZodType = z
     log_delivery_configuration: d.logDeliveryConfiguration,
   }));
 
+export const marshalCreateLogDeliveryConfigurationResponseSchema: z.ZodType = z
+  .object({
+    logDeliveryConfiguration: z
+      .lazy(() => marshalLogDeliveryConfigurationSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    log_delivery_configuration: d.logDeliveryConfiguration,
+  }));
+
+export const marshalGetLogDeliveryConfigurationRequestSchema: z.ZodType = z
+  .object({
+    configId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    config_id: d.configId,
+    account_id: d.accountId,
+  }));
+
+export const marshalGetLogDeliveryConfigurationResponseSchema: z.ZodType = z
+  .object({
+    logDeliveryConfiguration: z
+      .lazy(() => marshalLogDeliveryConfigurationSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    log_delivery_configuration: d.logDeliveryConfiguration,
+  }));
+
+export const marshalListLogDeliveryConfigurationRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    credentialsId: z.string().optional(),
+    storageConfigurationId: z.string().optional(),
+    status: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    credentials_id: d.credentialsId,
+    storage_configuration_id: d.storageConfigurationId,
+    status: d.status,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListLogDeliveryConfigurationResponseSchema: z.ZodType = z
+  .object({
+    logDeliveryConfigurations: z
+      .array(z.lazy(() => marshalLogDeliveryConfigurationSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    log_delivery_configurations: d.logDeliveryConfigurations,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalLogDeliveryConfigurationSchema: z.ZodType = z
+  .object({
+    configId: z.string().optional(),
+    configName: z.string().optional(),
+    logType: z.string().optional(),
+    outputFormat: z.string().optional(),
+    accountId: z.string().optional(),
+    credentialsId: z.string().optional(),
+    storageConfigurationId: z.string().optional(),
+    workspaceIdsFilter: z.array(z.bigint()).optional(),
+    deliveryPathPrefix: z.string().optional(),
+    deliveryStartTime: z.string().optional(),
+    status: z.string().optional(),
+    creationTime: z.bigint().optional(),
+    updateTime: z.bigint().optional(),
+    logDeliveryStatus: z.lazy(() => marshalLogDeliveryStatusSchema).optional(),
+  })
+  .transform(d => ({
+    config_id: d.configId,
+    config_name: d.configName,
+    log_type: d.logType,
+    output_format: d.outputFormat,
+    account_id: d.accountId,
+    credentials_id: d.credentialsId,
+    storage_configuration_id: d.storageConfigurationId,
+    workspace_ids_filter: d.workspaceIdsFilter,
+    delivery_path_prefix: d.deliveryPathPrefix,
+    delivery_start_time: d.deliveryStartTime,
+    status: d.status,
+    creation_time: d.creationTime,
+    update_time: d.updateTime,
+    log_delivery_status: d.logDeliveryStatus,
+  }));
+
 export const marshalLogDeliveryStatusSchema: z.ZodType = z
   .object({
     status: z.string().optional(),
@@ -425,3 +775,149 @@ export const marshalUpdateLogDeliveryConfigurationRequestSchema: z.ZodType = z
     account_id: d.accountId,
     status: d.status,
   }));
+
+export const marshalUpdateLogDeliveryConfigurationResponseSchema: z.ZodType =
+  z.object({});
+
+/** Converts CreateLogDeliveryConfigurationParams messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateLogDeliveryConfigurationParams = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateLogDeliveryConfigurationParams): string =>
+    jsonBigint.stringify(
+      marshalCreateLogDeliveryConfigurationParamsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateLogDeliveryConfigurationParams =>
+    unmarshalCreateLogDeliveryConfigurationParamsSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateLogDeliveryConfigurationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateLogDeliveryConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateLogDeliveryConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateLogDeliveryConfigurationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateLogDeliveryConfigurationRequest =>
+    unmarshalCreateLogDeliveryConfigurationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateLogDeliveryConfigurationResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateLogDeliveryConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateLogDeliveryConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateLogDeliveryConfigurationResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateLogDeliveryConfigurationResponse =>
+    unmarshalCreateLogDeliveryConfigurationResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GetLogDeliveryConfigurationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetLogDeliveryConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetLogDeliveryConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalGetLogDeliveryConfigurationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetLogDeliveryConfigurationRequest =>
+    unmarshalGetLogDeliveryConfigurationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetLogDeliveryConfigurationResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetLogDeliveryConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetLogDeliveryConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalGetLogDeliveryConfigurationResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetLogDeliveryConfigurationResponse =>
+    unmarshalGetLogDeliveryConfigurationResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListLogDeliveryConfigurationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListLogDeliveryConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListLogDeliveryConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalListLogDeliveryConfigurationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListLogDeliveryConfigurationRequest =>
+    unmarshalListLogDeliveryConfigurationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListLogDeliveryConfigurationResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListLogDeliveryConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListLogDeliveryConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalListLogDeliveryConfigurationResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListLogDeliveryConfigurationResponse =>
+    unmarshalListLogDeliveryConfigurationResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts LogDeliveryConfiguration messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogDeliveryConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogDeliveryConfiguration): string =>
+    jsonBigint.stringify(marshalLogDeliveryConfigurationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LogDeliveryConfiguration =>
+    unmarshalLogDeliveryConfigurationSchema.parse(parseJson(json)),
+};
+
+/** Converts LogDeliveryStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogDeliveryStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogDeliveryStatus): string =>
+    jsonBigint.stringify(marshalLogDeliveryStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LogDeliveryStatus =>
+    unmarshalLogDeliveryStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateLogDeliveryConfigurationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateLogDeliveryConfigurationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateLogDeliveryConfigurationRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateLogDeliveryConfigurationRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateLogDeliveryConfigurationRequest =>
+    unmarshalUpdateLogDeliveryConfigurationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateLogDeliveryConfigurationResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateLogDeliveryConfigurationResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateLogDeliveryConfigurationResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateLogDeliveryConfigurationResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateLogDeliveryConfigurationResponse =>
+    unmarshalUpdateLogDeliveryConfigurationResponseSchema.parse(
+      parseJson(json)
+    ),
+};

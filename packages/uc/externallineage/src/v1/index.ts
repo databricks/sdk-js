@@ -6,9 +6,9 @@
 
 export {ExternalLineageClient} from './client';
 
-export {SystemType, Direction_LineageDirection} from './model';
-
-export type {
+export {
+  SystemType,
+  Direction_LineageDirection,
   ColumnRelationship,
   CreateExternalLineageRelationshipRequest,
   CreateRequestExternalLineage,

@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ListOrder = {
@@ -466,10 +509,11 @@ export interface UpdateComputePolicyRequest {
   computePolicy?: ComputePolicy | undefined;
   /**
    * Fields to update, relative to `compute_policy`. Must contain at least one path; the supported
-   * paths are `display_name` and `allowed_compute_products`. Supplied product arms replace their
-   * constraints and omitted products remain unchanged.
-   * An empty arm clears that product's limits; an absent or empty products object is invalid.
-   * Removing a product requires its delete API. Nested masks and wildcards are unsupported.
+   * paths are `display_name` and `allowed_compute_products`. Updating `allowed_compute_products`
+   * replaces the complete product set and each supplied product's constraints. Omitted products
+   * are removed; an empty arm clears that product's limits. An absent or empty products object
+   * is invalid. Removed Automated compute follows its recovery period.
+   * Nested masks and wildcards are unsupported.
    * `display_name` cannot be cleared: if it is in the mask it must be non-empty.
    */
   updateMask?: FieldMask<ComputePolicy> | undefined;
@@ -506,20 +550,39 @@ export const unmarshalAutomatedConstraintsSchema: z.ZodType<AutomatedConstraints
 
 export const unmarshalComputePolicySchema: z.ZodType<ComputePolicy> = z
   .object({
-    compute_policy_id: z.string().optional(),
-    display_name: z.string().optional(),
+    compute_policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     allowed_compute_products: z
       .lazy(() => unmarshalAllowedComputeProductsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    tags: z.record(z.string(), z.string()).optional(),
-    is_default: z.boolean().optional(),
+    tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_default: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    can_use: z.boolean().optional(),
-    can_manage: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    can_use: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    can_manage: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     computePolicyId: d.compute_policy_id,
@@ -532,10 +595,92 @@ export const unmarshalComputePolicySchema: z.ZodType<ComputePolicy> = z
     canManage: d.can_manage,
   }));
 
+export const unmarshalCreateComputePolicyRequestSchema: z.ZodType<CreateComputePolicyRequest> =
+  z
+    .object({
+      compute_policy: z
+        .lazy(() => unmarshalComputePolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      computePolicy: d.compute_policy,
+    }));
+
+export const unmarshalCreatePolicyRequestSchema: z.ZodType<CreatePolicyRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      definition: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_family_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_family_definition_overrides: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_clusters_per_user: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      libraries: z
+        .array(z.lazy(() => unmarshalLibrarySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      definition: d.definition,
+      description: d.description,
+      policyFamilyId: d.policy_family_id,
+      policyFamilyDefinitionOverrides: d.policy_family_definition_overrides,
+      maxClustersPerUser: d.max_clusters_per_user,
+      libraries: d.libraries,
+    }));
+
 export const unmarshalCreatePolicyResponseSchema: z.ZodType<CreatePolicyResponse> =
   z
     .object({
-      policy_id: z.string().optional(),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policyId: d.policy_id,
+    }));
+
+export const unmarshalDeleteComputePolicyRequestSchema: z.ZodType<DeleteComputePolicyRequest> =
+  z
+    .object({
+      compute_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      computePolicyId: d.compute_policy_id,
+    }));
+
+export const unmarshalDeletePolicyRequestSchema: z.ZodType<DeletePolicyRequest> =
+  z
+    .object({
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policyId: d.policy_id,
@@ -544,20 +689,92 @@ export const unmarshalCreatePolicyResponseSchema: z.ZodType<CreatePolicyResponse
 export const unmarshalDeletePolicyResponseSchema: z.ZodType<DeletePolicyResponse> =
   z.object({});
 
+export const unmarshalEditPolicyRequestSchema: z.ZodType<EditPolicyRequest> = z
+  .object({
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    definition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_family_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_family_definition_overrides: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_clusters_per_user: z
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+      .transform(v => BigInt(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    libraries: z
+      .array(z.lazy(() => unmarshalLibrarySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    policyId: d.policy_id,
+    name: d.name,
+    definition: d.definition,
+    description: d.description,
+    policyFamilyId: d.policy_family_id,
+    policyFamilyDefinitionOverrides: d.policy_family_definition_overrides,
+    maxClustersPerUser: d.max_clusters_per_user,
+    libraries: d.libraries,
+  }));
+
 export const unmarshalEditPolicyResponseSchema: z.ZodType<EditPolicyResponse> =
   z.object({});
+
+export const unmarshalGetComputePolicyRequestSchema: z.ZodType<GetComputePolicyRequest> =
+  z
+    .object({
+      compute_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      computePolicyId: d.compute_policy_id,
+    }));
+
+export const unmarshalGetPolicyRequestSchema: z.ZodType<GetPolicyRequest> = z
+  .object({
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    policyId: d.policy_id,
+  }));
 
 export const unmarshalLakebaseConstraintsSchema: z.ZodType<LakebaseConstraints> =
   z
     .object({
       max_capacity_units_per_instance: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       max_idle_minutes_before_scale_to_zero: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       maxCapacityUnitsPerInstance: d.max_capacity_units_per_instance,
@@ -566,13 +783,34 @@ export const unmarshalLakebaseConstraintsSchema: z.ZodType<LakebaseConstraints> 
 
 export const unmarshalLibrarySchema: z.ZodType<Library> = z
   .object({
-    jar: z.string().optional(),
-    egg: z.string().optional(),
-    pypi: z.lazy(() => unmarshalPythonPyPiLibrarySchema).optional(),
-    maven: z.lazy(() => unmarshalMavenLibrarySchema).optional(),
-    cran: z.lazy(() => unmarshalRCranLibrarySchema).optional(),
-    whl: z.string().optional(),
-    requirements: z.string().optional(),
+    jar: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    egg: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pypi: z
+      .lazy(() => unmarshalPythonPyPiLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    maven: z
+      .lazy(() => unmarshalMavenLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    cran: z
+      .lazy(() => unmarshalRCranLibrarySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    whl: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    requirements: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -603,26 +841,86 @@ export const unmarshalLibrarySchema: z.ZodType<Library> = z
                     : undefined,
   }));
 
+export const unmarshalListComputePoliciesRequestSchema: z.ZodType<ListComputePoliciesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListComputePoliciesResponseSchema: z.ZodType<ListComputePoliciesResponse> =
   z
     .object({
       compute_policies: z
         .array(z.lazy(() => unmarshalComputePolicySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       computePolicies: d.compute_policies,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListPoliciesRequestSchema: z.ZodType<ListPoliciesRequest> =
+  z
+    .object({
+      sort_order: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sort_column: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sortOrder: d.sort_order,
+      sortColumn: d.sort_column,
+    }));
+
 export const unmarshalListPoliciesResponseSchema: z.ZodType<ListPoliciesResponse> =
   z
     .object({
-      policies: z.array(z.lazy(() => unmarshalPolicySchema)).optional(),
+      policies: z
+        .array(z.lazy(() => unmarshalPolicySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policies: d.policies,
+    }));
+
+export const unmarshalListServerlessComputesRequestSchema: z.ZodType<ListServerlessComputesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListServerlessComputesResponseSchema: z.ZodType<ListServerlessComputesResponse> =
@@ -630,8 +928,12 @@ export const unmarshalListServerlessComputesResponseSchema: z.ZodType<ListServer
     .object({
       serverless_computes: z
         .array(z.lazy(() => unmarshalServerlessComputeSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       serverlessComputes: d.serverless_computes,
@@ -640,9 +942,18 @@ export const unmarshalListServerlessComputesResponseSchema: z.ZodType<ListServer
 
 export const unmarshalMavenLibrarySchema: z.ZodType<MavenLibrary> = z
   .object({
-    coordinates: z.string().optional(),
-    repo: z.string().optional(),
-    exclusions: z.array(z.string()).optional(),
+    coordinates: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    exclusions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     coordinates: d.coordinates,
@@ -652,23 +963,52 @@ export const unmarshalMavenLibrarySchema: z.ZodType<MavenLibrary> = z
 
 export const unmarshalPolicySchema: z.ZodType<Policy> = z
   .object({
-    policy_id: z.string().optional(),
-    creator_user_name: z.string().optional(),
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    is_default: z.boolean().optional(),
-    name: z.string().optional(),
-    definition: z.string().optional(),
-    description: z.string().optional(),
-    policy_family_id: z.string().optional(),
-    policy_family_definition_overrides: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_default: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    definition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_family_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_family_definition_overrides: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     max_clusters_per_user: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    libraries: z.array(z.lazy(() => unmarshalLibrarySchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    libraries: z
+      .array(z.lazy(() => unmarshalLibrarySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     policyId: d.policy_id,
@@ -686,8 +1026,14 @@ export const unmarshalPolicySchema: z.ZodType<Policy> = z
 
 export const unmarshalPythonPyPiLibrarySchema: z.ZodType<PythonPyPiLibrary> = z
   .object({
-    package: z.string().optional(),
-    repo: z.string().optional(),
+    package: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     package: d.package,
@@ -696,8 +1042,14 @@ export const unmarshalPythonPyPiLibrarySchema: z.ZodType<PythonPyPiLibrary> = z
 
 export const unmarshalRCranLibrarySchema: z.ZodType<RCranLibrary> = z
   .object({
-    package: z.string().optional(),
-    repo: z.string().optional(),
+    package: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     package: d.package,
@@ -706,8 +1058,14 @@ export const unmarshalRCranLibrarySchema: z.ZodType<RCranLibrary> = z
 
 export const unmarshalRateLimitConfigSchema: z.ZodType<RateLimitConfig> = z
   .object({
-    t_shirt_size: z.string().optional(),
-    t_shirt_size_name: z.string().optional(),
+    t_shirt_size: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    t_shirt_size_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tShirtSize: d.t_shirt_size,
@@ -716,15 +1074,31 @@ export const unmarshalRateLimitConfigSchema: z.ZodType<RateLimitConfig> = z
 
 export const unmarshalServerlessComputeSchema: z.ZodType<ServerlessCompute> = z
   .object({
-    serverless_compute_id: z.string().optional(),
-    name: z.string().optional(),
-    is_default: z.boolean().optional(),
+    serverless_compute_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_default: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    can_use: z.boolean().optional(),
-    can_manage: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    can_use: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    can_manage: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     serverlessComputeId: d.serverless_compute_id,
@@ -734,6 +1108,26 @@ export const unmarshalServerlessComputeSchema: z.ZodType<ServerlessCompute> = z
     canUse: d.can_use,
     canManage: d.can_manage,
   }));
+
+export const unmarshalUpdateComputePolicyRequestSchema: z.ZodType<UpdateComputePolicyRequest> =
+  z
+    .object({
+      compute_policy: z
+        .lazy(() => unmarshalComputePolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<ComputePolicy>(s, computePolicyFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      computePolicy: d.compute_policy,
+      updateMask: d.update_mask,
+    }));
 
 export const marshalAllowedComputeProductsSchema: z.ZodType = z
   .object({
@@ -780,6 +1174,14 @@ export const marshalComputePolicySchema: z.ZodType = z
     can_manage: d.canManage,
   }));
 
+export const marshalCreateComputePolicyRequestSchema: z.ZodType = z
+  .object({
+    computePolicy: z.lazy(() => marshalComputePolicySchema).optional(),
+  })
+  .transform(d => ({
+    compute_policy: d.computePolicy,
+  }));
+
 export const marshalCreatePolicyRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -800,6 +1202,22 @@ export const marshalCreatePolicyRequestSchema: z.ZodType = z
     libraries: d.libraries,
   }));
 
+export const marshalCreatePolicyResponseSchema: z.ZodType = z
+  .object({
+    policyId: z.string().optional(),
+  })
+  .transform(d => ({
+    policy_id: d.policyId,
+  }));
+
+export const marshalDeleteComputePolicyRequestSchema: z.ZodType = z
+  .object({
+    computePolicyId: z.string().optional(),
+  })
+  .transform(d => ({
+    compute_policy_id: d.computePolicyId,
+  }));
+
 export const marshalDeletePolicyRequestSchema: z.ZodType = z
   .object({
     policyId: z.string().optional(),
@@ -807,6 +1225,8 @@ export const marshalDeletePolicyRequestSchema: z.ZodType = z
   .transform(d => ({
     policy_id: d.policyId,
   }));
+
+export const marshalDeletePolicyResponseSchema: z.ZodType = z.object({});
 
 export const marshalEditPolicyRequestSchema: z.ZodType = z
   .object({
@@ -828,6 +1248,24 @@ export const marshalEditPolicyRequestSchema: z.ZodType = z
     policy_family_definition_overrides: d.policyFamilyDefinitionOverrides,
     max_clusters_per_user: d.maxClustersPerUser,
     libraries: d.libraries,
+  }));
+
+export const marshalEditPolicyResponseSchema: z.ZodType = z.object({});
+
+export const marshalGetComputePolicyRequestSchema: z.ZodType = z
+  .object({
+    computePolicyId: z.string().optional(),
+  })
+  .transform(d => ({
+    compute_policy_id: d.computePolicyId,
+  }));
+
+export const marshalGetPolicyRequestSchema: z.ZodType = z
+  .object({
+    policyId: z.string().optional(),
+  })
+  .transform(d => ({
+    policy_id: d.policyId,
   }));
 
 export const marshalLakebaseConstraintsSchema: z.ZodType = z
@@ -873,6 +1311,68 @@ export const marshalLibrarySchema: z.ZodType = z
     ...(d.lib?.$case === 'requirements' && {requirements: d.lib.requirements}),
   }));
 
+export const marshalListComputePoliciesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListComputePoliciesResponseSchema: z.ZodType = z
+  .object({
+    computePolicies: z
+      .array(z.lazy(() => marshalComputePolicySchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    compute_policies: d.computePolicies,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListPoliciesRequestSchema: z.ZodType = z
+  .object({
+    sortOrder: z.string().optional(),
+    sortColumn: z.string().optional(),
+  })
+  .transform(d => ({
+    sort_order: d.sortOrder,
+    sort_column: d.sortColumn,
+  }));
+
+export const marshalListPoliciesResponseSchema: z.ZodType = z
+  .object({
+    policies: z.array(z.lazy(() => marshalPolicySchema)).optional(),
+  })
+  .transform(d => ({
+    policies: d.policies,
+  }));
+
+export const marshalListServerlessComputesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListServerlessComputesResponseSchema: z.ZodType = z
+  .object({
+    serverlessComputes: z
+      .array(z.lazy(() => marshalServerlessComputeSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    serverless_computes: d.serverlessComputes,
+    next_page_token: d.nextPageToken,
+  }));
+
 export const marshalMavenLibrarySchema: z.ZodType = z
   .object({
     coordinates: z.string().optional(),
@@ -883,6 +1383,34 @@ export const marshalMavenLibrarySchema: z.ZodType = z
     coordinates: d.coordinates,
     repo: d.repo,
     exclusions: d.exclusions,
+  }));
+
+export const marshalPolicySchema: z.ZodType = z
+  .object({
+    policyId: z.string().optional(),
+    creatorUserName: z.string().optional(),
+    createdAtTimestamp: z.bigint().optional(),
+    isDefault: z.boolean().optional(),
+    name: z.string().optional(),
+    definition: z.string().optional(),
+    description: z.string().optional(),
+    policyFamilyId: z.string().optional(),
+    policyFamilyDefinitionOverrides: z.string().optional(),
+    maxClustersPerUser: z.bigint().optional(),
+    libraries: z.array(z.lazy(() => marshalLibrarySchema)).optional(),
+  })
+  .transform(d => ({
+    policy_id: d.policyId,
+    creator_user_name: d.creatorUserName,
+    created_at_timestamp: d.createdAtTimestamp,
+    is_default: d.isDefault,
+    name: d.name,
+    definition: d.definition,
+    description: d.description,
+    policy_family_id: d.policyFamilyId,
+    policy_family_definition_overrides: d.policyFamilyDefinitionOverrides,
+    max_clusters_per_user: d.maxClustersPerUser,
+    libraries: d.libraries,
   }));
 
 export const marshalPythonPyPiLibrarySchema: z.ZodType = z
@@ -913,6 +1441,40 @@ export const marshalRateLimitConfigSchema: z.ZodType = z
   .transform(d => ({
     t_shirt_size: d.tShirtSize,
     t_shirt_size_name: d.tShirtSizeName,
+  }));
+
+export const marshalServerlessComputeSchema: z.ZodType = z
+  .object({
+    serverlessComputeId: z.string().optional(),
+    name: z.string().optional(),
+    isDefault: z.boolean().optional(),
+    createTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    canUse: z.boolean().optional(),
+    canManage: z.boolean().optional(),
+  })
+  .transform(d => ({
+    serverless_compute_id: d.serverlessComputeId,
+    name: d.name,
+    is_default: d.isDefault,
+    create_time: d.createTime,
+    can_use: d.canUse,
+    can_manage: d.canManage,
+  }));
+
+export const marshalUpdateComputePolicyRequestSchema: z.ZodType = z
+  .object({
+    computePolicy: z.lazy(() => marshalComputePolicySchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    compute_policy: d.computePolicy,
+    update_mask: d.updateMask,
   }));
 
 const allowedComputeProductsFieldMaskSchema: FieldMaskSchema = {
@@ -963,4 +1525,355 @@ const lakebaseConstraintsFieldMaskSchema: FieldMaskSchema = {
 const rateLimitConfigFieldMaskSchema: FieldMaskSchema = {
   tShirtSize: {wire: 't_shirt_size'},
   tShirtSizeName: {wire: 't_shirt_size_name'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AllowedComputeProducts messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AllowedComputeProducts = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AllowedComputeProducts): string =>
+    jsonBigint.stringify(marshalAllowedComputeProductsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AllowedComputeProducts =>
+    unmarshalAllowedComputeProductsSchema.parse(parseJson(json)),
+};
+
+/** Converts AutomatedConstraints messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AutomatedConstraints = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AutomatedConstraints): string =>
+    jsonBigint.stringify(marshalAutomatedConstraintsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AutomatedConstraints =>
+    unmarshalAutomatedConstraintsSchema.parse(parseJson(json)),
+};
+
+/** Converts ComputePolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ComputePolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ComputePolicy): string =>
+    jsonBigint.stringify(marshalComputePolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ComputePolicy =>
+    unmarshalComputePolicySchema.parse(parseJson(json)),
+};
+
+/** Converts CreateComputePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateComputePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateComputePolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateComputePolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateComputePolicyRequest =>
+    unmarshalCreateComputePolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreatePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePolicyRequest): string =>
+    jsonBigint.stringify(marshalCreatePolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreatePolicyRequest =>
+    unmarshalCreatePolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreatePolicyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePolicyResponse): string =>
+    jsonBigint.stringify(marshalCreatePolicyResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreatePolicyResponse =>
+    unmarshalCreatePolicyResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteComputePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteComputePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteComputePolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteComputePolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteComputePolicyRequest =>
+    unmarshalDeleteComputePolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeletePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePolicyRequest): string =>
+    jsonBigint.stringify(marshalDeletePolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeletePolicyRequest =>
+    unmarshalDeletePolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeletePolicyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePolicyResponse): string =>
+    jsonBigint.stringify(marshalDeletePolicyResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeletePolicyResponse =>
+    unmarshalDeletePolicyResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts EditPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditPolicyRequest): string =>
+    jsonBigint.stringify(marshalEditPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EditPolicyRequest =>
+    unmarshalEditPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts EditPolicyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditPolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditPolicyResponse): string =>
+    jsonBigint.stringify(marshalEditPolicyResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EditPolicyResponse =>
+    unmarshalEditPolicyResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetComputePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetComputePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetComputePolicyRequest): string =>
+    jsonBigint.stringify(marshalGetComputePolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetComputePolicyRequest =>
+    unmarshalGetComputePolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPolicyRequest): string =>
+    jsonBigint.stringify(marshalGetPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPolicyRequest =>
+    unmarshalGetPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts LakebaseConstraints messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LakebaseConstraints = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LakebaseConstraints): string =>
+    jsonBigint.stringify(marshalLakebaseConstraintsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LakebaseConstraints =>
+    unmarshalLakebaseConstraintsSchema.parse(parseJson(json)),
+};
+
+/** Converts Library messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Library = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Library): string =>
+    jsonBigint.stringify(marshalLibrarySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Library =>
+    unmarshalLibrarySchema.parse(parseJson(json)),
+};
+
+/** Converts ListComputePoliciesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListComputePoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListComputePoliciesRequest): string =>
+    jsonBigint.stringify(
+      marshalListComputePoliciesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListComputePoliciesRequest =>
+    unmarshalListComputePoliciesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListComputePoliciesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListComputePoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListComputePoliciesResponse): string =>
+    jsonBigint.stringify(
+      marshalListComputePoliciesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListComputePoliciesResponse =>
+    unmarshalListComputePoliciesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPoliciesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPoliciesRequest): string =>
+    jsonBigint.stringify(marshalListPoliciesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPoliciesRequest =>
+    unmarshalListPoliciesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPoliciesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPoliciesResponse): string =>
+    jsonBigint.stringify(marshalListPoliciesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPoliciesResponse =>
+    unmarshalListPoliciesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListServerlessComputesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListServerlessComputesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListServerlessComputesRequest): string =>
+    jsonBigint.stringify(
+      marshalListServerlessComputesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListServerlessComputesRequest =>
+    unmarshalListServerlessComputesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListServerlessComputesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListServerlessComputesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListServerlessComputesResponse): string =>
+    jsonBigint.stringify(
+      marshalListServerlessComputesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListServerlessComputesResponse =>
+    unmarshalListServerlessComputesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts MavenLibrary messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MavenLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MavenLibrary): string =>
+    jsonBigint.stringify(marshalMavenLibrarySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MavenLibrary =>
+    unmarshalMavenLibrarySchema.parse(parseJson(json)),
+};
+
+/** Converts Policy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Policy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Policy): string =>
+    jsonBigint.stringify(marshalPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Policy =>
+    unmarshalPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts PythonPyPiLibrary messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PythonPyPiLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PythonPyPiLibrary): string =>
+    jsonBigint.stringify(marshalPythonPyPiLibrarySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PythonPyPiLibrary =>
+    unmarshalPythonPyPiLibrarySchema.parse(parseJson(json)),
+};
+
+/** Converts RCranLibrary messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RCranLibrary = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RCranLibrary): string =>
+    jsonBigint.stringify(marshalRCranLibrarySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RCranLibrary =>
+    unmarshalRCranLibrarySchema.parse(parseJson(json)),
+};
+
+/** Converts RateLimitConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RateLimitConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RateLimitConfig): string =>
+    jsonBigint.stringify(marshalRateLimitConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RateLimitConfig =>
+    unmarshalRateLimitConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts ServerlessCompute messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ServerlessCompute = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ServerlessCompute): string =>
+    jsonBigint.stringify(marshalServerlessComputeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ServerlessCompute =>
+    unmarshalServerlessComputeSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateComputePolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateComputePolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateComputePolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateComputePolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateComputePolicyRequest =>
+    unmarshalUpdateComputePolicyRequestSchema.parse(parseJson(json)),
 };

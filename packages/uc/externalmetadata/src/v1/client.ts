@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -51,6 +52,7 @@ export class ExternalMetadataClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -71,12 +73,12 @@ export class ExternalMetadataClient {
     req: CreateExternalMetadataRequest,
     options?: CallOptions
   ): Promise<ExternalMetadata> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lineage-tracking/external-metadata`;
-    const body = marshalRequest(
-      req.externalMetadata,
-      marshalExternalMetadataSchema
-    );
+    const body =
+      req.externalMetadata === undefined
+        ? 'null'
+        : marshalRequest(req.externalMetadata, marshalExternalMetadataSchema);
     let resp: ExternalMetadata | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -91,7 +93,7 @@ export class ExternalMetadataClient {
       });
       resp = parseResponse(respBody, unmarshalExternalMetadataSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -107,8 +109,8 @@ export class ExternalMetadataClient {
     req: DeleteExternalMetadataRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lineage-tracking/external-metadata/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lineage-tracking/external-metadata/${encodePathVariable(req.name ?? '')}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -121,7 +123,7 @@ export class ExternalMetadataClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -132,8 +134,8 @@ export class ExternalMetadataClient {
     req: GetExternalMetadataRequest,
     options?: CallOptions
   ): Promise<ExternalMetadata> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lineage-tracking/external-metadata/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lineage-tracking/external-metadata/${encodePathVariable(req.name ?? '')}`;
     let resp: ExternalMetadata | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -148,7 +150,7 @@ export class ExternalMetadataClient {
       });
       resp = parseResponse(respBody, unmarshalExternalMetadataSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -165,7 +167,7 @@ export class ExternalMetadataClient {
     req: ListExternalMetadataRequest,
     options?: CallOptions
   ): Promise<ListExternalMetadataResponseV2> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lineage-tracking/external-metadata`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -174,6 +176,7 @@ export class ExternalMetadataClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExternalMetadataResponseV2 | undefined;
@@ -193,7 +196,7 @@ export class ExternalMetadataClient {
         unmarshalListExternalMetadataResponseV2Schema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -226,12 +229,16 @@ export class ExternalMetadataClient {
     req: UpdateExternalMetadataRequest,
     options?: CallOptions
   ): Promise<ExternalMetadata> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lineage-tracking/external-metadata/${req.externalMetadata?.name ?? ''}`;
+    if (req.externalMetadata?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lineage-tracking/external-metadata/${encodePathVariable(req.externalMetadata.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(
@@ -258,7 +265,7 @@ export class ExternalMetadataClient {
       });
       resp = parseResponse(respBody, unmarshalExternalMetadataSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

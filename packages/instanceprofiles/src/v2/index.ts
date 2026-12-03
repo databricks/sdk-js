@@ -6,7 +6,7 @@
 
 export {InstanceProfilesClient} from './client';
 
-export type {
+export {
   AddInstanceProfileRequest,
   AddInstanceProfileResponse,
   EditInstanceProfileRequest,

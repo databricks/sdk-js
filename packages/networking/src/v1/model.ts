@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * The target resources that are supported by Network Connectivity Config.
@@ -1273,8 +1316,8 @@ export interface CreateVpcEndpointRequest {
 
 export interface CustomerFacingNetworkConnectivityConfigEgressConfig {
   /**
-   * The network connectivity rules that are applied by default without resource specific configurations.
-   * You can find the stable network information of your serverless compute resources here.
+   * Deprecated. This field is retained for compatibility with existing clients.
+   * Avoid using it in new integrations.
    */
   defaultRules?: NetworkConnectivityConfigEgressConfig_DefaultRule | undefined;
   /** The network connectivity rules that configured for each destinations. These rules override default rules. */
@@ -1286,10 +1329,11 @@ export interface CustomerFacingNetworkConnectivityConfigEgressConfig {
 /** Target rule controls the egress rules that are dedicated to specific resources. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface CustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRule {
+  /** Deprecated. This field is not supported anymore and kept purely for interface stability. */
   azurePrivateEndpointRules?:
     | NetworkConnectivityConfigAzurePrivateEndpointRule[]
     | undefined;
-  /** AWS private endpoint rule controls the AWS private endpoint based egress rules. */
+  /** Deprecated. This field is not supported anymore and kept purely for interface stability. */
   awsPrivateEndpointRules?:
     | NetworkConnectivityConfigAwsPrivateEndpointRule[]
     | undefined;
@@ -2903,28 +2947,51 @@ export interface WorkspaceNetworkOption {
 export const unmarshalAccountIpAccessListSchema: z.ZodType<AccountIpAccessList> =
   z
     .object({
-      list_id: z.string().optional(),
-      label: z.string().optional(),
-      ip_addresses: z.array(z.string()).optional(),
-      address_count: z.number().optional(),
-      list_type: z.string().optional(),
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      address_count: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       created_by: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_by: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      enabled: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       listId: d.list_id,
@@ -2939,11 +3006,20 @@ export const unmarshalAccountIpAccessListSchema: z.ZodType<AccountIpAccessList> 
       enabled: d.enabled,
     }));
 
+export const unmarshalAccountIpAccessListTypeSchema: z.ZodType<AccountIpAccessListType> =
+  z.object({});
+
 export const unmarshalAccountNetworkPolicySchema: z.ZodType<AccountNetworkPolicy> =
   z
     .object({
-      network_policy_id: z.string().optional(),
-      account_id: z.string().optional(),
+      network_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       egress: z
         .lazy(() => unmarshalEgressNetworkPolicySchema)
         .nullish()
@@ -2967,10 +3043,22 @@ export const unmarshalAccountNetworkPolicySchema: z.ZodType<AccountNetworkPolicy
 
 export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
   .object({
-    error_code: z.string().optional(),
-    message: z.string().optional(),
-    stack_trace: z.string().optional(),
-    details: z.array(z.record(z.string(), z.unknown())).optional(),
+    error_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    stack_trace: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    details: z
+      .array(z.record(z.string(), z.unknown()))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     errorCode: d.error_code,
@@ -2982,9 +3070,18 @@ export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
 export const unmarshalAwsVpcEndpointInfoSchema: z.ZodType<AwsVpcEndpointInfo> =
   z
     .object({
-      aws_vpc_endpoint_id: z.string().optional(),
-      aws_endpoint_service_id: z.string().optional(),
-      aws_account_id: z.string().optional(),
+      aws_vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_endpoint_service_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       awsVpcEndpointId: d.aws_vpc_endpoint_id,
@@ -2995,16 +3092,55 @@ export const unmarshalAwsVpcEndpointInfoSchema: z.ZodType<AwsVpcEndpointInfo> =
 export const unmarshalAzurePrivateEndpointInfoSchema: z.ZodType<AzurePrivateEndpointInfo> =
   z
     .object({
-      private_endpoint_name: z.string().optional(),
-      private_endpoint_resource_guid: z.string().optional(),
-      private_endpoint_resource_id: z.string().optional(),
-      private_link_service_id: z.string().optional(),
+      private_endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_endpoint_resource_guid: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_endpoint_resource_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_link_service_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       privateEndpointName: d.private_endpoint_name,
       privateEndpointResourceGuid: d.private_endpoint_resource_guid,
       privateEndpointResourceId: d.private_endpoint_resource_id,
       privateLinkServiceId: d.private_link_service_id,
+    }));
+
+export const unmarshalCreateAccountIpAccessListRequestSchema: z.ZodType<CreateAccountIpAccessListRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      label: d.label,
+      listType: d.list_type,
+      ipAddresses: d.ip_addresses,
     }));
 
 export const unmarshalCreateAccountIpAccessListResponseSchema: z.ZodType<CreateAccountIpAccessListResponse> =
@@ -3019,6 +3155,45 @@ export const unmarshalCreateAccountIpAccessListResponseSchema: z.ZodType<CreateA
       ipAccessList: d.ip_access_list,
     }));
 
+export const unmarshalCreateEndpointRequestSchema: z.ZodType<CreateEndpointRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint: z
+        .lazy(() => unmarshalEndpointSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      endpoint: d.endpoint,
+    }));
+
+export const unmarshalCreateIpAccessListRequestSchema: z.ZodType<CreateIpAccessListRequest> =
+  z
+    .object({
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      label: d.label,
+      listType: d.list_type,
+      ipAddresses: d.ip_addresses,
+    }));
+
 export const unmarshalCreateIpAccessListResponseSchema: z.ZodType<CreateIpAccessListResponse> =
   z
     .object({
@@ -3029,6 +3204,351 @@ export const unmarshalCreateIpAccessListResponseSchema: z.ZodType<CreateIpAccess
     })
     .transform(d => ({
       ipAccessList: d.ip_access_list,
+    }));
+
+export const unmarshalCreateNccPrivateEndpointRuleRequestSchema: z.ZodType<CreateNccPrivateEndpointRuleRequest> =
+  z
+    .object({
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_endpoint_rule: z
+        .lazy(() => unmarshalCreatePrivateEndpointRuleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      accountId: d.account_id,
+      privateEndpointRule: d.private_endpoint_rule,
+    }));
+
+export const unmarshalCreateNetworkConnectivityConfigRequestSchema: z.ZodType<CreateNetworkConnectivityConfigRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config: z
+        .lazy(() => unmarshalCreateNetworkConnectivityConfigurationSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkConnectivityConfig: d.network_connectivity_config,
+    }));
+
+export const unmarshalCreateNetworkConnectivityConfigurationSchema: z.ZodType<CreateNetworkConnectivityConfiguration> =
+  z
+    .object({
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      egress_config: z
+        .lazy(
+          () =>
+            unmarshalCustomerFacingNetworkConnectivityConfigEgressConfigSchema
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      creation_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      accountId: d.account_id,
+      name: d.name,
+      region: d.region,
+      egressConfig: d.egress_config,
+      updatedTime: d.updated_time,
+      creationTime: d.creation_time,
+    }));
+
+export const unmarshalCreateNetworkPolicyRequestSchema: z.ZodType<CreateNetworkPolicyRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_policy: z
+        .lazy(() => unmarshalAccountNetworkPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkPolicy: d.network_policy,
+    }));
+
+export const unmarshalCreateNetworkRequestSchema: z.ZodType<CreateNetworkRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      vpc_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      subnet_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      security_group_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      vpc_endpoints: z
+        .lazy(() => unmarshalNetworkVpcEndpointsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_network_info: z
+        .lazy(() => unmarshalGcpNetworkInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkName: d.network_name,
+      vpcId: d.vpc_id,
+      subnetIds: d.subnet_ids,
+      securityGroupIds: d.security_group_ids,
+      vpcEndpoints: d.vpc_endpoints,
+      gcpNetworkInfo: d.gcp_network_info,
+    }));
+
+export const unmarshalCreatePrivateAccessSettingsRequestSchema: z.ZodType<CreatePrivateAccessSettingsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_access_settings_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      public_access_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_access_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allowed_vpc_endpoint_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      privateAccessSettingsName: d.private_access_settings_name,
+      region: d.region,
+      publicAccessEnabled: d.public_access_enabled,
+      privateAccessLevel: d.private_access_level,
+      allowedVpcEndpointIds: d.allowed_vpc_endpoint_ids,
+    }));
+
+export const unmarshalCreatePrivateEndpointRuleSchema: z.ZodType<CreatePrivateEndpointRule> =
+  z
+    .object({
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      domain_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      creation_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      deactivated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deactivated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_service: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_endpoint: z
+        .lazy(() => unmarshalGcpEndpointSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      ruleId: d.rule_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      connectionState: d.connection_state,
+      domainNames: d.domain_names,
+      creationTime: d.creation_time,
+      updatedTime: d.updated_time,
+      deactivated: d.deactivated,
+      deactivatedAt: d.deactivated_at,
+      errorMessage: d.error_message,
+      resourceId: d.resource_id,
+      groupId: d.group_id,
+      endpointName: d.endpoint_name,
+      accountId: d.account_id,
+      endpointService: d.endpoint_service,
+      resourceNames: d.resource_names,
+      vpcEndpointId: d.vpc_endpoint_id,
+      enabled: d.enabled,
+      endpoint:
+        d.gcp_endpoint !== undefined
+          ? {$case: 'gcpEndpoint' as const, gcpEndpoint: d.gcp_endpoint}
+          : undefined,
+    }));
+
+export const unmarshalCreatePrivateNetworkGatewayRequestSchema: z.ZodType<CreatePrivateNetworkGatewayRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_network_gateway: z
+        .lazy(() => unmarshalPrivateNetworkGatewaySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      request_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      privateNetworkGateway: d.private_network_gateway,
+      requestId: d.request_id,
+    }));
+
+export const unmarshalCreateVpcEndpointRequestSchema: z.ZodType<CreateVpcEndpointRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      vpc_endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_vpc_endpoint_info: z
+        .lazy(() => unmarshalGcpVpcEndpointInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      vpcEndpointName: d.vpc_endpoint_name,
+      region: d.region,
+      awsVpcEndpointId: d.aws_vpc_endpoint_id,
+      vpcEndpointInfo:
+        d.gcp_vpc_endpoint_info !== undefined
+          ? {
+              $case: 'gcpVpcEndpointInfo' as const,
+              gcpVpcEndpointInfo: d.gcp_vpc_endpoint_info,
+            }
+          : undefined,
     }));
 
 export const unmarshalCustomerFacingNetworkConnectivityConfigEgressConfigSchema: z.ZodType<CustomerFacingNetworkConnectivityConfigEgressConfig> =
@@ -3064,25 +3584,187 @@ export const unmarshalCustomerFacingNetworkConnectivityConfigEgressConfig_Custom
               unmarshalNetworkConnectivityConfigAzurePrivateEndpointRuleSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_private_endpoint_rules: z
         .array(
           z.lazy(
             () => unmarshalNetworkConnectivityConfigAwsPrivateEndpointRuleSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       azurePrivateEndpointRules: d.azure_private_endpoint_rules,
       awsPrivateEndpointRules: d.aws_private_endpoint_rules,
     }));
 
+export const unmarshalDeleteAccountIpAccessListRequestSchema: z.ZodType<DeleteAccountIpAccessListRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      listId: d.list_id,
+    }));
+
 export const unmarshalDeleteAccountIpAccessListResponseSchema: z.ZodType<DeleteAccountIpAccessListResponse> =
   z.object({});
 
+export const unmarshalDeleteEndpointRequestSchema: z.ZodType<DeleteEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteIpAccessListRequestSchema: z.ZodType<DeleteIpAccessListRequest> =
+  z
+    .object({
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listId: d.list_id,
+    }));
+
 export const unmarshalDeleteIpAccessListResponseSchema: z.ZodType<DeleteIpAccessListResponse> =
   z.object({});
+
+export const unmarshalDeleteNccPrivateEndpointRuleRequestSchema: z.ZodType<DeleteNccPrivateEndpointRuleRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_endpoint_rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      privateEndpointRuleId: d.private_endpoint_rule_id,
+    }));
+
+export const unmarshalDeleteNetworkConnectivityConfigRequestSchema: z.ZodType<DeleteNetworkConnectivityConfigRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+    }));
+
+export const unmarshalDeleteNetworkPolicyRequestSchema: z.ZodType<DeleteNetworkPolicyRequest> =
+  z
+    .object({
+      network_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networkPolicyId: d.network_policy_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalDeleteNetworkRequestSchema: z.ZodType<DeleteNetworkRequest> =
+  z
+    .object({
+      network_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networkId: d.network_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalDeletePrivateAccessSettingsRequestSchema: z.ZodType<DeletePrivateAccessSettingsRequest> =
+  z
+    .object({
+      private_access_settings_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      privateAccessSettingsId: d.private_access_settings_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalDeletePrivateNetworkGatewayRequestSchema: z.ZodType<DeletePrivateNetworkGatewayRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalDeleteVpcEndpointRequestSchema: z.ZodType<DeleteVpcEndpointRequest> =
+  z
+    .object({
+      vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      vpcEndpointId: d.vpc_endpoint_id,
+      accountId: d.account_id,
+    }));
 
 export const unmarshalEgressNetworkPolicySchema: z.ZodType<EgressNetworkPolicy> =
   z
@@ -3100,7 +3782,10 @@ export const unmarshalEgressNetworkPolicySchema: z.ZodType<EgressNetworkPolicy> 
 export const unmarshalEgressNetworkPolicy_NetworkAccessPolicySchema: z.ZodType<EgressNetworkPolicy_NetworkAccessPolicy> =
   z
     .object({
-      restriction_mode: z.string().optional(),
+      restriction_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       allowed_internet_destinations: z
         .array(
           z.lazy(
@@ -3108,7 +3793,8 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicySchema: z.ZodType<E
               unmarshalEgressNetworkPolicy_NetworkAccessPolicy_InternetDestinationSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       allowed_storage_destinations: z
         .array(
           z.lazy(
@@ -3116,7 +3802,8 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicySchema: z.ZodType<E
               unmarshalEgressNetworkPolicy_NetworkAccessPolicy_StorageDestinationSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       policy_enforcement: z
         .lazy(
           () =>
@@ -3131,7 +3818,8 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicySchema: z.ZodType<E
               unmarshalEgressNetworkPolicy_NetworkAccessPolicy_InternetDestinationSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       allowed_databricks_destinations: z
         .array(
           z.lazy(
@@ -3139,7 +3827,8 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicySchema: z.ZodType<E
               unmarshalEgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestinationSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       restrictionMode: d.restriction_mode,
@@ -3157,10 +3846,11 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestinat
       workspace_ids: z
         .array(
           z
-            .union([z.number(), z.bigint(), z.string()])
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
             .transform(v => BigInt(v))
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceIds: d.workspace_ids,
@@ -3170,8 +3860,14 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestinat
 export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_InternetDestinationSchema: z.ZodType<EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination> =
   z
     .object({
-      destination: z.string().optional(),
-      internet_destination_type: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      internet_destination_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -3182,8 +3878,14 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_InternetDestinatio
 export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcementSchema: z.ZodType<EgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcement> =
   z
     .object({
-      enforcement_mode: z.string().optional(),
-      dry_run_mode_product_filter: z.array(z.string()).optional(),
+      enforcement_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dry_run_mode_product_filter: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       enforcementMode: d.enforcement_mode,
@@ -3194,11 +3896,26 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcementS
 export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_StorageDestinationSchema: z.ZodType<EgressNetworkPolicy_NetworkAccessPolicy_StorageDestination> =
   z
     .object({
-      bucket_name: z.string().optional(),
-      region: z.string().optional(),
-      storage_destination_type: z.string().optional(),
-      azure_storage_account: z.string().optional(),
-      azure_storage_service: z.string().optional(),
+      bucket_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_destination_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_storage_account: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_storage_service: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       bucketName: d.bucket_name,
@@ -3210,26 +3927,51 @@ export const unmarshalEgressNetworkPolicy_NetworkAccessPolicy_StorageDestination
 
 export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
   .object({
-    name: z.string().optional(),
-    endpoint_id: z.string().optional(),
-    account_id: z.string().optional(),
-    display_name: z.string().optional(),
-    use_case: z.string().optional(),
-    region: z.string().optional(),
-    state: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    use_case: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     azure_private_endpoint_info: z
       .lazy(() => unmarshalAzurePrivateEndpointInfoSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     aws_vpc_endpoint_info: z
       .lazy(() => unmarshalAwsVpcEndpointInfoSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     gcp_psc_endpoint_info: z
       .lazy(() => unmarshalGcpPscEndpointInfoSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -3268,14 +4010,27 @@ export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
     createTime: d.create_time,
   }));
 
+export const unmarshalEndpointUseCaseSchema: z.ZodType<EndpointUseCase> =
+  z.object({});
+
 export const unmarshalGcpEndpointSchema: z.ZodType<GcpEndpoint> = z
   .object({
-    psc_endpoint_uri: z.string().optional(),
-    service_attachment: z.string().optional(),
+    psc_endpoint_uri: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_attachment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     google_api_endpoints: z
       .lazy(() => unmarshalGoogleApiEndpointsSchema)
-      .optional(),
-    all_vpc_sc_services: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    all_vpc_sc_services: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -3309,12 +4064,30 @@ export const unmarshalGcpEndpointSchema: z.ZodType<GcpEndpoint> = z
 
 export const unmarshalGcpNetworkInfoSchema: z.ZodType<GcpNetworkInfo> = z
   .object({
-    network_project_id: z.string().optional(),
-    vpc_id: z.string().optional(),
-    subnet_id: z.string().optional(),
-    subnet_region: z.string().optional(),
-    pod_ip_range_name: z.string().optional(),
-    service_ip_range_name: z.string().optional(),
+    network_project_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    vpc_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    subnet_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    subnet_region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pod_ip_range_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    service_ip_range_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     networkProjectId: d.network_project_id,
@@ -3328,11 +4101,26 @@ export const unmarshalGcpNetworkInfoSchema: z.ZodType<GcpNetworkInfo> = z
 export const unmarshalGcpPscEndpointInfoSchema: z.ZodType<GcpPscEndpointInfo> =
   z
     .object({
-      psc_connection_id: z.string().optional(),
-      project_id: z.string().optional(),
-      psc_endpoint: z.string().optional(),
-      endpoint_region: z.string().optional(),
-      service_attachment_id: z.string().optional(),
+      psc_connection_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      project_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      psc_endpoint: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pscConnectionId: d.psc_connection_id,
@@ -3345,11 +4133,26 @@ export const unmarshalGcpPscEndpointInfoSchema: z.ZodType<GcpPscEndpointInfo> =
 export const unmarshalGcpVpcEndpointInfoSchema: z.ZodType<GcpVpcEndpointInfo> =
   z
     .object({
-      psc_connection_id: z.string().optional(),
-      project_id: z.string().optional(),
-      psc_endpoint_name: z.string().optional(),
-      endpoint_region: z.string().optional(),
-      service_attachment_id: z.string().optional(),
+      psc_connection_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      project_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      psc_endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      service_attachment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pscConnectionId: d.psc_connection_id,
@@ -3357,6 +4160,23 @@ export const unmarshalGcpVpcEndpointInfoSchema: z.ZodType<GcpVpcEndpointInfo> =
       pscEndpointName: d.psc_endpoint_name,
       endpointRegion: d.endpoint_region,
       serviceAttachmentId: d.service_attachment_id,
+    }));
+
+export const unmarshalGetAccountIpAccessListRequestSchema: z.ZodType<GetAccountIpAccessListRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      listId: d.list_id,
     }));
 
 export const unmarshalGetAccountIpAccessListResponseSchema: z.ZodType<GetAccountIpAccessListResponse> =
@@ -3371,6 +4191,30 @@ export const unmarshalGetAccountIpAccessListResponseSchema: z.ZodType<GetAccount
       ipAccessList: d.ip_access_list,
     }));
 
+export const unmarshalGetEndpointRequestSchema: z.ZodType<GetEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetIpAccessListRequestSchema: z.ZodType<GetIpAccessListRequest> =
+  z
+    .object({
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listId: d.list_id,
+    }));
+
 export const unmarshalGetIpAccessListResponseSchema: z.ZodType<GetIpAccessListResponse> =
   z
     .object({
@@ -3383,10 +4227,161 @@ export const unmarshalGetIpAccessListResponseSchema: z.ZodType<GetIpAccessListRe
       ipAccessList: d.ip_access_list,
     }));
 
+export const unmarshalGetNccPrivateEndpointRuleRequestSchema: z.ZodType<GetNccPrivateEndpointRuleRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_endpoint_rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      privateEndpointRuleId: d.private_endpoint_rule_id,
+    }));
+
+export const unmarshalGetNetworkConnectivityConfigRequestSchema: z.ZodType<GetNetworkConnectivityConfigRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+    }));
+
+export const unmarshalGetNetworkPolicyRequestSchema: z.ZodType<GetNetworkPolicyRequest> =
+  z
+    .object({
+      network_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networkPolicyId: d.network_policy_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalGetNetworkRequestSchema: z.ZodType<GetNetworkRequest> = z
+  .object({
+    network_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    networkId: d.network_id,
+    accountId: d.account_id,
+  }));
+
+export const unmarshalGetOperationRequestSchema: z.ZodType<GetOperationRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetPrivateAccessSettingsRequestSchema: z.ZodType<GetPrivateAccessSettingsRequest> =
+  z
+    .object({
+      private_access_settings_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      privateAccessSettingsId: d.private_access_settings_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalGetPrivateNetworkGatewayRequestSchema: z.ZodType<GetPrivateNetworkGatewayRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetVpcEndpointRequestSchema: z.ZodType<GetVpcEndpointRequest> =
+  z
+    .object({
+      vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      vpcEndpointId: d.vpc_endpoint_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalGetWorkspaceNetworkOptionRequestSchema: z.ZodType<GetWorkspaceNetworkOptionRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+    }));
+
 export const unmarshalGoogleApiEndpointsSchema: z.ZodType<GoogleApiEndpoints> =
   z
     .object({
-      endpoints: z.array(z.string()).optional(),
+      endpoints: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       endpoints: d.endpoints,
@@ -3418,8 +4413,14 @@ export const unmarshalIngressNetworkPolicySchema: z.ZodType<IngressNetworkPolicy
 export const unmarshalIngressNetworkPolicy_AccountApiDestinationSchema: z.ZodType<IngressNetworkPolicy_AccountApiDestination> =
   z
     .object({
-      scopes: z.array(z.string()).optional(),
-      scope_qualifier: z.string().optional(),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      scope_qualifier: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       scopes: d.scopes,
@@ -3430,7 +4431,10 @@ export const unmarshalIngressNetworkPolicy_AccountApiDestinationSchema: z.ZodTyp
 export const unmarshalIngressNetworkPolicy_AccountDatabricksOneDestinationSchema: z.ZodType<IngressNetworkPolicy_AccountDatabricksOneDestination> =
   z
     .object({
-      all_destinations: z.boolean().optional(),
+      all_destinations: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       allDestinations: d.all_destinations,
@@ -3440,7 +4444,10 @@ export const unmarshalIngressNetworkPolicy_AccountDatabricksOneDestinationSchema
 export const unmarshalIngressNetworkPolicy_AccountUiDestinationSchema: z.ZodType<IngressNetworkPolicy_AccountUiDestination> =
   z
     .object({
-      all_destinations: z.boolean().optional(),
+      all_destinations: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       allDestinations: d.all_destinations,
@@ -3450,7 +4457,10 @@ export const unmarshalIngressNetworkPolicy_AccountUiDestinationSchema: z.ZodType
 export const unmarshalIngressNetworkPolicy_AppsRuntimeDestinationSchema: z.ZodType<IngressNetworkPolicy_AppsRuntimeDestination> =
   z
     .object({
-      all_destinations: z.boolean().optional(),
+      all_destinations: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       allDestinations: d.all_destinations,
@@ -3460,14 +4470,18 @@ export const unmarshalIngressNetworkPolicy_AppsRuntimeDestinationSchema: z.ZodTy
 export const unmarshalIngressNetworkPolicy_AuthenticationSchema: z.ZodType<IngressNetworkPolicy_Authentication> =
   z
     .object({
-      identity_type: z.string().optional(),
+      identity_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       identities: z
         .array(
           z.lazy(
             () => unmarshalIngressNetworkPolicy_AuthenticationIdentitySchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       identityType: d.identity_type,
@@ -3478,11 +4492,15 @@ export const unmarshalIngressNetworkPolicy_AuthenticationSchema: z.ZodType<Ingre
 export const unmarshalIngressNetworkPolicy_AuthenticationIdentitySchema: z.ZodType<IngressNetworkPolicy_AuthenticationIdentity> =
   z
     .object({
-      principal_type: z.string().optional(),
+      principal_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       principal_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       principalType: d.principal_type,
@@ -3493,21 +4511,26 @@ export const unmarshalIngressNetworkPolicy_AuthenticationIdentitySchema: z.ZodTy
 export const unmarshalIngressNetworkPolicy_CrossWorkspaceAccessSchema: z.ZodType<IngressNetworkPolicy_CrossWorkspaceAccess> =
   z
     .object({
-      restriction_mode: z.string().optional(),
+      restriction_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       deny_rules: z
         .array(
           z.lazy(
             () => unmarshalIngressNetworkPolicy_CrossWorkspaceIngressRuleSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       allow_rules: z
         .array(
           z.lazy(
             () => unmarshalIngressNetworkPolicy_CrossWorkspaceIngressRuleSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       restrictionMode: d.restriction_mode,
@@ -3533,7 +4556,10 @@ export const unmarshalIngressNetworkPolicy_CrossWorkspaceIngressRuleSchema: z.Zo
         .lazy(() => unmarshalIngressNetworkPolicy_AuthenticationSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      label: z.string().optional(),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       origin: d.origin,
@@ -3546,10 +4572,14 @@ export const unmarshalIngressNetworkPolicy_CrossWorkspaceIngressRuleSchema: z.Zo
 export const unmarshalIngressNetworkPolicy_CrossWorkspaceRequestOriginSchema: z.ZodType<IngressNetworkPolicy_CrossWorkspaceRequestOrigin> =
   z
     .object({
-      all_source_workspaces: z.boolean().optional(),
+      all_source_workspaces: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       selected_workspaces: z
         .lazy(() => unmarshalIngressNetworkPolicy_WorkspaceIdListSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -3580,7 +4610,10 @@ export const unmarshalIngressNetworkPolicy_CrossWorkspaceRequestOriginSchema: z.
 export const unmarshalIngressNetworkPolicy_EndpointsSchema: z.ZodType<IngressNetworkPolicy_Endpoints> =
   z
     .object({
-      endpoint_ids: z.array(z.string()).optional(),
+      endpoint_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       endpointIds: d.endpoint_ids,
@@ -3590,7 +4623,10 @@ export const unmarshalIngressNetworkPolicy_EndpointsSchema: z.ZodType<IngressNet
 export const unmarshalIngressNetworkPolicy_IpRangesSchema: z.ZodType<IngressNetworkPolicy_IpRanges> =
   z
     .object({
-      ip_ranges: z.array(z.string()).optional(),
+      ip_ranges: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       ipRanges: d.ip_ranges,
@@ -3600,7 +4636,10 @@ export const unmarshalIngressNetworkPolicy_IpRangesSchema: z.ZodType<IngressNetw
 export const unmarshalIngressNetworkPolicy_LakebaseRuntimeDestinationSchema: z.ZodType<IngressNetworkPolicy_LakebaseRuntimeDestination> =
   z
     .object({
-      all_destinations: z.boolean().optional(),
+      all_destinations: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       allDestinations: d.all_destinations,
@@ -3610,17 +4649,22 @@ export const unmarshalIngressNetworkPolicy_LakebaseRuntimeDestinationSchema: z.Z
 export const unmarshalIngressNetworkPolicy_PrivateAccessSchema: z.ZodType<IngressNetworkPolicy_PrivateAccess> =
   z
     .object({
-      restriction_mode: z.string().optional(),
+      restriction_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       deny_rules: z
         .array(
           z.lazy(() => unmarshalIngressNetworkPolicy_PrivateIngressRuleSchema)
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       allow_rules: z
         .array(
           z.lazy(() => unmarshalIngressNetworkPolicy_PrivateIngressRuleSchema)
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       restrictionMode: d.restriction_mode,
@@ -3644,7 +4688,10 @@ export const unmarshalIngressNetworkPolicy_PrivateIngressRuleSchema: z.ZodType<I
         .lazy(() => unmarshalIngressNetworkPolicy_AuthenticationSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      label: z.string().optional(),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       origin: d.origin,
@@ -3659,10 +4706,20 @@ export const unmarshalIngressNetworkPolicy_PrivateRequestOriginSchema: z.ZodType
     .object({
       endpoints: z
         .lazy(() => unmarshalIngressNetworkPolicy_EndpointsSchema)
-        .optional(),
-      all_registered_endpoints: z.boolean().optional(),
-      azure_workspace_private_link: z.boolean().optional(),
-      all_private_access: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      all_registered_endpoints: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_workspace_private_link: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      all_private_access: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -3703,17 +4760,22 @@ export const unmarshalIngressNetworkPolicy_PrivateRequestOriginSchema: z.ZodType
 export const unmarshalIngressNetworkPolicy_PublicAccessSchema: z.ZodType<IngressNetworkPolicy_PublicAccess> =
   z
     .object({
-      restriction_mode: z.string().optional(),
+      restriction_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       deny_rules: z
         .array(
           z.lazy(() => unmarshalIngressNetworkPolicy_PublicIngressRuleSchema)
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       allow_rules: z
         .array(
           z.lazy(() => unmarshalIngressNetworkPolicy_PublicIngressRuleSchema)
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       restrictionMode: d.restriction_mode,
@@ -3737,7 +4799,10 @@ export const unmarshalIngressNetworkPolicy_PublicIngressRuleSchema: z.ZodType<In
         .lazy(() => unmarshalIngressNetworkPolicy_AuthenticationSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      label: z.string().optional(),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       origin: d.origin,
@@ -3750,13 +4815,18 @@ export const unmarshalIngressNetworkPolicy_PublicIngressRuleSchema: z.ZodType<In
 export const unmarshalIngressNetworkPolicy_PublicRequestOriginSchema: z.ZodType<IngressNetworkPolicy_PublicRequestOrigin> =
   z
     .object({
-      all_ip_ranges: z.boolean().optional(),
+      all_ip_ranges: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       included_ip_ranges: z
         .lazy(() => unmarshalIngressNetworkPolicy_IpRangesSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       excluded_ip_ranges: z
         .lazy(() => unmarshalIngressNetworkPolicy_IpRangesSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -3789,7 +4859,10 @@ export const unmarshalIngressNetworkPolicy_PublicRequestOriginSchema: z.ZodType<
 export const unmarshalIngressNetworkPolicy_RequestDestinationSchema: z.ZodType<IngressNetworkPolicy_RequestDestination> =
   z
     .object({
-      all_destinations: z.boolean().optional(),
+      all_destinations: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       workspace_ui: z
         .lazy(() => unmarshalIngressNetworkPolicy_WorkspaceUiDestinationSchema)
         .nullish()
@@ -3839,9 +4912,18 @@ export const unmarshalIngressNetworkPolicy_RequestDestinationSchema: z.ZodType<I
 export const unmarshalIngressNetworkPolicy_WorkspaceApiDestinationSchema: z.ZodType<IngressNetworkPolicy_WorkspaceApiDestination> =
   z
     .object({
-      scopes: z.array(z.string()).optional(),
-      scope_qualifier: z.string().optional(),
-      excluded_scopes: z.array(z.string()).optional(),
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      scope_qualifier: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      excluded_scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       scopes: d.scopes,
@@ -3856,10 +4938,11 @@ export const unmarshalIngressNetworkPolicy_WorkspaceIdListSchema: z.ZodType<Ingr
       workspace_ids: z
         .array(
           z
-            .union([z.number(), z.bigint(), z.string()])
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
             .transform(v => BigInt(v))
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       workspaceIds: d.workspace_ids,
@@ -3869,7 +4952,10 @@ export const unmarshalIngressNetworkPolicy_WorkspaceIdListSchema: z.ZodType<Ingr
 export const unmarshalIngressNetworkPolicy_WorkspaceUiDestinationSchema: z.ZodType<IngressNetworkPolicy_WorkspaceUiDestination> =
   z
     .object({
-      all_destinations: z.boolean().optional(),
+      all_destinations: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       allDestinations: d.all_destinations,
@@ -3877,28 +4963,51 @@ export const unmarshalIngressNetworkPolicy_WorkspaceUiDestinationSchema: z.ZodTy
 
 export const unmarshalIpAccessListSchema: z.ZodType<IpAccessList> = z
   .object({
-    list_id: z.string().optional(),
-    label: z.string().optional(),
-    ip_addresses: z.array(z.string()).optional(),
-    address_count: z.number().optional(),
-    list_type: z.string().optional(),
+    list_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    label: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ip_addresses: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    address_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    list_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     created_by: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_by: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    enabled: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     listId: d.list_id,
@@ -3913,37 +5022,105 @@ export const unmarshalIpAccessListSchema: z.ZodType<IpAccessList> = z
     enabled: d.enabled,
   }));
 
+export const unmarshalListAccountIpAccessListsRequestSchema: z.ZodType<ListAccountIpAccessListsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+    }));
+
 export const unmarshalListAccountIpAccessListsResponseSchema: z.ZodType<ListAccountIpAccessListsResponse> =
   z
     .object({
       ip_access_lists: z
         .array(z.lazy(() => unmarshalAccountIpAccessListSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       ipAccessLists: d.ip_access_lists,
     }));
 
+export const unmarshalListEndpointsRequestSchema: z.ZodType<ListEndpointsRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListEndpointsResponseSchema: z.ZodType<ListEndpointsResponse> =
   z
     .object({
-      items: z.array(z.lazy(() => unmarshalEndpointSchema)).optional(),
-      next_page_token: z.string().optional(),
+      items: z
+        .array(z.lazy(() => unmarshalEndpointSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       items: d.items,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListIpAccessListsSchema: z.ZodType<ListIpAccessLists> =
+  z.object({});
+
 export const unmarshalListIpAccessListsResponseSchema: z.ZodType<ListIpAccessListsResponse> =
   z
     .object({
       ip_access_lists: z
         .array(z.lazy(() => unmarshalIpAccessListSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       ipAccessLists: d.ip_access_lists,
+    }));
+
+export const unmarshalListNccPrivateEndpointRulesRequestSchema: z.ZodType<ListNccPrivateEndpointRulesRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListNccPrivateEndpointRulesResponseSchema: z.ZodType<ListNccPrivateEndpointRulesResponse> =
@@ -3951,12 +5128,33 @@ export const unmarshalListNccPrivateEndpointRulesResponseSchema: z.ZodType<ListN
     .object({
       items: z
         .array(z.lazy(() => unmarshalNccPrivateEndpointRuleSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       items: d.items,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListNetworkConnectivityConfigsRequestSchema: z.ZodType<ListNetworkConnectivityConfigsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListNetworkConnectivityConfigsResponseSchema: z.ZodType<ListNetworkConnectivityConfigsResponse> =
@@ -3964,12 +5162,33 @@ export const unmarshalListNetworkConnectivityConfigsResponseSchema: z.ZodType<Li
     .object({
       items: z
         .array(z.lazy(() => unmarshalNetworkConnectivityConfigSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       items: d.items,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListNetworkPoliciesRequestSchema: z.ZodType<ListNetworkPoliciesRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListNetworkPoliciesResponseSchema: z.ZodType<ListNetworkPoliciesResponse> =
@@ -3977,12 +5196,81 @@ export const unmarshalListNetworkPoliciesResponseSchema: z.ZodType<ListNetworkPo
     .object({
       items: z
         .array(z.lazy(() => unmarshalAccountNetworkPolicySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       items: d.items,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListNetworkRequestSchema: z.ZodType<ListNetworkRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+    }));
+
+export const unmarshalListNetworkResponseSchema: z.ZodType<ListNetworkResponse> =
+  z
+    .object({
+      networks: z
+        .array(z.lazy(() => unmarshalNetworkSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networks: d.networks,
+    }));
+
+export const unmarshalListPrivateAccessSettingsRequestSchema: z.ZodType<ListPrivateAccessSettingsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+    }));
+
+export const unmarshalListPrivateAccessSettingsResponseSchema: z.ZodType<ListPrivateAccessSettingsResponse> =
+  z
+    .object({
+      private_access_settings: z
+        .array(z.lazy(() => unmarshalPrivateAccessSettingsSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      privateAccessSettings: d.private_access_settings,
+    }));
+
+export const unmarshalListPrivateNetworkGatewaysRequestSchema: z.ZodType<ListPrivateNetworkGatewaysRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListPrivateNetworkGatewaysResponseSchema: z.ZodType<ListPrivateNetworkGatewaysResponse> =
@@ -3990,44 +5278,120 @@ export const unmarshalListPrivateNetworkGatewaysResponseSchema: z.ZodType<ListPr
     .object({
       private_network_gateways: z
         .array(z.lazy(() => unmarshalPrivateNetworkGatewaySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       privateNetworkGateways: d.private_network_gateways,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListVpcEndpointRequestSchema: z.ZodType<ListVpcEndpointRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+    }));
+
+export const unmarshalListVpcEndpointResponseSchema: z.ZodType<ListVpcEndpointResponse> =
+  z
+    .object({
+      vpc_endpoints: z
+        .array(z.lazy(() => unmarshalVpcEndpointSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      vpcEndpoints: d.vpc_endpoints,
+    }));
+
 export const unmarshalNccPrivateEndpointRuleSchema: z.ZodType<NccPrivateEndpointRule> =
   z
     .object({
-      rule_id: z.string().optional(),
-      network_connectivity_config_id: z.string().optional(),
-      connection_state: z.string().optional(),
-      domain_names: z.array(z.string()).optional(),
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      domain_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       creation_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      deactivated: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      deactivated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       deactivated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      error_message: z.string().optional(),
-      resource_id: z.string().optional(),
-      group_id: z.string().optional(),
-      endpoint_name: z.string().optional(),
-      account_id: z.string().optional(),
-      endpoint_service: z.string().optional(),
-      resource_names: z.array(z.string()).optional(),
-      vpc_endpoint_id: z.string().optional(),
-      enabled: z.boolean().optional(),
-      gcp_endpoint: z.lazy(() => unmarshalGcpEndpointSchema).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_service: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_endpoint: z
+        .lazy(() => unmarshalGcpEndpointSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       ruleId: d.rule_id,
@@ -4055,32 +5419,60 @@ export const unmarshalNccPrivateEndpointRuleSchema: z.ZodType<NccPrivateEndpoint
 
 export const unmarshalNetworkSchema: z.ZodType<Network> = z
   .object({
-    network_id: z.string().optional(),
-    account_id: z.string().optional(),
+    network_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     workspace_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    vpc_id: z.string().optional(),
-    subnet_ids: z.array(z.string()).optional(),
-    security_group_ids: z.array(z.string()).optional(),
-    vpc_status: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    vpc_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    subnet_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    security_group_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    vpc_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     error_messages: z
       .array(z.lazy(() => unmarshalNetworkHealthSchema))
-      .optional(),
-    network_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    network_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     warning_messages: z
       .array(z.lazy(() => unmarshalNetworkWarningSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     vpc_endpoints: z
       .lazy(() => unmarshalNetworkVpcEndpointsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    gcp_network_info: z.lazy(() => unmarshalGcpNetworkInfoSchema).optional(),
+    gcp_network_info: z
+      .lazy(() => unmarshalGcpNetworkInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     networkId: d.network_id,
@@ -4104,10 +5496,22 @@ export const unmarshalNetworkSchema: z.ZodType<Network> = z
 export const unmarshalNetworkConnectivityConfigSchema: z.ZodType<NetworkConnectivityConfig> =
   z
     .object({
-      network_connectivity_config_id: z.string().optional(),
-      account_id: z.string().optional(),
-      name: z.string().optional(),
-      region: z.string().optional(),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       egress_config: z
         .lazy(
           () =>
@@ -4116,17 +5520,20 @@ export const unmarshalNetworkConnectivityConfigSchema: z.ZodType<NetworkConnecti
         .nullish()
         .transform(v => v ?? undefined),
       updated_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       creation_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       billing_workspace_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       networkConnectivityConfigId: d.network_connectivity_config_id,
@@ -4142,29 +5549,65 @@ export const unmarshalNetworkConnectivityConfigSchema: z.ZodType<NetworkConnecti
 export const unmarshalNetworkConnectivityConfigAwsPrivateEndpointRuleSchema: z.ZodType<NetworkConnectivityConfigAwsPrivateEndpointRule> =
   z
     .object({
-      rule_id: z.string().optional(),
-      network_connectivity_config_id: z.string().optional(),
-      account_id: z.string().optional(),
-      endpoint_service: z.string().optional(),
-      domain_names: z.array(z.string()).optional(),
-      resource_names: z.array(z.string()).optional(),
-      vpc_endpoint_id: z.string().optional(),
-      connection_state: z.string().optional(),
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_service: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      domain_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       creation_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      deactivated: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      deactivated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       deactivated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      enabled: z.boolean().optional(),
-      error_message: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       ruleId: d.rule_id,
@@ -4186,27 +5629,57 @@ export const unmarshalNetworkConnectivityConfigAwsPrivateEndpointRuleSchema: z.Z
 export const unmarshalNetworkConnectivityConfigAzurePrivateEndpointRuleSchema: z.ZodType<NetworkConnectivityConfigAzurePrivateEndpointRule> =
   z
     .object({
-      rule_id: z.string().optional(),
-      network_connectivity_config_id: z.string().optional(),
-      resource_id: z.string().optional(),
-      group_id: z.string().optional(),
-      endpoint_name: z.string().optional(),
-      connection_state: z.string().optional(),
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       creation_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      deactivated: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      deactivated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       deactivated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      domain_names: z.array(z.string()).optional(),
-      error_message: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      domain_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       ruleId: d.rule_id,
@@ -4222,6 +5695,9 @@ export const unmarshalNetworkConnectivityConfigAzurePrivateEndpointRuleSchema: z
       domainNames: d.domain_names,
       errorMessage: d.error_message,
     }));
+
+export const unmarshalNetworkConnectivityConfigEgressConfigSchema: z.ZodType<NetworkConnectivityConfigEgressConfig> =
+  z.object({});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalNetworkConnectivityConfigEgressConfig_DefaultRuleSchema: z.ZodType<NetworkConnectivityConfigEgressConfig_DefaultRule> =
@@ -4251,7 +5727,10 @@ export const unmarshalNetworkConnectivityConfigEgressConfig_DefaultRuleSchema: z
 export const unmarshalNetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRuleSchema: z.ZodType<NetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRule> =
   z
     .object({
-      cidr_blocks: z.array(z.string()).optional(),
+      cidr_blocks: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       cidrBlocks: d.cidr_blocks,
@@ -4261,9 +5740,18 @@ export const unmarshalNetworkConnectivityConfigEgressConfig_DefaultRule_AwsStabl
 export const unmarshalNetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRuleSchema: z.ZodType<NetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRule> =
   z
     .object({
-      target_region: z.string().optional(),
-      target_services: z.array(z.string()).optional(),
-      subnets: z.array(z.string()).optional(),
+      target_region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      target_services: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      subnets: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       targetRegion: d.target_region,
@@ -4273,8 +5761,14 @@ export const unmarshalNetworkConnectivityConfigEgressConfig_DefaultRule_AzureSer
 
 export const unmarshalNetworkHealthSchema: z.ZodType<NetworkHealth> = z
   .object({
-    error_type: z.string().optional(),
-    error_message: z.string().optional(),
+    error_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    error_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     errorType: d.error_type,
@@ -4284,8 +5778,14 @@ export const unmarshalNetworkHealthSchema: z.ZodType<NetworkHealth> = z
 export const unmarshalNetworkVpcEndpointsSchema: z.ZodType<NetworkVpcEndpoints> =
   z
     .object({
-      rest_api: z.array(z.string()).optional(),
-      dataplane_relay: z.array(z.string()).optional(),
+      rest_api: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      dataplane_relay: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       restApi: d.rest_api,
@@ -4294,8 +5794,14 @@ export const unmarshalNetworkVpcEndpointsSchema: z.ZodType<NetworkVpcEndpoints> 
 
 export const unmarshalNetworkWarningSchema: z.ZodType<NetworkWarning> = z
   .object({
-    warning_type: z.string().optional(),
-    warning_message: z.string().optional(),
+    warning_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    warning_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     warningType: d.warning_type,
@@ -4304,11 +5810,26 @@ export const unmarshalNetworkWarningSchema: z.ZodType<NetworkWarning> = z
 
 export const unmarshalOperationSchema: z.ZodType<Operation> = z
   .object({
-    name: z.string().optional(),
-    metadata: z.record(z.string(), z.unknown()).optional(),
-    done: z.boolean().optional(),
-    error: z.lazy(() => unmarshalApiErrorSchema).optional(),
-    response: z.record(z.string(), z.unknown()).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metadata: z
+      .record(z.string(), z.unknown())
+      .nullish()
+      .transform(v => v ?? undefined),
+    done: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    error: z
+      .lazy(() => unmarshalApiErrorSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    response: z
+      .record(z.string(), z.unknown())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.error, d.response].filter(v => v !== undefined).length <= 1, {
     message: 'Operation.Result: multiple oneof members set',
@@ -4328,13 +5849,34 @@ export const unmarshalOperationSchema: z.ZodType<Operation> = z
 export const unmarshalPrivateAccessSettingsSchema: z.ZodType<PrivateAccessSettings> =
   z
     .object({
-      private_access_settings_id: z.string().optional(),
-      account_id: z.string().optional(),
-      private_access_settings_name: z.string().optional(),
-      region: z.string().optional(),
-      public_access_enabled: z.boolean().optional(),
-      private_access_level: z.string().optional(),
-      allowed_vpc_endpoint_ids: z.array(z.string()).optional(),
+      private_access_settings_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_access_settings_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      public_access_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_access_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allowed_vpc_endpoint_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       privateAccessSettingsId: d.private_access_settings_id,
@@ -4349,34 +5891,59 @@ export const unmarshalPrivateAccessSettingsSchema: z.ZodType<PrivateAccessSettin
 export const unmarshalPrivateNetworkGatewaySchema: z.ZodType<PrivateNetworkGateway> =
   z
     .object({
-      name: z.string().optional(),
-      display_name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_cloud_connection: z
         .lazy(() => unmarshalPrivateNetworkGateway_AzureCloudConnectionSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_cloud_connection: z
         .lazy(() => unmarshalPrivateNetworkGateway_AwsCloudConnectionSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       destinations: z
         .array(z.lazy(() => unmarshalPrivateNetworkGateway_DestinationSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       private_dns_resolvers: z
         .array(
           z.lazy(() => unmarshalPrivateNetworkGateway_PrivateDnsResolverSchema)
         )
-        .optional(),
-      traffic_mode: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      traffic_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       create_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       update_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      state: z.string().optional(),
-      error_message: z.string().optional(),
-      bandwidth_tier_gigabits_per_second: z.number().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      bandwidth_tier_gigabits_per_second: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -4424,7 +5991,8 @@ export const unmarshalPrivateNetworkGateway_AwsCloudConnectionSchema: z.ZodType<
               unmarshalPrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnetSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       cross_account_role: z
         .lazy(
           () =>
@@ -4432,7 +6000,10 @@ export const unmarshalPrivateNetworkGateway_AwsCloudConnectionSchema: z.ZodType<
         )
         .nullish()
         .transform(v => v ?? undefined),
-      security_group_ids: z.array(z.string()).optional(),
+      security_group_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       gatewaySubnets: d.gateway_subnets,
@@ -4444,7 +6015,10 @@ export const unmarshalPrivateNetworkGateway_AwsCloudConnectionSchema: z.ZodType<
 export const unmarshalPrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnetSchema: z.ZodType<PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet> =
   z
     .object({
-      subnet_id: z.string().optional(),
+      subnet_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       subnetId: d.subnet_id,
@@ -4454,7 +6028,10 @@ export const unmarshalPrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnetS
 export const unmarshalPrivateNetworkGateway_AwsCloudConnection_CrossAccountRoleSchema: z.ZodType<PrivateNetworkGateway_AwsCloudConnection_CrossAccountRole> =
   z
     .object({
-      role_arn: z.string().optional(),
+      role_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       roleArn: d.role_arn,
@@ -4480,7 +6057,10 @@ export const unmarshalPrivateNetworkGateway_AzureCloudConnectionSchema: z.ZodTyp
 export const unmarshalPrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnetSchema: z.ZodType<PrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnet> =
   z
     .object({
-      resource_id: z.string().optional(),
+      resource_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       resourceId: d.resource_id,
@@ -4490,8 +6070,14 @@ export const unmarshalPrivateNetworkGateway_AzureCloudConnection_AzureGatewaySub
 export const unmarshalPrivateNetworkGateway_DestinationSchema: z.ZodType<PrivateNetworkGateway_Destination> =
   z
     .object({
-      destination_type: z.string().optional(),
-      value: z.string().optional(),
+      destination_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destinationType: d.destination_type,
@@ -4502,8 +6088,14 @@ export const unmarshalPrivateNetworkGateway_DestinationSchema: z.ZodType<Private
 export const unmarshalPrivateNetworkGateway_PrivateDnsResolverSchema: z.ZodType<PrivateNetworkGateway_PrivateDnsResolver> =
   z
     .object({
-      resolver_type: z.string().optional(),
-      value: z.string().optional(),
+      resolver_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       resolverType: d.resolver_type,
@@ -4513,10 +6105,50 @@ export const unmarshalPrivateNetworkGateway_PrivateDnsResolverSchema: z.ZodType<
 export const unmarshalPrivateNetworkGatewayOperationMetadataSchema: z.ZodType<PrivateNetworkGatewayOperationMetadata> =
   z
     .object({
-      operation_type: z.string().optional(),
+      operation_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       operationType: d.operation_type,
+    }));
+
+export const unmarshalReplaceAccountIpAccessListRequestSchema: z.ZodType<ReplaceAccountIpAccessListRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      listId: d.list_id,
+      label: d.label,
+      listType: d.list_type,
+      ipAddresses: d.ip_addresses,
+      enabled: d.enabled,
     }));
 
 export const unmarshalReplaceAccountIpAccessListResponseSchema: z.ZodType<ReplaceAccountIpAccessListResponse> =
@@ -4531,6 +6163,38 @@ export const unmarshalReplaceAccountIpAccessListResponseSchema: z.ZodType<Replac
       ipAccessList: d.ip_access_list,
     }));
 
+export const unmarshalReplaceIpAccessListRequestSchema: z.ZodType<ReplaceIpAccessListRequest> =
+  z
+    .object({
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listId: d.list_id,
+      label: d.label,
+      listType: d.list_type,
+      ipAddresses: d.ip_addresses,
+      enabled: d.enabled,
+    }));
+
 export const unmarshalReplaceIpAccessListResponseSchema: z.ZodType<ReplaceIpAccessListResponse> =
   z
     .object({
@@ -4541,6 +6205,43 @@ export const unmarshalReplaceIpAccessListResponseSchema: z.ZodType<ReplaceIpAcce
     })
     .transform(d => ({
       ipAccessList: d.ip_access_list,
+    }));
+
+export const unmarshalUpdateAccountIpAccessListRequestSchema: z.ZodType<UpdateAccountIpAccessListRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      listId: d.list_id,
+      label: d.label,
+      listType: d.list_type,
+      ipAddresses: d.ip_addresses,
+      enabled: d.enabled,
     }));
 
 export const unmarshalUpdateAccountIpAccessListResponseSchema: z.ZodType<UpdateAccountIpAccessListResponse> =
@@ -4555,6 +6256,38 @@ export const unmarshalUpdateAccountIpAccessListResponseSchema: z.ZodType<UpdateA
       ipAccessList: d.ip_access_list,
     }));
 
+export const unmarshalUpdateIpAccessListRequestSchema: z.ZodType<UpdateIpAccessListRequest> =
+  z
+    .object({
+      list_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      list_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      listId: d.list_id,
+      label: d.label,
+      listType: d.list_type,
+      ipAddresses: d.ip_addresses,
+      enabled: d.enabled,
+    }));
+
 export const unmarshalUpdateIpAccessListResponseSchema: z.ZodType<UpdateIpAccessListResponse> =
   z
     .object({
@@ -4567,20 +6300,303 @@ export const unmarshalUpdateIpAccessListResponseSchema: z.ZodType<UpdateIpAccess
       ipAccessList: d.ip_access_list,
     }));
 
+export const unmarshalUpdateNccPrivateEndpointRuleRequestSchema: z.ZodType<UpdateNccPrivateEndpointRuleRequest> =
+  z
+    .object({
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_endpoint_rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_endpoint_rule: z
+        .lazy(() => unmarshalUpdatePrivateEndpointRuleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<UpdatePrivateEndpointRule>(
+            s,
+            updatePrivateEndpointRuleFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      accountId: d.account_id,
+      privateEndpointRuleId: d.private_endpoint_rule_id,
+      privateEndpointRule: d.private_endpoint_rule,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateNetworkConnectivityConfigRequestSchema: z.ZodType<UpdateNetworkConnectivityConfigRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config: z
+        .lazy(() => unmarshalNetworkConnectivityConfigSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<NetworkConnectivityConfig>(
+            s,
+            networkConnectivityConfigFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      networkConnectivityConfig: d.network_connectivity_config,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateNetworkPolicyRequestSchema: z.ZodType<UpdateNetworkPolicyRequest> =
+  z
+    .object({
+      network_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_policy: z
+        .lazy(() => unmarshalAccountNetworkPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      networkPolicyId: d.network_policy_id,
+      accountId: d.account_id,
+      networkPolicy: d.network_policy,
+    }));
+
+export const unmarshalUpdatePrivateAccessSettingsRequestSchema: z.ZodType<UpdatePrivateAccessSettingsRequest> =
+  z
+    .object({
+      customer_facing_private_access_settings: z
+        .lazy(() => unmarshalPrivateAccessSettingsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      customerFacingPrivateAccessSettings:
+        d.customer_facing_private_access_settings,
+    }));
+
+export const unmarshalUpdatePrivateEndpointRuleSchema: z.ZodType<UpdatePrivateEndpointRule> =
+  z
+    .object({
+      rule_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      network_connectivity_config_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      connection_state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      domain_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      creation_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      deactivated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deactivated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      group_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint_service: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource_names: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      vpc_endpoint_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_endpoint: z
+        .lazy(() => unmarshalGcpEndpointSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      ruleId: d.rule_id,
+      networkConnectivityConfigId: d.network_connectivity_config_id,
+      connectionState: d.connection_state,
+      domainNames: d.domain_names,
+      creationTime: d.creation_time,
+      updatedTime: d.updated_time,
+      deactivated: d.deactivated,
+      deactivatedAt: d.deactivated_at,
+      errorMessage: d.error_message,
+      resourceId: d.resource_id,
+      groupId: d.group_id,
+      endpointName: d.endpoint_name,
+      accountId: d.account_id,
+      endpointService: d.endpoint_service,
+      resourceNames: d.resource_names,
+      vpcEndpointId: d.vpc_endpoint_id,
+      enabled: d.enabled,
+      endpoint:
+        d.gcp_endpoint !== undefined
+          ? {$case: 'gcpEndpoint' as const, gcpEndpoint: d.gcp_endpoint}
+          : undefined,
+    }));
+
+export const unmarshalUpdatePrivateNetworkGatewayRequestSchema: z.ZodType<UpdatePrivateNetworkGatewayRequest> =
+  z
+    .object({
+      private_network_gateway: z
+        .lazy(() => unmarshalPrivateNetworkGatewaySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<PrivateNetworkGateway>(
+            s,
+            privateNetworkGatewayFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      privateNetworkGateway: d.private_network_gateway,
+      updateMask: d.update_mask,
+    }));
+
+export const unmarshalUpdateWorkspaceNetworkOptionRequestSchema: z.ZodType<UpdateWorkspaceNetworkOptionRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace_network_option: z
+        .lazy(() => unmarshalWorkspaceNetworkOptionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      workspaceId: d.workspace_id,
+      workspaceNetworkOption: d.workspace_network_option,
+    }));
+
 export const unmarshalVpcEndpointSchema: z.ZodType<VpcEndpoint> = z
   .object({
-    vpc_endpoint_id: z.string().optional(),
-    account_id: z.string().optional(),
-    vpc_endpoint_name: z.string().optional(),
-    aws_vpc_endpoint_id: z.string().optional(),
-    aws_endpoint_service_id: z.string().optional(),
-    use_case: z.string().optional(),
-    region: z.string().optional(),
-    aws_account_id: z.string().optional(),
-    state: z.string().optional(),
+    vpc_endpoint_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    vpc_endpoint_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    aws_vpc_endpoint_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    aws_endpoint_service_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    use_case: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    aws_account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     gcp_vpc_endpoint_info: z
       .lazy(() => unmarshalGcpVpcEndpointInfoSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     vpcEndpointId: d.vpc_endpoint_id,
@@ -4604,16 +6620,48 @@ export const unmarshalVpcEndpointSchema: z.ZodType<VpcEndpoint> = z
 export const unmarshalWorkspaceNetworkOptionSchema: z.ZodType<WorkspaceNetworkOption> =
   z
     .object({
-      network_policy_id: z.string().optional(),
+      network_policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       workspace_id: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       networkPolicyId: d.network_policy_id,
       workspaceId: d.workspace_id,
     }));
+
+export const marshalAccountIpAccessListSchema: z.ZodType = z
+  .object({
+    listId: z.string().optional(),
+    label: z.string().optional(),
+    ipAddresses: z.array(z.string()).optional(),
+    addressCount: z.number().int().optional(),
+    listType: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.bigint().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.bigint().optional(),
+    enabled: z.boolean().optional(),
+  })
+  .transform(d => ({
+    list_id: d.listId,
+    label: d.label,
+    ip_addresses: d.ipAddresses,
+    address_count: d.addressCount,
+    list_type: d.listType,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    enabled: d.enabled,
+  }));
+
+export const marshalAccountIpAccessListTypeSchema: z.ZodType = z.object({});
 
 export const marshalAccountNetworkPolicySchema: z.ZodType = z
   .object({
@@ -4629,6 +6677,20 @@ export const marshalAccountNetworkPolicySchema: z.ZodType = z
     egress: d.egress,
     ingress: d.ingress,
     ingress_dry_run: d.ingressDryRun,
+  }));
+
+export const marshalApiErrorSchema: z.ZodType = z
+  .object({
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+    stackTrace: z.string().optional(),
+    details: z.array(z.record(z.string(), z.unknown())).optional(),
+  })
+  .transform(d => ({
+    error_code: d.errorCode,
+    message: d.message,
+    stack_trace: d.stackTrace,
+    details: d.details,
   }));
 
 export const marshalAwsVpcEndpointInfoSchema: z.ZodType = z
@@ -4671,6 +6733,24 @@ export const marshalCreateAccountIpAccessListRequestSchema: z.ZodType = z
     ip_addresses: d.ipAddresses,
   }));
 
+export const marshalCreateAccountIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalAccountIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
+  }));
+
+export const marshalCreateEndpointRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    endpoint: z.lazy(() => marshalEndpointSchema).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    endpoint: d.endpoint,
+  }));
+
 export const marshalCreateIpAccessListRequestSchema: z.ZodType = z
   .object({
     label: z.string().optional(),
@@ -4681,6 +6761,40 @@ export const marshalCreateIpAccessListRequestSchema: z.ZodType = z
     label: d.label,
     list_type: d.listType,
     ip_addresses: d.ipAddresses,
+  }));
+
+export const marshalCreateIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
+  }));
+
+export const marshalCreateNccPrivateEndpointRuleRequestSchema: z.ZodType = z
+  .object({
+    networkConnectivityConfigId: z.string().optional(),
+    accountId: z.string().optional(),
+    privateEndpointRule: z
+      .lazy(() => marshalCreatePrivateEndpointRuleSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+    account_id: d.accountId,
+    private_endpoint_rule: d.privateEndpointRule,
+  }));
+
+export const marshalCreateNetworkConnectivityConfigRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkConnectivityConfig: z
+      .lazy(() => marshalCreateNetworkConnectivityConfigurationSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_connectivity_config: d.networkConnectivityConfig,
   }));
 
 export const marshalCreateNetworkConnectivityConfigurationSchema: z.ZodType = z
@@ -4705,6 +6819,16 @@ export const marshalCreateNetworkConnectivityConfigurationSchema: z.ZodType = z
     egress_config: d.egressConfig,
     updated_time: d.updatedTime,
     creation_time: d.creationTime,
+  }));
+
+export const marshalCreateNetworkPolicyRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkPolicy: z.lazy(() => marshalAccountNetworkPolicySchema).optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_policy: d.networkPolicy,
   }));
 
 export const marshalCreateNetworkRequestSchema: z.ZodType = z
@@ -4796,6 +6920,20 @@ export const marshalCreatePrivateEndpointRuleSchema: z.ZodType = z
     }),
   }));
 
+export const marshalCreatePrivateNetworkGatewayRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    privateNetworkGateway: z
+      .lazy(() => marshalPrivateNetworkGatewaySchema)
+      .optional(),
+    requestId: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    private_network_gateway: d.privateNetworkGateway,
+    request_id: d.requestId,
+  }));
+
 export const marshalCreateVpcEndpointRequestSchema: z.ZodType = z
   .object({
     accountId: z.string().optional(),
@@ -4864,6 +7002,107 @@ export const marshalCustomerFacingNetworkConnectivityConfigEgressConfig_Customer
       azure_private_endpoint_rules: d.azurePrivateEndpointRules,
       aws_private_endpoint_rules: d.awsPrivateEndpointRules,
     }));
+
+export const marshalDeleteAccountIpAccessListRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    listId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    list_id: d.listId,
+  }));
+
+export const marshalDeleteAccountIpAccessListResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalDeleteEndpointRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteIpAccessListRequestSchema: z.ZodType = z
+  .object({
+    listId: z.string().optional(),
+  })
+  .transform(d => ({
+    list_id: d.listId,
+  }));
+
+export const marshalDeleteIpAccessListResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteNccPrivateEndpointRuleRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkConnectivityConfigId: z.string().optional(),
+    privateEndpointRuleId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+    private_endpoint_rule_id: d.privateEndpointRuleId,
+  }));
+
+export const marshalDeleteNetworkConnectivityConfigRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkConnectivityConfigId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+  }));
+
+export const marshalDeleteNetworkPolicyRequestSchema: z.ZodType = z
+  .object({
+    networkPolicyId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    network_policy_id: d.networkPolicyId,
+    account_id: d.accountId,
+  }));
+
+export const marshalDeleteNetworkRequestSchema: z.ZodType = z
+  .object({
+    networkId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    network_id: d.networkId,
+    account_id: d.accountId,
+  }));
+
+export const marshalDeletePrivateAccessSettingsRequestSchema: z.ZodType = z
+  .object({
+    privateAccessSettingsId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    private_access_settings_id: d.privateAccessSettingsId,
+    account_id: d.accountId,
+  }));
+
+export const marshalDeletePrivateNetworkGatewayRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteVpcEndpointRequestSchema: z.ZodType = z
+  .object({
+    vpcEndpointId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    vpc_endpoint_id: d.vpcEndpointId,
+    account_id: d.accountId,
+  }));
 
 export const marshalEgressNetworkPolicySchema: z.ZodType = z
   .object({
@@ -5031,6 +7270,8 @@ export const marshalEndpointSchema: z.ZodType = z
     create_time: d.createTime,
   }));
 
+export const marshalEndpointUseCaseSchema: z.ZodType = z.object({});
+
 export const marshalGcpEndpointSchema: z.ZodType = z
   .object({
     pscEndpointUri: z.string().optional(),
@@ -5112,6 +7353,136 @@ export const marshalGcpVpcEndpointInfoSchema: z.ZodType = z
     psc_endpoint_name: d.pscEndpointName,
     endpoint_region: d.endpointRegion,
     service_attachment_id: d.serviceAttachmentId,
+  }));
+
+export const marshalGetAccountIpAccessListRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    listId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    list_id: d.listId,
+  }));
+
+export const marshalGetAccountIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalAccountIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
+  }));
+
+export const marshalGetEndpointRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetIpAccessListRequestSchema: z.ZodType = z
+  .object({
+    listId: z.string().optional(),
+  })
+  .transform(d => ({
+    list_id: d.listId,
+  }));
+
+export const marshalGetIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
+  }));
+
+export const marshalGetNccPrivateEndpointRuleRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkConnectivityConfigId: z.string().optional(),
+    privateEndpointRuleId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+    private_endpoint_rule_id: d.privateEndpointRuleId,
+  }));
+
+export const marshalGetNetworkConnectivityConfigRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkConnectivityConfigId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+  }));
+
+export const marshalGetNetworkPolicyRequestSchema: z.ZodType = z
+  .object({
+    networkPolicyId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    network_policy_id: d.networkPolicyId,
+    account_id: d.accountId,
+  }));
+
+export const marshalGetNetworkRequestSchema: z.ZodType = z
+  .object({
+    networkId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    network_id: d.networkId,
+    account_id: d.accountId,
+  }));
+
+export const marshalGetOperationRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetPrivateAccessSettingsRequestSchema: z.ZodType = z
+  .object({
+    privateAccessSettingsId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    private_access_settings_id: d.privateAccessSettingsId,
+    account_id: d.accountId,
+  }));
+
+export const marshalGetPrivateNetworkGatewayRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetVpcEndpointRequestSchema: z.ZodType = z
+  .object({
+    vpcEndpointId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    vpc_endpoint_id: d.vpcEndpointId,
+    account_id: d.accountId,
+  }));
+
+export const marshalGetWorkspaceNetworkOptionRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    workspaceId: z.bigint().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    workspace_id: d.workspaceId,
   }));
 
 export const marshalGoogleApiEndpointsSchema: z.ZodType = z
@@ -5537,6 +7908,314 @@ export const marshalIngressNetworkPolicy_WorkspaceUiDestinationSchema: z.ZodType
       all_destinations: d.allDestinations,
     }));
 
+export const marshalIpAccessListSchema: z.ZodType = z
+  .object({
+    listId: z.string().optional(),
+    label: z.string().optional(),
+    ipAddresses: z.array(z.string()).optional(),
+    addressCount: z.number().int().optional(),
+    listType: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.bigint().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.bigint().optional(),
+    enabled: z.boolean().optional(),
+  })
+  .transform(d => ({
+    list_id: d.listId,
+    label: d.label,
+    ip_addresses: d.ipAddresses,
+    address_count: d.addressCount,
+    list_type: d.listType,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    enabled: d.enabled,
+  }));
+
+export const marshalListAccountIpAccessListsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+  }));
+
+export const marshalListAccountIpAccessListsResponseSchema: z.ZodType = z
+  .object({
+    ipAccessLists: z
+      .array(z.lazy(() => marshalAccountIpAccessListSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    ip_access_lists: d.ipAccessLists,
+  }));
+
+export const marshalListEndpointsRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListEndpointsResponseSchema: z.ZodType = z
+  .object({
+    items: z.array(z.lazy(() => marshalEndpointSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    items: d.items,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListIpAccessListsSchema: z.ZodType = z.object({});
+
+export const marshalListIpAccessListsResponseSchema: z.ZodType = z
+  .object({
+    ipAccessLists: z.array(z.lazy(() => marshalIpAccessListSchema)).optional(),
+  })
+  .transform(d => ({
+    ip_access_lists: d.ipAccessLists,
+  }));
+
+export const marshalListNccPrivateEndpointRulesRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkConnectivityConfigId: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListNccPrivateEndpointRulesResponseSchema: z.ZodType = z
+  .object({
+    items: z
+      .array(z.lazy(() => marshalNccPrivateEndpointRuleSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    items: d.items,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListNetworkConnectivityConfigsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListNetworkConnectivityConfigsResponseSchema: z.ZodType = z
+  .object({
+    items: z
+      .array(z.lazy(() => marshalNetworkConnectivityConfigSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    items: d.items,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListNetworkPoliciesRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListNetworkPoliciesResponseSchema: z.ZodType = z
+  .object({
+    items: z.array(z.lazy(() => marshalAccountNetworkPolicySchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    items: d.items,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListNetworkRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+  }));
+
+export const marshalListNetworkResponseSchema: z.ZodType = z
+  .object({
+    networks: z.array(z.lazy(() => marshalNetworkSchema)).optional(),
+  })
+  .transform(d => ({
+    networks: d.networks,
+  }));
+
+export const marshalListPrivateAccessSettingsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+  }));
+
+export const marshalListPrivateAccessSettingsResponseSchema: z.ZodType = z
+  .object({
+    privateAccessSettings: z
+      .array(z.lazy(() => marshalPrivateAccessSettingsSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    private_access_settings: d.privateAccessSettings,
+  }));
+
+export const marshalListPrivateNetworkGatewaysRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListPrivateNetworkGatewaysResponseSchema: z.ZodType = z
+  .object({
+    privateNetworkGateways: z
+      .array(z.lazy(() => marshalPrivateNetworkGatewaySchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    private_network_gateways: d.privateNetworkGateways,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListVpcEndpointRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+  }));
+
+export const marshalListVpcEndpointResponseSchema: z.ZodType = z
+  .object({
+    vpcEndpoints: z.array(z.lazy(() => marshalVpcEndpointSchema)).optional(),
+  })
+  .transform(d => ({
+    vpc_endpoints: d.vpcEndpoints,
+  }));
+
+export const marshalNccPrivateEndpointRuleSchema: z.ZodType = z
+  .object({
+    ruleId: z.string().optional(),
+    networkConnectivityConfigId: z.string().optional(),
+    connectionState: z.string().optional(),
+    domainNames: z.array(z.string()).optional(),
+    creationTime: z.bigint().optional(),
+    updatedTime: z.bigint().optional(),
+    deactivated: z.boolean().optional(),
+    deactivatedAt: z.bigint().optional(),
+    errorMessage: z.string().optional(),
+    resourceId: z.string().optional(),
+    groupId: z.string().optional(),
+    endpointName: z.string().optional(),
+    accountId: z.string().optional(),
+    endpointService: z.string().optional(),
+    resourceNames: z.array(z.string()).optional(),
+    vpcEndpointId: z.string().optional(),
+    enabled: z.boolean().optional(),
+    endpoint: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('gcpEndpoint'),
+          gcpEndpoint: z.lazy(() => marshalGcpEndpointSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    rule_id: d.ruleId,
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+    connection_state: d.connectionState,
+    domain_names: d.domainNames,
+    creation_time: d.creationTime,
+    updated_time: d.updatedTime,
+    deactivated: d.deactivated,
+    deactivated_at: d.deactivatedAt,
+    error_message: d.errorMessage,
+    resource_id: d.resourceId,
+    group_id: d.groupId,
+    endpoint_name: d.endpointName,
+    account_id: d.accountId,
+    endpoint_service: d.endpointService,
+    resource_names: d.resourceNames,
+    vpc_endpoint_id: d.vpcEndpointId,
+    enabled: d.enabled,
+    ...(d.endpoint?.$case === 'gcpEndpoint' && {
+      gcp_endpoint: d.endpoint.gcpEndpoint,
+    }),
+  }));
+
+export const marshalNetworkSchema: z.ZodType = z
+  .object({
+    networkId: z.string().optional(),
+    accountId: z.string().optional(),
+    workspaceId: z.bigint().optional(),
+    vpcId: z.string().optional(),
+    subnetIds: z.array(z.string()).optional(),
+    securityGroupIds: z.array(z.string()).optional(),
+    vpcStatus: z.string().optional(),
+    errorMessages: z.array(z.lazy(() => marshalNetworkHealthSchema)).optional(),
+    networkName: z.string().optional(),
+    creationTime: z.bigint().optional(),
+    warningMessages: z
+      .array(z.lazy(() => marshalNetworkWarningSchema))
+      .optional(),
+    vpcEndpoints: z.lazy(() => marshalNetworkVpcEndpointsSchema).optional(),
+    networkInfo: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('gcpNetworkInfo'),
+          gcpNetworkInfo: z.lazy(() => marshalGcpNetworkInfoSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    network_id: d.networkId,
+    account_id: d.accountId,
+    workspace_id: d.workspaceId,
+    vpc_id: d.vpcId,
+    subnet_ids: d.subnetIds,
+    security_group_ids: d.securityGroupIds,
+    vpc_status: d.vpcStatus,
+    error_messages: d.errorMessages,
+    network_name: d.networkName,
+    creation_time: d.creationTime,
+    warning_messages: d.warningMessages,
+    vpc_endpoints: d.vpcEndpoints,
+    ...(d.networkInfo?.$case === 'gcpNetworkInfo' && {
+      gcp_network_info: d.networkInfo.gcpNetworkInfo,
+    }),
+  }));
+
 export const marshalNetworkConnectivityConfigSchema: z.ZodType = z
   .object({
     networkConnectivityConfigId: z.string().optional(),
@@ -5629,6 +8308,9 @@ export const marshalNetworkConnectivityConfigAzurePrivateEndpointRuleSchema: z.Z
       error_message: d.errorMessage,
     }));
 
+export const marshalNetworkConnectivityConfigEgressConfigSchema: z.ZodType =
+  z.object({});
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const marshalNetworkConnectivityConfigEgressConfig_DefaultRuleSchema: z.ZodType =
   z
@@ -5675,6 +8357,16 @@ export const marshalNetworkConnectivityConfigEgressConfig_DefaultRule_AzureServi
       subnets: d.subnets,
     }));
 
+export const marshalNetworkHealthSchema: z.ZodType = z
+  .object({
+    errorType: z.string().optional(),
+    errorMessage: z.string().optional(),
+  })
+  .transform(d => ({
+    error_type: d.errorType,
+    error_message: d.errorMessage,
+  }));
+
 export const marshalNetworkVpcEndpointsSchema: z.ZodType = z
   .object({
     restApi: z.array(z.string()).optional(),
@@ -5683,6 +8375,42 @@ export const marshalNetworkVpcEndpointsSchema: z.ZodType = z
   .transform(d => ({
     rest_api: d.restApi,
     dataplane_relay: d.dataplaneRelay,
+  }));
+
+export const marshalNetworkWarningSchema: z.ZodType = z
+  .object({
+    warningType: z.string().optional(),
+    warningMessage: z.string().optional(),
+  })
+  .transform(d => ({
+    warning_type: d.warningType,
+    warning_message: d.warningMessage,
+  }));
+
+export const marshalOperationSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+    done: z.boolean().optional(),
+    result: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('error'),
+          error: z.lazy(() => marshalApiErrorSchema),
+        }),
+        z.object({
+          $case: z.literal('response'),
+          response: z.record(z.string(), z.unknown()),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    metadata: d.metadata,
+    done: d.done,
+    ...(d.result?.$case === 'error' && {error: d.result.error}),
+    ...(d.result?.$case === 'response' && {response: d.result.response}),
   }));
 
 export const marshalPrivateAccessSettingsSchema: z.ZodType = z
@@ -5744,7 +8472,7 @@ export const marshalPrivateNetworkGatewaySchema: z.ZodType = z
       .optional(),
     state: z.string().optional(),
     errorMessage: z.string().optional(),
-    bandwidthTierGigabitsPerSecond: z.number().optional(),
+    bandwidthTierGigabitsPerSecond: z.number().int().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -5859,6 +8587,14 @@ export const marshalPrivateNetworkGateway_PrivateDnsResolverSchema: z.ZodType =
       value: d.value,
     }));
 
+export const marshalPrivateNetworkGatewayOperationMetadataSchema: z.ZodType = z
+  .object({
+    operationType: z.string().optional(),
+  })
+  .transform(d => ({
+    operation_type: d.operationType,
+  }));
+
 export const marshalReplaceAccountIpAccessListRequestSchema: z.ZodType = z
   .object({
     accountId: z.string().optional(),
@@ -5877,6 +8613,14 @@ export const marshalReplaceAccountIpAccessListRequestSchema: z.ZodType = z
     enabled: d.enabled,
   }));
 
+export const marshalReplaceAccountIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalAccountIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
+  }));
+
 export const marshalReplaceIpAccessListRequestSchema: z.ZodType = z
   .object({
     listId: z.string().optional(),
@@ -5891,6 +8635,14 @@ export const marshalReplaceIpAccessListRequestSchema: z.ZodType = z
     list_type: d.listType,
     ip_addresses: d.ipAddresses,
     enabled: d.enabled,
+  }));
+
+export const marshalReplaceIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
   }));
 
 export const marshalUpdateAccountIpAccessListRequestSchema: z.ZodType = z
@@ -5911,6 +8663,14 @@ export const marshalUpdateAccountIpAccessListRequestSchema: z.ZodType = z
     enabled: d.enabled,
   }));
 
+export const marshalUpdateAccountIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalAccountIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
+  }));
+
 export const marshalUpdateIpAccessListRequestSchema: z.ZodType = z
   .object({
     listId: z.string().optional(),
@@ -5925,6 +8685,77 @@ export const marshalUpdateIpAccessListRequestSchema: z.ZodType = z
     list_type: d.listType,
     ip_addresses: d.ipAddresses,
     enabled: d.enabled,
+  }));
+
+export const marshalUpdateIpAccessListResponseSchema: z.ZodType = z
+  .object({
+    ipAccessList: z.lazy(() => marshalIpAccessListSchema).optional(),
+  })
+  .transform(d => ({
+    ip_access_list: d.ipAccessList,
+  }));
+
+export const marshalUpdateNccPrivateEndpointRuleRequestSchema: z.ZodType = z
+  .object({
+    networkConnectivityConfigId: z.string().optional(),
+    accountId: z.string().optional(),
+    privateEndpointRuleId: z.string().optional(),
+    privateEndpointRule: z
+      .lazy(() => marshalUpdatePrivateEndpointRuleSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+    account_id: d.accountId,
+    private_endpoint_rule_id: d.privateEndpointRuleId,
+    private_endpoint_rule: d.privateEndpointRule,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateNetworkConnectivityConfigRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    networkConnectivityConfigId: z.string().optional(),
+    networkConnectivityConfig: z
+      .lazy(() => marshalNetworkConnectivityConfigSchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    network_connectivity_config_id: d.networkConnectivityConfigId,
+    network_connectivity_config: d.networkConnectivityConfig,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateNetworkPolicyRequestSchema: z.ZodType = z
+  .object({
+    networkPolicyId: z.string().optional(),
+    accountId: z.string().optional(),
+    networkPolicy: z.lazy(() => marshalAccountNetworkPolicySchema).optional(),
+  })
+  .transform(d => ({
+    network_policy_id: d.networkPolicyId,
+    account_id: d.accountId,
+    network_policy: d.networkPolicy,
+  }));
+
+export const marshalUpdatePrivateAccessSettingsRequestSchema: z.ZodType = z
+  .object({
+    customerFacingPrivateAccessSettings: z
+      .lazy(() => marshalPrivateAccessSettingsSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    customer_facing_private_access_settings:
+      d.customerFacingPrivateAccessSettings,
   }));
 
 export const marshalUpdatePrivateEndpointRuleSchema: z.ZodType = z
@@ -5975,6 +8806,70 @@ export const marshalUpdatePrivateEndpointRuleSchema: z.ZodType = z
     enabled: d.enabled,
     ...(d.endpoint?.$case === 'gcpEndpoint' && {
       gcp_endpoint: d.endpoint.gcpEndpoint,
+    }),
+  }));
+
+export const marshalUpdatePrivateNetworkGatewayRequestSchema: z.ZodType = z
+  .object({
+    privateNetworkGateway: z
+      .lazy(() => marshalPrivateNetworkGatewaySchema)
+      .optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    private_network_gateway: d.privateNetworkGateway,
+    update_mask: d.updateMask,
+  }));
+
+export const marshalUpdateWorkspaceNetworkOptionRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    workspaceId: z.bigint().optional(),
+    workspaceNetworkOption: z
+      .lazy(() => marshalWorkspaceNetworkOptionSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    workspace_id: d.workspaceId,
+    workspace_network_option: d.workspaceNetworkOption,
+  }));
+
+export const marshalVpcEndpointSchema: z.ZodType = z
+  .object({
+    vpcEndpointId: z.string().optional(),
+    accountId: z.string().optional(),
+    vpcEndpointName: z.string().optional(),
+    awsVpcEndpointId: z.string().optional(),
+    awsEndpointServiceId: z.string().optional(),
+    useCase: z.string().optional(),
+    region: z.string().optional(),
+    awsAccountId: z.string().optional(),
+    state: z.string().optional(),
+    vpcEndpointInfo: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('gcpVpcEndpointInfo'),
+          gcpVpcEndpointInfo: z.lazy(() => marshalGcpVpcEndpointInfoSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    vpc_endpoint_id: d.vpcEndpointId,
+    account_id: d.accountId,
+    vpc_endpoint_name: d.vpcEndpointName,
+    aws_vpc_endpoint_id: d.awsVpcEndpointId,
+    aws_endpoint_service_id: d.awsEndpointServiceId,
+    use_case: d.useCase,
+    region: d.region,
+    aws_account_id: d.awsAccountId,
+    state: d.state,
+    ...(d.vpcEndpointInfo?.$case === 'gcpVpcEndpointInfo' && {
+      gcp_vpc_endpoint_info: d.vpcEndpointInfo.gcpVpcEndpointInfo,
     }),
   }));
 
@@ -6172,3 +9067,1980 @@ export function updatePrivateEndpointRuleFieldMask(
     updatePrivateEndpointRuleFieldMaskSchema
   );
 }
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts AccountIpAccessList messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountIpAccessList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountIpAccessList): string =>
+    jsonBigint.stringify(marshalAccountIpAccessListSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountIpAccessList =>
+    unmarshalAccountIpAccessListSchema.parse(parseJson(json)),
+};
+
+/** Converts AccountIpAccessListType messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountIpAccessListType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountIpAccessListType): string =>
+    jsonBigint.stringify(marshalAccountIpAccessListTypeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountIpAccessListType =>
+    unmarshalAccountIpAccessListTypeSchema.parse(parseJson(json)),
+};
+
+/** Converts AccountNetworkPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountNetworkPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountNetworkPolicy): string =>
+    jsonBigint.stringify(marshalAccountNetworkPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountNetworkPolicy =>
+    unmarshalAccountNetworkPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts ApiError messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApiError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApiError): string =>
+    jsonBigint.stringify(marshalApiErrorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ApiError =>
+    unmarshalApiErrorSchema.parse(parseJson(json)),
+};
+
+/** Converts AwsVpcEndpointInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AwsVpcEndpointInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AwsVpcEndpointInfo): string =>
+    jsonBigint.stringify(marshalAwsVpcEndpointInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AwsVpcEndpointInfo =>
+    unmarshalAwsVpcEndpointInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts AzurePrivateEndpointInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzurePrivateEndpointInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzurePrivateEndpointInfo): string =>
+    jsonBigint.stringify(marshalAzurePrivateEndpointInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzurePrivateEndpointInfo =>
+    unmarshalAzurePrivateEndpointInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAccountIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAccountIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAccountIpAccessListRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateAccountIpAccessListRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAccountIpAccessListRequest =>
+    unmarshalCreateAccountIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAccountIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAccountIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAccountIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateAccountIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAccountIpAccessListResponse =>
+    unmarshalCreateAccountIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateEndpointRequest): string =>
+    jsonBigint.stringify(marshalCreateEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateEndpointRequest =>
+    unmarshalCreateEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateIpAccessListRequest): string =>
+    jsonBigint.stringify(marshalCreateIpAccessListRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateIpAccessListRequest =>
+    unmarshalCreateIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateIpAccessListResponse =>
+    unmarshalCreateIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateNccPrivateEndpointRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateNccPrivateEndpointRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateNccPrivateEndpointRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateNccPrivateEndpointRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateNccPrivateEndpointRuleRequest =>
+    unmarshalCreateNccPrivateEndpointRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateNetworkConnectivityConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateNetworkConnectivityConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateNetworkConnectivityConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateNetworkConnectivityConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateNetworkConnectivityConfigRequest =>
+    unmarshalCreateNetworkConnectivityConfigRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CreateNetworkConnectivityConfiguration messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateNetworkConnectivityConfiguration = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateNetworkConnectivityConfiguration): string =>
+    jsonBigint.stringify(
+      marshalCreateNetworkConnectivityConfigurationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateNetworkConnectivityConfiguration =>
+    unmarshalCreateNetworkConnectivityConfigurationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CreateNetworkPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateNetworkPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateNetworkPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateNetworkPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateNetworkPolicyRequest =>
+    unmarshalCreateNetworkPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateNetworkRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateNetworkRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateNetworkRequest): string =>
+    jsonBigint.stringify(marshalCreateNetworkRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateNetworkRequest =>
+    unmarshalCreateNetworkRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreatePrivateAccessSettingsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePrivateAccessSettingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePrivateAccessSettingsRequest): string =>
+    jsonBigint.stringify(
+      marshalCreatePrivateAccessSettingsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreatePrivateAccessSettingsRequest =>
+    unmarshalCreatePrivateAccessSettingsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreatePrivateEndpointRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePrivateEndpointRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePrivateEndpointRule): string =>
+    jsonBigint.stringify(marshalCreatePrivateEndpointRuleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreatePrivateEndpointRule =>
+    unmarshalCreatePrivateEndpointRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts CreatePrivateNetworkGatewayRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreatePrivateNetworkGatewayRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreatePrivateNetworkGatewayRequest): string =>
+    jsonBigint.stringify(
+      marshalCreatePrivateNetworkGatewayRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreatePrivateNetworkGatewayRequest =>
+    unmarshalCreatePrivateNetworkGatewayRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateVpcEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateVpcEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateVpcEndpointRequest): string =>
+    jsonBigint.stringify(marshalCreateVpcEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateVpcEndpointRequest =>
+    unmarshalCreateVpcEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CustomerFacingNetworkConnectivityConfigEgressConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomerFacingNetworkConnectivityConfigEgressConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: CustomerFacingNetworkConnectivityConfigEgressConfig
+  ): string =>
+    jsonBigint.stringify(
+      marshalCustomerFacingNetworkConnectivityConfigEgressConfigSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): CustomerFacingNetworkConnectivityConfigEgressConfig =>
+    unmarshalCustomerFacingNetworkConnectivityConfigEgressConfigSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRule =
+  {
+    /** Returns the JSON of the message. */
+    toJson: (
+      message: CustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRule
+    ): string =>
+      jsonBigint.stringify(
+        marshalCustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRuleSchema.parse(
+          message
+        )
+      ),
+    /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+    fromJson: (
+      json: string
+    ): CustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRule =>
+      unmarshalCustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRuleSchema.parse(
+        parseJson(json)
+      ),
+  };
+
+/** Converts DeleteAccountIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteAccountIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteAccountIpAccessListRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteAccountIpAccessListRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteAccountIpAccessListRequest =>
+    unmarshalDeleteAccountIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteAccountIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteAccountIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteAccountIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteAccountIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteAccountIpAccessListResponse =>
+    unmarshalDeleteAccountIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteEndpointRequest): string =>
+    jsonBigint.stringify(marshalDeleteEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteEndpointRequest =>
+    unmarshalDeleteEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteIpAccessListRequest): string =>
+    jsonBigint.stringify(marshalDeleteIpAccessListRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteIpAccessListRequest =>
+    unmarshalDeleteIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteIpAccessListResponse =>
+    unmarshalDeleteIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteNccPrivateEndpointRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteNccPrivateEndpointRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteNccPrivateEndpointRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteNccPrivateEndpointRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteNccPrivateEndpointRuleRequest =>
+    unmarshalDeleteNccPrivateEndpointRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteNetworkConnectivityConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteNetworkConnectivityConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteNetworkConnectivityConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteNetworkConnectivityConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteNetworkConnectivityConfigRequest =>
+    unmarshalDeleteNetworkConnectivityConfigRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DeleteNetworkPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteNetworkPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteNetworkPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteNetworkPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteNetworkPolicyRequest =>
+    unmarshalDeleteNetworkPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteNetworkRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteNetworkRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteNetworkRequest): string =>
+    jsonBigint.stringify(marshalDeleteNetworkRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteNetworkRequest =>
+    unmarshalDeleteNetworkRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeletePrivateAccessSettingsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePrivateAccessSettingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePrivateAccessSettingsRequest): string =>
+    jsonBigint.stringify(
+      marshalDeletePrivateAccessSettingsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeletePrivateAccessSettingsRequest =>
+    unmarshalDeletePrivateAccessSettingsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeletePrivateNetworkGatewayRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeletePrivateNetworkGatewayRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeletePrivateNetworkGatewayRequest): string =>
+    jsonBigint.stringify(
+      marshalDeletePrivateNetworkGatewayRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeletePrivateNetworkGatewayRequest =>
+    unmarshalDeletePrivateNetworkGatewayRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteVpcEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteVpcEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteVpcEndpointRequest): string =>
+    jsonBigint.stringify(marshalDeleteVpcEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteVpcEndpointRequest =>
+    unmarshalDeleteVpcEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts EgressNetworkPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EgressNetworkPolicy): string =>
+    jsonBigint.stringify(marshalEgressNetworkPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EgressNetworkPolicy =>
+    unmarshalEgressNetworkPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts EgressNetworkPolicy_NetworkAccessPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_NetworkAccessPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EgressNetworkPolicy_NetworkAccessPolicy): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_NetworkAccessPolicySchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EgressNetworkPolicy_NetworkAccessPolicy =>
+    unmarshalEgressNetworkPolicy_NetworkAccessPolicySchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination
+  ): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestinationSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination =>
+    unmarshalEgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination
+  ): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_NetworkAccessPolicy_InternetDestinationSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination =>
+    unmarshalEgressNetworkPolicy_NetworkAccessPolicy_InternetDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcement messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcement = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcement
+  ): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcementSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcement =>
+    unmarshalEgressNetworkPolicy_NetworkAccessPolicy_PolicyEnforcementSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EgressNetworkPolicy_NetworkAccessPolicy_StorageDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EgressNetworkPolicy_NetworkAccessPolicy_StorageDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EgressNetworkPolicy_NetworkAccessPolicy_StorageDestination
+  ): string =>
+    jsonBigint.stringify(
+      marshalEgressNetworkPolicy_NetworkAccessPolicy_StorageDestinationSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EgressNetworkPolicy_NetworkAccessPolicy_StorageDestination =>
+    unmarshalEgressNetworkPolicy_NetworkAccessPolicy_StorageDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts Endpoint messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Endpoint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Endpoint): string =>
+    jsonBigint.stringify(marshalEndpointSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Endpoint =>
+    unmarshalEndpointSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointUseCase messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointUseCase = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointUseCase): string =>
+    jsonBigint.stringify(marshalEndpointUseCaseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointUseCase =>
+    unmarshalEndpointUseCaseSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpEndpoint messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpEndpoint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpEndpoint): string =>
+    jsonBigint.stringify(marshalGcpEndpointSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpEndpoint =>
+    unmarshalGcpEndpointSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpNetworkInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpNetworkInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpNetworkInfo): string =>
+    jsonBigint.stringify(marshalGcpNetworkInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpNetworkInfo =>
+    unmarshalGcpNetworkInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpPscEndpointInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpPscEndpointInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpPscEndpointInfo): string =>
+    jsonBigint.stringify(marshalGcpPscEndpointInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpPscEndpointInfo =>
+    unmarshalGcpPscEndpointInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpVpcEndpointInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpVpcEndpointInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpVpcEndpointInfo): string =>
+    jsonBigint.stringify(marshalGcpVpcEndpointInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpVpcEndpointInfo =>
+    unmarshalGcpVpcEndpointInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAccountIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAccountIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAccountIpAccessListRequest): string =>
+    jsonBigint.stringify(
+      marshalGetAccountIpAccessListRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAccountIpAccessListRequest =>
+    unmarshalGetAccountIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetAccountIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetAccountIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetAccountIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalGetAccountIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetAccountIpAccessListResponse =>
+    unmarshalGetAccountIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetEndpointRequest): string =>
+    jsonBigint.stringify(marshalGetEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetEndpointRequest =>
+    unmarshalGetEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetIpAccessListRequest): string =>
+    jsonBigint.stringify(marshalGetIpAccessListRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetIpAccessListRequest =>
+    unmarshalGetIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetIpAccessListResponse): string =>
+    jsonBigint.stringify(marshalGetIpAccessListResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetIpAccessListResponse =>
+    unmarshalGetIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetNccPrivateEndpointRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetNccPrivateEndpointRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetNccPrivateEndpointRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalGetNccPrivateEndpointRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetNccPrivateEndpointRuleRequest =>
+    unmarshalGetNccPrivateEndpointRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetNetworkConnectivityConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetNetworkConnectivityConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetNetworkConnectivityConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalGetNetworkConnectivityConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetNetworkConnectivityConfigRequest =>
+    unmarshalGetNetworkConnectivityConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetNetworkPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetNetworkPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetNetworkPolicyRequest): string =>
+    jsonBigint.stringify(marshalGetNetworkPolicyRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetNetworkPolicyRequest =>
+    unmarshalGetNetworkPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetNetworkRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetNetworkRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetNetworkRequest): string =>
+    jsonBigint.stringify(marshalGetNetworkRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetNetworkRequest =>
+    unmarshalGetNetworkRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetOperationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetOperationRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetOperationRequest): string =>
+    jsonBigint.stringify(marshalGetOperationRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetOperationRequest =>
+    unmarshalGetOperationRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPrivateAccessSettingsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPrivateAccessSettingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPrivateAccessSettingsRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPrivateAccessSettingsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPrivateAccessSettingsRequest =>
+    unmarshalGetPrivateAccessSettingsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPrivateNetworkGatewayRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPrivateNetworkGatewayRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPrivateNetworkGatewayRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPrivateNetworkGatewayRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPrivateNetworkGatewayRequest =>
+    unmarshalGetPrivateNetworkGatewayRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetVpcEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetVpcEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetVpcEndpointRequest): string =>
+    jsonBigint.stringify(marshalGetVpcEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetVpcEndpointRequest =>
+    unmarshalGetVpcEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetWorkspaceNetworkOptionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetWorkspaceNetworkOptionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetWorkspaceNetworkOptionRequest): string =>
+    jsonBigint.stringify(
+      marshalGetWorkspaceNetworkOptionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetWorkspaceNetworkOptionRequest =>
+    unmarshalGetWorkspaceNetworkOptionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GoogleApiEndpoints messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GoogleApiEndpoints = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GoogleApiEndpoints): string =>
+    jsonBigint.stringify(marshalGoogleApiEndpointsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GoogleApiEndpoints =>
+    unmarshalGoogleApiEndpointsSchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy): string =>
+    jsonBigint.stringify(marshalIngressNetworkPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy =>
+    unmarshalIngressNetworkPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy_AccountApiDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_AccountApiDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_AccountApiDestination): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_AccountApiDestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_AccountApiDestination =>
+    unmarshalIngressNetworkPolicy_AccountApiDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_AccountDatabricksOneDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_AccountDatabricksOneDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: IngressNetworkPolicy_AccountDatabricksOneDestination
+  ): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_AccountDatabricksOneDestinationSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): IngressNetworkPolicy_AccountDatabricksOneDestination =>
+    unmarshalIngressNetworkPolicy_AccountDatabricksOneDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_AccountUiDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_AccountUiDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_AccountUiDestination): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_AccountUiDestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_AccountUiDestination =>
+    unmarshalIngressNetworkPolicy_AccountUiDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_AppsRuntimeDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_AppsRuntimeDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_AppsRuntimeDestination): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_AppsRuntimeDestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_AppsRuntimeDestination =>
+    unmarshalIngressNetworkPolicy_AppsRuntimeDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_Authentication messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_Authentication = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_Authentication): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_AuthenticationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_Authentication =>
+    unmarshalIngressNetworkPolicy_AuthenticationSchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy_AuthenticationIdentity messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_AuthenticationIdentity = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_AuthenticationIdentity): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_AuthenticationIdentitySchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_AuthenticationIdentity =>
+    unmarshalIngressNetworkPolicy_AuthenticationIdentitySchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_CrossWorkspaceAccess messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_CrossWorkspaceAccess = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_CrossWorkspaceAccess): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_CrossWorkspaceAccessSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_CrossWorkspaceAccess =>
+    unmarshalIngressNetworkPolicy_CrossWorkspaceAccessSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_CrossWorkspaceIngressRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_CrossWorkspaceIngressRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_CrossWorkspaceIngressRule): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_CrossWorkspaceIngressRuleSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_CrossWorkspaceIngressRule =>
+    unmarshalIngressNetworkPolicy_CrossWorkspaceIngressRuleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_CrossWorkspaceRequestOrigin messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_CrossWorkspaceRequestOrigin = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_CrossWorkspaceRequestOrigin): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_CrossWorkspaceRequestOriginSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_CrossWorkspaceRequestOrigin =>
+    unmarshalIngressNetworkPolicy_CrossWorkspaceRequestOriginSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_Endpoints messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_Endpoints = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_Endpoints): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_EndpointsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_Endpoints =>
+    unmarshalIngressNetworkPolicy_EndpointsSchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy_IpRanges messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_IpRanges = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_IpRanges): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_IpRangesSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_IpRanges =>
+    unmarshalIngressNetworkPolicy_IpRangesSchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy_LakebaseRuntimeDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_LakebaseRuntimeDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_LakebaseRuntimeDestination): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_LakebaseRuntimeDestinationSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_LakebaseRuntimeDestination =>
+    unmarshalIngressNetworkPolicy_LakebaseRuntimeDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_PrivateAccess messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_PrivateAccess = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_PrivateAccess): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_PrivateAccessSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_PrivateAccess =>
+    unmarshalIngressNetworkPolicy_PrivateAccessSchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy_PrivateIngressRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_PrivateIngressRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_PrivateIngressRule): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_PrivateIngressRuleSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_PrivateIngressRule =>
+    unmarshalIngressNetworkPolicy_PrivateIngressRuleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_PrivateRequestOrigin messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_PrivateRequestOrigin = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_PrivateRequestOrigin): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_PrivateRequestOriginSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_PrivateRequestOrigin =>
+    unmarshalIngressNetworkPolicy_PrivateRequestOriginSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_PublicAccess messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_PublicAccess = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_PublicAccess): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_PublicAccessSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_PublicAccess =>
+    unmarshalIngressNetworkPolicy_PublicAccessSchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy_PublicIngressRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_PublicIngressRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_PublicIngressRule): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_PublicIngressRuleSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_PublicIngressRule =>
+    unmarshalIngressNetworkPolicy_PublicIngressRuleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_PublicRequestOrigin messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_PublicRequestOrigin = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_PublicRequestOrigin): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_PublicRequestOriginSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_PublicRequestOrigin =>
+    unmarshalIngressNetworkPolicy_PublicRequestOriginSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_RequestDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_RequestDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_RequestDestination): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_RequestDestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_RequestDestination =>
+    unmarshalIngressNetworkPolicy_RequestDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_WorkspaceApiDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_WorkspaceApiDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_WorkspaceApiDestination): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_WorkspaceApiDestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_WorkspaceApiDestination =>
+    unmarshalIngressNetworkPolicy_WorkspaceApiDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_WorkspaceIdList messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_WorkspaceIdList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_WorkspaceIdList): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_WorkspaceIdListSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_WorkspaceIdList =>
+    unmarshalIngressNetworkPolicy_WorkspaceIdListSchema.parse(parseJson(json)),
+};
+
+/** Converts IngressNetworkPolicy_WorkspaceUiDestination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_WorkspaceUiDestination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_WorkspaceUiDestination): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_WorkspaceUiDestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_WorkspaceUiDestination =>
+    unmarshalIngressNetworkPolicy_WorkspaceUiDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IpAccessList messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IpAccessList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IpAccessList): string =>
+    jsonBigint.stringify(marshalIpAccessListSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IpAccessList =>
+    unmarshalIpAccessListSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAccountIpAccessListsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAccountIpAccessListsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAccountIpAccessListsRequest): string =>
+    jsonBigint.stringify(
+      marshalListAccountIpAccessListsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAccountIpAccessListsRequest =>
+    unmarshalListAccountIpAccessListsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAccountIpAccessListsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAccountIpAccessListsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAccountIpAccessListsResponse): string =>
+    jsonBigint.stringify(
+      marshalListAccountIpAccessListsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAccountIpAccessListsResponse =>
+    unmarshalListAccountIpAccessListsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListEndpointsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListEndpointsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListEndpointsRequest): string =>
+    jsonBigint.stringify(marshalListEndpointsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListEndpointsRequest =>
+    unmarshalListEndpointsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListEndpointsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListEndpointsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListEndpointsResponse): string =>
+    jsonBigint.stringify(marshalListEndpointsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListEndpointsResponse =>
+    unmarshalListEndpointsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListIpAccessLists messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListIpAccessLists = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListIpAccessLists): string =>
+    jsonBigint.stringify(marshalListIpAccessListsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListIpAccessLists =>
+    unmarshalListIpAccessListsSchema.parse(parseJson(json)),
+};
+
+/** Converts ListIpAccessListsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListIpAccessListsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListIpAccessListsResponse): string =>
+    jsonBigint.stringify(marshalListIpAccessListsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListIpAccessListsResponse =>
+    unmarshalListIpAccessListsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNccPrivateEndpointRulesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNccPrivateEndpointRulesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNccPrivateEndpointRulesRequest): string =>
+    jsonBigint.stringify(
+      marshalListNccPrivateEndpointRulesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNccPrivateEndpointRulesRequest =>
+    unmarshalListNccPrivateEndpointRulesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNccPrivateEndpointRulesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNccPrivateEndpointRulesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNccPrivateEndpointRulesResponse): string =>
+    jsonBigint.stringify(
+      marshalListNccPrivateEndpointRulesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNccPrivateEndpointRulesResponse =>
+    unmarshalListNccPrivateEndpointRulesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNetworkConnectivityConfigsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNetworkConnectivityConfigsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNetworkConnectivityConfigsRequest): string =>
+    jsonBigint.stringify(
+      marshalListNetworkConnectivityConfigsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNetworkConnectivityConfigsRequest =>
+    unmarshalListNetworkConnectivityConfigsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNetworkConnectivityConfigsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNetworkConnectivityConfigsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNetworkConnectivityConfigsResponse): string =>
+    jsonBigint.stringify(
+      marshalListNetworkConnectivityConfigsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNetworkConnectivityConfigsResponse =>
+    unmarshalListNetworkConnectivityConfigsResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListNetworkPoliciesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNetworkPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNetworkPoliciesRequest): string =>
+    jsonBigint.stringify(
+      marshalListNetworkPoliciesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNetworkPoliciesRequest =>
+    unmarshalListNetworkPoliciesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNetworkPoliciesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNetworkPoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNetworkPoliciesResponse): string =>
+    jsonBigint.stringify(
+      marshalListNetworkPoliciesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNetworkPoliciesResponse =>
+    unmarshalListNetworkPoliciesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNetworkRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNetworkRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNetworkRequest): string =>
+    jsonBigint.stringify(marshalListNetworkRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNetworkRequest =>
+    unmarshalListNetworkRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNetworkResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNetworkResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNetworkResponse): string =>
+    jsonBigint.stringify(marshalListNetworkResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNetworkResponse =>
+    unmarshalListNetworkResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPrivateAccessSettingsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPrivateAccessSettingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPrivateAccessSettingsRequest): string =>
+    jsonBigint.stringify(
+      marshalListPrivateAccessSettingsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPrivateAccessSettingsRequest =>
+    unmarshalListPrivateAccessSettingsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPrivateAccessSettingsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPrivateAccessSettingsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPrivateAccessSettingsResponse): string =>
+    jsonBigint.stringify(
+      marshalListPrivateAccessSettingsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPrivateAccessSettingsResponse =>
+    unmarshalListPrivateAccessSettingsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPrivateNetworkGatewaysRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPrivateNetworkGatewaysRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPrivateNetworkGatewaysRequest): string =>
+    jsonBigint.stringify(
+      marshalListPrivateNetworkGatewaysRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPrivateNetworkGatewaysRequest =>
+    unmarshalListPrivateNetworkGatewaysRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListPrivateNetworkGatewaysResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListPrivateNetworkGatewaysResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListPrivateNetworkGatewaysResponse): string =>
+    jsonBigint.stringify(
+      marshalListPrivateNetworkGatewaysResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListPrivateNetworkGatewaysResponse =>
+    unmarshalListPrivateNetworkGatewaysResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListVpcEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVpcEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVpcEndpointRequest): string =>
+    jsonBigint.stringify(marshalListVpcEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListVpcEndpointRequest =>
+    unmarshalListVpcEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListVpcEndpointResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListVpcEndpointResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListVpcEndpointResponse): string =>
+    jsonBigint.stringify(marshalListVpcEndpointResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListVpcEndpointResponse =>
+    unmarshalListVpcEndpointResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts NccPrivateEndpointRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NccPrivateEndpointRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NccPrivateEndpointRule): string =>
+    jsonBigint.stringify(marshalNccPrivateEndpointRuleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NccPrivateEndpointRule =>
+    unmarshalNccPrivateEndpointRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts Network messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Network = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Network): string =>
+    jsonBigint.stringify(marshalNetworkSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Network =>
+    unmarshalNetworkSchema.parse(parseJson(json)),
+};
+
+/** Converts NetworkConnectivityConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkConnectivityConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NetworkConnectivityConfig): string =>
+    jsonBigint.stringify(marshalNetworkConnectivityConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkConnectivityConfig =>
+    unmarshalNetworkConnectivityConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts NetworkConnectivityConfigAwsPrivateEndpointRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkConnectivityConfigAwsPrivateEndpointRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NetworkConnectivityConfigAwsPrivateEndpointRule): string =>
+    jsonBigint.stringify(
+      marshalNetworkConnectivityConfigAwsPrivateEndpointRuleSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkConnectivityConfigAwsPrivateEndpointRule =>
+    unmarshalNetworkConnectivityConfigAwsPrivateEndpointRuleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts NetworkConnectivityConfigAzurePrivateEndpointRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkConnectivityConfigAzurePrivateEndpointRule = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: NetworkConnectivityConfigAzurePrivateEndpointRule
+  ): string =>
+    jsonBigint.stringify(
+      marshalNetworkConnectivityConfigAzurePrivateEndpointRuleSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkConnectivityConfigAzurePrivateEndpointRule =>
+    unmarshalNetworkConnectivityConfigAzurePrivateEndpointRuleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts NetworkConnectivityConfigEgressConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkConnectivityConfigEgressConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NetworkConnectivityConfigEgressConfig): string =>
+    jsonBigint.stringify(
+      marshalNetworkConnectivityConfigEgressConfigSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkConnectivityConfigEgressConfig =>
+    unmarshalNetworkConnectivityConfigEgressConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts NetworkConnectivityConfigEgressConfig_DefaultRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkConnectivityConfigEgressConfig_DefaultRule = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: NetworkConnectivityConfigEgressConfig_DefaultRule
+  ): string =>
+    jsonBigint.stringify(
+      marshalNetworkConnectivityConfigEgressConfig_DefaultRuleSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkConnectivityConfigEgressConfig_DefaultRule =>
+    unmarshalNetworkConnectivityConfigEgressConfig_DefaultRuleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts NetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRule =
+  {
+    /** Returns the JSON of the message. */
+    toJson: (
+      message: NetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRule
+    ): string =>
+      jsonBigint.stringify(
+        marshalNetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRuleSchema.parse(
+          message
+        )
+      ),
+    /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+    fromJson: (
+      json: string
+    ): NetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRule =>
+      unmarshalNetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRuleSchema.parse(
+        parseJson(json)
+      ),
+  };
+
+/** Converts NetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRule =
+  {
+    /** Returns the JSON of the message. */
+    toJson: (
+      message: NetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRule
+    ): string =>
+      jsonBigint.stringify(
+        marshalNetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRuleSchema.parse(
+          message
+        )
+      ),
+    /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+    fromJson: (
+      json: string
+    ): NetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRule =>
+      unmarshalNetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRuleSchema.parse(
+        parseJson(json)
+      ),
+  };
+
+/** Converts NetworkHealth messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkHealth = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NetworkHealth): string =>
+    jsonBigint.stringify(marshalNetworkHealthSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkHealth =>
+    unmarshalNetworkHealthSchema.parse(parseJson(json)),
+};
+
+/** Converts NetworkVpcEndpoints messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkVpcEndpoints = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NetworkVpcEndpoints): string =>
+    jsonBigint.stringify(marshalNetworkVpcEndpointsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkVpcEndpoints =>
+    unmarshalNetworkVpcEndpointsSchema.parse(parseJson(json)),
+};
+
+/** Converts NetworkWarning messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NetworkWarning = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NetworkWarning): string =>
+    jsonBigint.stringify(marshalNetworkWarningSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NetworkWarning =>
+    unmarshalNetworkWarningSchema.parse(parseJson(json)),
+};
+
+/** Converts Operation messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Operation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Operation): string =>
+    jsonBigint.stringify(marshalOperationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Operation =>
+    unmarshalOperationSchema.parse(parseJson(json)),
+};
+
+/** Converts PrivateAccessSettings messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateAccessSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivateAccessSettings): string =>
+    jsonBigint.stringify(marshalPrivateAccessSettingsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivateAccessSettings =>
+    unmarshalPrivateAccessSettingsSchema.parse(parseJson(json)),
+};
+
+/** Converts PrivateNetworkGateway messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivateNetworkGateway): string =>
+    jsonBigint.stringify(marshalPrivateNetworkGatewaySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivateNetworkGateway =>
+    unmarshalPrivateNetworkGatewaySchema.parse(parseJson(json)),
+};
+
+/** Converts PrivateNetworkGateway_AwsCloudConnection messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway_AwsCloudConnection = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivateNetworkGateway_AwsCloudConnection): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGateway_AwsCloudConnectionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivateNetworkGateway_AwsCloudConnection =>
+    unmarshalPrivateNetworkGateway_AwsCloudConnectionSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet
+  ): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnetSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet =>
+    unmarshalPrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnetSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PrivateNetworkGateway_AwsCloudConnection_CrossAccountRole messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway_AwsCloudConnection_CrossAccountRole = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: PrivateNetworkGateway_AwsCloudConnection_CrossAccountRole
+  ): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGateway_AwsCloudConnection_CrossAccountRoleSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): PrivateNetworkGateway_AwsCloudConnection_CrossAccountRole =>
+    unmarshalPrivateNetworkGateway_AwsCloudConnection_CrossAccountRoleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PrivateNetworkGateway_AzureCloudConnection messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway_AzureCloudConnection = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivateNetworkGateway_AzureCloudConnection): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGateway_AzureCloudConnectionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivateNetworkGateway_AzureCloudConnection =>
+    unmarshalPrivateNetworkGateway_AzureCloudConnectionSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnet messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnet = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: PrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnet
+  ): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnetSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): PrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnet =>
+    unmarshalPrivateNetworkGateway_AzureCloudConnection_AzureGatewaySubnetSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PrivateNetworkGateway_Destination messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway_Destination = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivateNetworkGateway_Destination): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGateway_DestinationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivateNetworkGateway_Destination =>
+    unmarshalPrivateNetworkGateway_DestinationSchema.parse(parseJson(json)),
+};
+
+/** Converts PrivateNetworkGateway_PrivateDnsResolver messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGateway_PrivateDnsResolver = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivateNetworkGateway_PrivateDnsResolver): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGateway_PrivateDnsResolverSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivateNetworkGateway_PrivateDnsResolver =>
+    unmarshalPrivateNetworkGateway_PrivateDnsResolverSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PrivateNetworkGatewayOperationMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivateNetworkGatewayOperationMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivateNetworkGatewayOperationMetadata): string =>
+    jsonBigint.stringify(
+      marshalPrivateNetworkGatewayOperationMetadataSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivateNetworkGatewayOperationMetadata =>
+    unmarshalPrivateNetworkGatewayOperationMetadataSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ReplaceAccountIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ReplaceAccountIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ReplaceAccountIpAccessListRequest): string =>
+    jsonBigint.stringify(
+      marshalReplaceAccountIpAccessListRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ReplaceAccountIpAccessListRequest =>
+    unmarshalReplaceAccountIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ReplaceAccountIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ReplaceAccountIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ReplaceAccountIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalReplaceAccountIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ReplaceAccountIpAccessListResponse =>
+    unmarshalReplaceAccountIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ReplaceIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ReplaceIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ReplaceIpAccessListRequest): string =>
+    jsonBigint.stringify(
+      marshalReplaceIpAccessListRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ReplaceIpAccessListRequest =>
+    unmarshalReplaceIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ReplaceIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ReplaceIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ReplaceIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalReplaceIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ReplaceIpAccessListResponse =>
+    unmarshalReplaceIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAccountIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAccountIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAccountIpAccessListRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateAccountIpAccessListRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAccountIpAccessListRequest =>
+    unmarshalUpdateAccountIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAccountIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAccountIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAccountIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateAccountIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAccountIpAccessListResponse =>
+    unmarshalUpdateAccountIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateIpAccessListRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateIpAccessListRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateIpAccessListRequest): string =>
+    jsonBigint.stringify(marshalUpdateIpAccessListRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateIpAccessListRequest =>
+    unmarshalUpdateIpAccessListRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateIpAccessListResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateIpAccessListResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateIpAccessListResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateIpAccessListResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateIpAccessListResponse =>
+    unmarshalUpdateIpAccessListResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateNccPrivateEndpointRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateNccPrivateEndpointRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateNccPrivateEndpointRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateNccPrivateEndpointRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateNccPrivateEndpointRuleRequest =>
+    unmarshalUpdateNccPrivateEndpointRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateNetworkConnectivityConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateNetworkConnectivityConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateNetworkConnectivityConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateNetworkConnectivityConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateNetworkConnectivityConfigRequest =>
+    unmarshalUpdateNetworkConnectivityConfigRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts UpdateNetworkPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateNetworkPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateNetworkPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateNetworkPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateNetworkPolicyRequest =>
+    unmarshalUpdateNetworkPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdatePrivateAccessSettingsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePrivateAccessSettingsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePrivateAccessSettingsRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdatePrivateAccessSettingsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdatePrivateAccessSettingsRequest =>
+    unmarshalUpdatePrivateAccessSettingsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdatePrivateEndpointRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePrivateEndpointRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePrivateEndpointRule): string =>
+    jsonBigint.stringify(marshalUpdatePrivateEndpointRuleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdatePrivateEndpointRule =>
+    unmarshalUpdatePrivateEndpointRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdatePrivateNetworkGatewayRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdatePrivateNetworkGatewayRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdatePrivateNetworkGatewayRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdatePrivateNetworkGatewayRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdatePrivateNetworkGatewayRequest =>
+    unmarshalUpdatePrivateNetworkGatewayRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateWorkspaceNetworkOptionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateWorkspaceNetworkOptionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateWorkspaceNetworkOptionRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateWorkspaceNetworkOptionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateWorkspaceNetworkOptionRequest =>
+    unmarshalUpdateWorkspaceNetworkOptionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts VpcEndpoint messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const VpcEndpoint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: VpcEndpoint): string =>
+    jsonBigint.stringify(marshalVpcEndpointSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): VpcEndpoint =>
+    unmarshalVpcEndpointSchema.parse(parseJson(json)),
+};
+
+/** Converts WorkspaceNetworkOption messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceNetworkOption = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceNetworkOption): string =>
+    jsonBigint.stringify(marshalWorkspaceNetworkOptionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WorkspaceNetworkOption =>
+    unmarshalWorkspaceNetworkOptionSchema.parse(parseJson(json)),
+};

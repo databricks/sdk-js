@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 export interface DisableSystemSchemaRequest {
   /** Name of the system schema, without the catalog prefix. */
@@ -69,19 +112,85 @@ export interface SystemSchemaInfo {
   state: string;
 }
 
+export const unmarshalDisableSystemSchemaRequestSchema: z.ZodType<DisableSystemSchemaRequest> =
+  z
+    .object({
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      schema: d.schema,
+      metastoreId: d.metastore_id,
+    }));
+
 export const unmarshalDisableSystemSchemaResponseSchema: z.ZodType<DisableSystemSchemaResponse> =
   z.object({});
 
+export const unmarshalEnableSystemSchemaRequestSchema: z.ZodType<EnableSystemSchemaRequest> =
+  z
+    .object({
+      schema: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      schema: d.schema,
+      metastoreId: d.metastore_id,
+      catalogName: d.catalog_name,
+    }));
+
 export const unmarshalEnableSystemSchemaResponseSchema: z.ZodType<EnableSystemSchemaResponse> =
   z.object({});
+
+export const unmarshalListSystemSchemasRequestSchema: z.ZodType<ListSystemSchemasRequest> =
+  z
+    .object({
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      metastoreId: d.metastore_id,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
 
 export const unmarshalListSystemSchemasResponseSchema: z.ZodType<ListSystemSchemasResponse> =
   z
     .object({
       schemas: z
         .array(z.lazy(() => unmarshalSystemSchemaInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       schemas: d.schemas,
@@ -98,6 +207,18 @@ export const unmarshalSystemSchemaInfoSchema: z.ZodType<SystemSchemaInfo> = z
     state: d.state,
   }));
 
+export const marshalDisableSystemSchemaRequestSchema: z.ZodType = z
+  .object({
+    schema: z.string().optional(),
+    metastoreId: z.string().optional(),
+  })
+  .transform(d => ({
+    schema: d.schema,
+    metastore_id: d.metastoreId,
+  }));
+
+export const marshalDisableSystemSchemaResponseSchema: z.ZodType = z.object({});
+
 export const marshalEnableSystemSchemaRequestSchema: z.ZodType = z
   .object({
     schema: z.string().optional(),
@@ -109,3 +230,120 @@ export const marshalEnableSystemSchemaRequestSchema: z.ZodType = z
     metastore_id: d.metastoreId,
     catalog_name: d.catalogName,
   }));
+
+export const marshalEnableSystemSchemaResponseSchema: z.ZodType = z.object({});
+
+export const marshalListSystemSchemasRequestSchema: z.ZodType = z
+  .object({
+    metastoreId: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    metastore_id: d.metastoreId,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSystemSchemasResponseSchema: z.ZodType = z
+  .object({
+    schemas: z.array(z.lazy(() => marshalSystemSchemaInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    schemas: d.schemas,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalSystemSchemaInfoSchema: z.ZodType = z
+  .object({
+    schema: z.string(),
+    state: z.string(),
+  })
+  .transform(d => ({
+    schema: d.schema,
+    state: d.state,
+  }));
+
+/** Converts DisableSystemSchemaRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DisableSystemSchemaRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DisableSystemSchemaRequest): string =>
+    jsonBigint.stringify(
+      marshalDisableSystemSchemaRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DisableSystemSchemaRequest =>
+    unmarshalDisableSystemSchemaRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DisableSystemSchemaResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DisableSystemSchemaResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DisableSystemSchemaResponse): string =>
+    jsonBigint.stringify(
+      marshalDisableSystemSchemaResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DisableSystemSchemaResponse =>
+    unmarshalDisableSystemSchemaResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts EnableSystemSchemaRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnableSystemSchemaRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnableSystemSchemaRequest): string =>
+    jsonBigint.stringify(marshalEnableSystemSchemaRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EnableSystemSchemaRequest =>
+    unmarshalEnableSystemSchemaRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts EnableSystemSchemaResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnableSystemSchemaResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnableSystemSchemaResponse): string =>
+    jsonBigint.stringify(
+      marshalEnableSystemSchemaResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EnableSystemSchemaResponse =>
+    unmarshalEnableSystemSchemaResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSystemSchemasRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSystemSchemasRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSystemSchemasRequest): string =>
+    jsonBigint.stringify(marshalListSystemSchemasRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSystemSchemasRequest =>
+    unmarshalListSystemSchemasRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSystemSchemasResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSystemSchemasResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSystemSchemasResponse): string =>
+    jsonBigint.stringify(marshalListSystemSchemasResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSystemSchemasResponse =>
+    unmarshalListSystemSchemasResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SystemSchemaInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SystemSchemaInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SystemSchemaInfo): string =>
+    jsonBigint.stringify(marshalSystemSchemaInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SystemSchemaInfo =>
+    unmarshalSystemSchemaInfoSchema.parse(parseJson(json)),
+};

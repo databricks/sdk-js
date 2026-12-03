@@ -6,9 +6,9 @@
 
 export {VolumesClient} from './client';
 
-export {SseEncryptionAlgorithm, VolumeType} from './model';
-
-export type {
+export {
+  SseEncryptionAlgorithm,
+  VolumeType,
   CreateVolumeRequest,
   DeleteVolumeRequest,
   DeleteVolumeResponse,

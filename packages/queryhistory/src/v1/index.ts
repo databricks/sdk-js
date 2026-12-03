@@ -11,9 +11,6 @@ export {
   PlansState,
   QueryStatementType,
   QueryStatus,
-} from './model';
-
-export type {
   ChannelInfo,
   ExternalQuerySource,
   ExternalQuerySource_JobInfo,

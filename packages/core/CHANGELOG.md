@@ -1,5 +1,16 @@
 # Version changelog
 
+## Release v0.53.0 (2026-12-03)
+
+### New Features and Improvements
+* `FieldMask` now accepts the path `*`, which replaces the whole message and subsumes every other path, so a generated field mask factory such as `appFieldMask('description', '*')` of `@databricks/sdk-apps` builds the mask `*` instead of throwing. A path that names no field, also beside `*`, still throws.
+
+### Bug Fixes
+* Keep a response body that has not been read yet, such as a download's `contents`, from being cancelled when Node.js garbage collects its fetch `Response`. Before this fix, reading such a body after a pause could end early with no error.
+* `execute` now ends the wait for the rate limiter when the call's signal aborts, at its deadline or when the caller cancels it, also when the limiter's `wait` ignores the signal. It then rejects with the signal's reason and sends no attempt. Before, a limiter that ignored the signal held the call past its deadline, and forever when its wait never ended.
+* A call or a long-running operation's `wait` with a negative `timeout` now rejects at once with a `TimeoutError`, because its deadline has already passed. Before, a negative timeout turned the deadline off, so such a call ran without a deadline and such a wait polled until the operation finished. A call whose signal has already aborted, at its deadline or by the caller, now starts no attempt, so it sends no request and no token request.
+* `execute` now rejects at once with the error of the last attempt, and sends no other attempt, when the retrier asks for a wait that is equal to or longer than the time left before the deadline of the `timeout` option. Before, it waited until the deadline and rejected with a `TimeoutError`. For example, a call with a 100 ms timeout whose first attempt fails with HTTP 503, and whose retrier asks for 1 minute, now rejects with that HTTP 503 error right away. A shorter wait still waits and retries.
+
 ## Release v0.52.0 (2026-11-02)
 
 ### Breaking Changes

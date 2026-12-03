@@ -15,9 +15,6 @@ export {
   BaseEnvironmentType,
   ErrorCode,
   WorkspaceBaseEnvironmentCache_Status,
-} from './model';
-
-export type {
   ApiError,
   CreateWorkspaceBaseEnvironmentRequest,
   DefaultWorkspaceBaseEnvironment,

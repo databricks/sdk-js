@@ -3,7 +3,50 @@
 import {Temporal} from '@js-temporal/polyfill';
 import {FieldMask} from '@databricks/sdk-core/wkt';
 import type {FieldMaskSchema} from '@databricks/sdk-core/wkt';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * Availability type used for all subsequent nodes past the `first_on_demand` ones.
@@ -3953,7 +3996,10 @@ export interface WorkspaceStorageInfo {
 
 export const unmarshalAdlsgen2InfoSchema: z.ZodType<Adlsgen2Info> = z
   .object({
-    destination: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -3961,8 +4007,16 @@ export const unmarshalAdlsgen2InfoSchema: z.ZodType<Adlsgen2Info> = z
 
 export const unmarshalAutoScaleSchema: z.ZodType<AutoScale> = z
   .object({
-    min_workers: z.number().optional(),
-    max_workers: z.number().optional(),
+    min_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    max_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     minWorkers: d.min_workers,
@@ -3971,16 +4025,52 @@ export const unmarshalAutoScaleSchema: z.ZodType<AutoScale> = z
 
 export const unmarshalAwsAttributesSchema: z.ZodType<AwsAttributes> = z
   .object({
-    first_on_demand: z.number().optional(),
-    availability: z.string().optional(),
-    zone_id: z.string().optional(),
-    instance_profile_arn: z.string().optional(),
-    spot_bid_price_percent: z.number().optional(),
-    ebs_volume_type: z.string().optional(),
-    ebs_volume_count: z.number().optional(),
-    ebs_volume_size: z.number().optional(),
-    ebs_volume_iops: z.number().optional(),
-    ebs_volume_throughput: z.number().optional(),
+    first_on_demand: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    availability: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    zone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    instance_profile_arn: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spot_bid_price_percent: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_iops: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    ebs_volume_throughput: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     firstOnDemand: d.first_on_demand,
@@ -4001,10 +4091,24 @@ export const unmarshalAzureAttributesSchema: z.ZodType<AzureAttributes> = z
       .lazy(() => unmarshalLogAnalyticsInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    first_on_demand: z.number().optional(),
-    availability: z.string().optional(),
-    spot_bid_max_price: z.number().optional(),
-    capacity_reservation_group: z.string().optional(),
+    first_on_demand: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    availability: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spot_bid_max_price: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    capacity_reservation_group: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     logAnalyticsInfo: d.log_analytics_info,
@@ -4014,16 +4118,64 @@ export const unmarshalAzureAttributesSchema: z.ZodType<AzureAttributes> = z
     capacityReservationGroup: d.capacity_reservation_group,
   }));
 
+export const unmarshalCancelPendingClusterEnforcementRequestSchema: z.ZodType<CancelPendingClusterEnforcementRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allow_missing: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      allowMissing: d.allow_missing,
+    }));
+
 export const unmarshalCancelPendingClusterEnforcementResponseSchema: z.ZodType<CancelPendingClusterEnforcementResponse> =
   z.object({});
+
+export const unmarshalChangeClusterOwnerRequestSchema: z.ZodType<ChangeClusterOwnerRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner_username: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      ownerUsername: d.owner_username,
+    }));
 
 export const unmarshalChangeClusterOwnerResponseSchema: z.ZodType<ChangeClusterOwnerResponse> =
   z.object({});
 
+export const unmarshalCloneClusterSchema: z.ZodType<CloneCluster> = z
+  .object({
+    source_cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    sourceClusterId: d.source_cluster_id,
+  }));
+
 export const unmarshalCloudProviderNodeInfoSchema: z.ZodType<CloudProviderNodeInfo> =
   z
     .object({
-      status: z.array(z.string()).optional(),
+      status: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       status: d.status,
@@ -4031,9 +4183,18 @@ export const unmarshalCloudProviderNodeInfoSchema: z.ZodType<CloudProviderNodeIn
 
 export const unmarshalClusterAttributesSchema: z.ZodType<ClusterAttributes> = z
   .object({
-    cluster_name: z.string().optional(),
-    spark_version: z.string().optional(),
-    spark_conf: z.record(z.string(), z.string()).optional(),
+    cluster_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_conf: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     aws_attributes: z
       .lazy(() => unmarshalAwsAttributesSchema)
       .nullish()
@@ -4046,8 +4207,14 @@ export const unmarshalClusterAttributesSchema: z.ZodType<ClusterAttributes> = z
       .lazy(() => unmarshalGcpAttributesSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    node_type_id: z.string().optional(),
-    driver_node_type_id: z.string().optional(),
+    node_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    driver_node_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     worker_node_type_flexibility: z
       .lazy(() => unmarshalNodeTypeFlexibilitySchema)
       .nullish()
@@ -4056,39 +4223,97 @@ export const unmarshalClusterAttributesSchema: z.ZodType<ClusterAttributes> = z
       .lazy(() => unmarshalNodeTypeFlexibilitySchema)
       .nullish()
       .transform(v => v ?? undefined),
-    ssh_public_keys: z.array(z.string()).optional(),
-    custom_tags: z.record(z.string(), z.string()).optional(),
+    ssh_public_keys: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     cluster_log_conf: z
       .lazy(() => unmarshalClusterLogConfSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    spark_env_vars: z.record(z.string(), z.string()).optional(),
-    autotermination_minutes: z.number().optional(),
-    enable_elastic_disk: z.boolean().optional(),
+    spark_env_vars: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    autotermination_minutes: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_elastic_disk: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     init_scripts: z
       .array(z.lazy(() => unmarshalInitScriptInfoSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     docker_image: z
       .lazy(() => unmarshalDockerImageSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    instance_pool_id: z.string().optional(),
-    single_user_name: z.string().optional(),
-    policy_id: z.string().optional(),
-    enable_local_disk_encryption: z.boolean().optional(),
-    driver_instance_pool_id: z.string().optional(),
+    instance_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    single_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_local_disk_encryption: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    driver_instance_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     workload_type: z
       .lazy(() => unmarshalWorkloadTypeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    data_security_mode: z.string().optional(),
-    runtime_engine: z.string().optional(),
-    kind: z.string().optional(),
-    use_ml_runtime: z.boolean().optional(),
-    is_single_node: z.boolean().optional(),
-    remote_disk_throughput: z.number().optional(),
-    total_initial_remote_disk_size: z.number().optional(),
-    dependency_mode: z.string().optional(),
+    data_security_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    runtime_engine: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    kind: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    use_ml_runtime: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_single_node: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    remote_disk_throughput: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    total_initial_remote_disk_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dependency_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     clusterName: d.cluster_name,
@@ -4127,9 +4352,18 @@ export const unmarshalClusterAttributesSchema: z.ZodType<ClusterAttributes> = z
 
 export const unmarshalClusterComplianceSchema: z.ZodType<ClusterCompliance> = z
   .object({
-    cluster_id: z.string().optional(),
-    is_compliant: z.boolean().optional(),
-    violations: z.record(z.string(), z.string()).optional(),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_compliant: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    violations: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     pending_enforcement: z
       .lazy(() => unmarshalPendingEnforcementSchema)
       .nullish()
@@ -4144,12 +4378,19 @@ export const unmarshalClusterComplianceSchema: z.ZodType<ClusterCompliance> = z
 
 export const unmarshalClusterEventSchema: z.ZodType<ClusterEvent> = z
   .object({
-    cluster_id: z.string().optional(),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    type: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     details: z
       .lazy(() => unmarshalEventDetailsSchema)
       .nullish()
@@ -4167,18 +4408,41 @@ export const unmarshalClusterEventSchema: z.ZodType<ClusterEvent> = z
     dataPlaneEventDetails: d.data_plane_event_details,
   }));
 
+export const unmarshalClusterEventTypeSchema: z.ZodType<ClusterEventType> =
+  z.object({});
+
 export const unmarshalClusterInfoSchema: z.ZodType<ClusterInfo> = z
   .object({
-    cluster_id: z.string().optional(),
-    creator_user_name: z.string().optional(),
-    state: z.string().optional(),
-    state_message: z.string().optional(),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    creator_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     cluster_memory_mb: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    cluster_cores: z.number().optional(),
-    default_tags: z.record(z.string(), z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    cluster_cores: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    default_tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     cluster_log_status: z
       .lazy(() => unmarshalLogSyncStatusSchema)
       .nullish()
@@ -4197,15 +4461,30 @@ export const unmarshalClusterInfoSchema: z.ZodType<ClusterInfo> = z
       .transform(v => v ?? undefined),
     executors: z
       .array(z.lazy(() => unmarshalSparkInfo_SparkNodeSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     spark_context_id: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    jdbc_port: z.number().optional(),
-    cluster_name: z.string().optional(),
-    spark_version: z.string().optional(),
-    spark_conf: z.record(z.string(), z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    jdbc_port: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cluster_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_conf: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     aws_attributes: z
       .lazy(() => unmarshalAwsAttributesSchema)
       .nullish()
@@ -4218,8 +4497,14 @@ export const unmarshalClusterInfoSchema: z.ZodType<ClusterInfo> = z
       .lazy(() => unmarshalGcpAttributesSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    node_type_id: z.string().optional(),
-    driver_node_type_id: z.string().optional(),
+    node_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    driver_node_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     worker_node_type_flexibility: z
       .lazy(() => unmarshalNodeTypeFlexibilitySchema)
       .nullish()
@@ -4228,57 +4513,126 @@ export const unmarshalClusterInfoSchema: z.ZodType<ClusterInfo> = z
       .lazy(() => unmarshalNodeTypeFlexibilitySchema)
       .nullish()
       .transform(v => v ?? undefined),
-    ssh_public_keys: z.array(z.string()).optional(),
-    custom_tags: z.record(z.string(), z.string()).optional(),
+    ssh_public_keys: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    custom_tags: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     cluster_log_conf: z
       .lazy(() => unmarshalClusterLogConfSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    spark_env_vars: z.record(z.string(), z.string()).optional(),
-    autotermination_minutes: z.number().optional(),
-    enable_elastic_disk: z.boolean().optional(),
+    spark_env_vars: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    autotermination_minutes: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_elastic_disk: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     init_scripts: z
       .array(z.lazy(() => unmarshalInitScriptInfoSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     docker_image: z
       .lazy(() => unmarshalDockerImageSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    instance_pool_id: z.string().optional(),
-    single_user_name: z.string().optional(),
-    policy_id: z.string().optional(),
-    enable_local_disk_encryption: z.boolean().optional(),
-    driver_instance_pool_id: z.string().optional(),
+    instance_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    single_user_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    policy_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_local_disk_encryption: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    driver_instance_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     workload_type: z
       .lazy(() => unmarshalWorkloadTypeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    data_security_mode: z.string().optional(),
-    runtime_engine: z.string().optional(),
-    kind: z.string().optional(),
-    use_ml_runtime: z.boolean().optional(),
-    is_single_node: z.boolean().optional(),
-    remote_disk_throughput: z.number().optional(),
-    total_initial_remote_disk_size: z.number().optional(),
-    dependency_mode: z.string().optional(),
+    data_security_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    runtime_engine: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    kind: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    use_ml_runtime: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_single_node: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    remote_disk_throughput: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    total_initial_remote_disk_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dependency_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     terminated_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_state_loss_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_restarted_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    num_workers: z.number().optional(),
-    autoscale: z.lazy(() => unmarshalAutoScaleSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    num_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    autoscale: z
+      .lazy(() => unmarshalAutoScaleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.num_workers, d.autoscale].filter(v => v !== undefined).length <= 1,
@@ -4347,10 +4701,22 @@ export const unmarshalClusterInfoSchema: z.ZodType<ClusterInfo> = z
 export const unmarshalClusterInfo_ComputeSpecSchema: z.ZodType<ClusterInfo_ComputeSpec> =
   z
     .object({
-      apply_policy_default_values: z.boolean().optional(),
-      cluster_name: z.string().optional(),
-      spark_version: z.string().optional(),
-      spark_conf: z.record(z.string(), z.string()).optional(),
+      apply_policy_default_values: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_conf: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_attributes: z
         .lazy(() => unmarshalAwsAttributesSchema)
         .nullish()
@@ -4363,8 +4729,14 @@ export const unmarshalClusterInfo_ComputeSpecSchema: z.ZodType<ClusterInfo_Compu
         .lazy(() => unmarshalGcpAttributesSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      node_type_id: z.string().optional(),
-      driver_node_type_id: z.string().optional(),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       worker_node_type_flexibility: z
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
@@ -4373,41 +4745,106 @@ export const unmarshalClusterInfo_ComputeSpecSchema: z.ZodType<ClusterInfo_Compu
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      ssh_public_keys: z.array(z.string()).optional(),
-      custom_tags: z.record(z.string(), z.string()).optional(),
+      ssh_public_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       cluster_log_conf: z
         .lazy(() => unmarshalClusterLogConfSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      spark_env_vars: z.record(z.string(), z.string()).optional(),
-      autotermination_minutes: z.number().optional(),
-      enable_elastic_disk: z.boolean().optional(),
+      spark_env_vars: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       init_scripts: z
         .array(z.lazy(() => unmarshalInitScriptInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       docker_image: z
         .lazy(() => unmarshalDockerImageSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      instance_pool_id: z.string().optional(),
-      single_user_name: z.string().optional(),
-      policy_id: z.string().optional(),
-      enable_local_disk_encryption: z.boolean().optional(),
-      driver_instance_pool_id: z.string().optional(),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      single_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_local_disk_encryption: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       workload_type: z
         .lazy(() => unmarshalWorkloadTypeSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      data_security_mode: z.string().optional(),
-      runtime_engine: z.string().optional(),
-      kind: z.string().optional(),
-      use_ml_runtime: z.boolean().optional(),
-      is_single_node: z.boolean().optional(),
-      remote_disk_throughput: z.number().optional(),
-      total_initial_remote_disk_size: z.number().optional(),
-      dependency_mode: z.string().optional(),
-      num_workers: z.number().optional(),
-      autoscale: z.lazy(() => unmarshalAutoScaleSchema).optional(),
+      data_security_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runtime_engine: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      use_ml_runtime: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_single_node: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dependency_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscale: z
+        .lazy(() => unmarshalAutoScaleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -4458,9 +4895,18 @@ export const unmarshalClusterInfo_ComputeSpecSchema: z.ZodType<ClusterInfo_Compu
 
 export const unmarshalClusterLogConfSchema: z.ZodType<ClusterLogConf> = z
   .object({
-    dbfs: z.lazy(() => unmarshalDbfsStorageInfoSchema).optional(),
-    s3: z.lazy(() => unmarshalS3StorageInfoSchema).optional(),
-    volumes: z.lazy(() => unmarshalVolumesStorageInfoSchema).optional(),
+    dbfs: z
+      .lazy(() => unmarshalDbfsStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    s3: z
+      .lazy(() => unmarshalS3StorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    volumes: z
+      .lazy(() => unmarshalVolumesStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.dbfs, d.s3, d.volumes].filter(v => v !== undefined).length <= 1,
@@ -4479,8 +4925,15 @@ export const unmarshalClusterLogConfSchema: z.ZodType<ClusterLogConf> = z
 
 export const unmarshalClusterSizeSchema: z.ZodType<ClusterSize> = z
   .object({
-    num_workers: z.number().optional(),
-    autoscale: z.lazy(() => unmarshalAutoScaleSchema).optional(),
+    num_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    autoscale: z
+      .lazy(() => unmarshalAutoScaleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.num_workers, d.autoscale].filter(v => v !== undefined).length <= 1,
@@ -4495,97 +4948,42 @@ export const unmarshalClusterSizeSchema: z.ZodType<ClusterSize> = z
           : undefined,
   }));
 
-export const unmarshalCreateClusterResponseSchema: z.ZodType<CreateClusterResponse> =
+export const unmarshalClusterStateSchema: z.ZodType<ClusterState> = z.object(
+  {}
+);
+
+export const unmarshalCreateClusterRequestSchema: z.ZodType<CreateClusterRequest> =
   z
     .object({
-      cluster_id: z.string().optional(),
-    })
-    .transform(d => ({
-      clusterId: d.cluster_id,
-    }));
-
-export const unmarshalDataPlaneEventDetailsSchema: z.ZodType<DataPlaneEventDetails> =
-  z
-    .object({
-      event_type: z.string().optional(),
-      timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
-        .transform(v => BigInt(v))
-        .optional(),
-      host_id: z.string().optional(),
-      executor_failures: z.number().optional(),
-    })
-    .transform(d => ({
-      eventType: d.event_type,
-      timestamp: d.timestamp,
-      hostId: d.host_id,
-      executorFailures: d.executor_failures,
-    }));
-
-export const unmarshalDbfsStorageInfoSchema: z.ZodType<DbfsStorageInfo> = z
-  .object({
-    destination: z.string().optional(),
-  })
-  .transform(d => ({
-    destination: d.destination,
-  }));
-
-export const unmarshalDeleteClusterResponseSchema: z.ZodType<DeleteClusterResponse> =
-  z.object({});
-
-export const unmarshalDockerBasicAuthSchema: z.ZodType<DockerBasicAuth> = z
-  .object({
-    username: z.string().optional(),
-    password: z.string().optional(),
-  })
-  .transform(d => ({
-    username: d.username,
-    password: d.password,
-  }));
-
-export const unmarshalDockerImageSchema: z.ZodType<DockerImage> = z
-  .object({
-    url: z.string().optional(),
-    basic_auth: z.lazy(() => unmarshalDockerBasicAuthSchema).optional(),
-  })
-  .transform(d => ({
-    url: d.url,
-    credsOneof:
-      d.basic_auth !== undefined
-        ? {$case: 'basicAuth' as const, basicAuth: d.basic_auth}
-        : undefined,
-  }));
-
-export const unmarshalEditClusterResponseSchema: z.ZodType<EditClusterResponse> =
-  z.object({});
-
-export const unmarshalEnforcePolicyComplianceForClusterResponseSchema: z.ZodType<EnforcePolicyComplianceForClusterResponse> =
-  z
-    .object({
-      has_changes: z.boolean().optional(),
-      changes: z
-        .array(
-          z.lazy(
-            () =>
-              unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema
-          )
-        )
-        .optional(),
-      enforce_result: z.string().optional(),
-    })
-    .transform(d => ({
-      hasChanges: d.has_changes,
-      changes: d.changes,
-      enforceResult: d.enforce_result,
-    }));
-
-// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
-export const unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsSchema: z.ZodType<EnforcePolicyComplianceForClusterResponse_ClusterSettings> =
-  z
-    .object({
-      cluster_name: z.string().optional(),
-      spark_version: z.string().optional(),
-      spark_conf: z.record(z.string(), z.string()).optional(),
+      apply_policy_default_values: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      clone_from: z
+        .lazy(() => unmarshalCloneClusterSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscale: z
+        .lazy(() => unmarshalAutoScaleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_conf: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_attributes: z
         .lazy(() => unmarshalAwsAttributesSchema)
         .nullish()
@@ -4598,8 +4996,14 @@ export const unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsS
         .lazy(() => unmarshalGcpAttributesSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      node_type_id: z.string().optional(),
-      driver_node_type_id: z.string().optional(),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       worker_node_type_flexibility: z
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
@@ -4608,41 +5012,644 @@ export const unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsS
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      ssh_public_keys: z.array(z.string()).optional(),
-      custom_tags: z.record(z.string(), z.string()).optional(),
+      ssh_public_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       cluster_log_conf: z
         .lazy(() => unmarshalClusterLogConfSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      spark_env_vars: z.record(z.string(), z.string()).optional(),
-      autotermination_minutes: z.number().optional(),
-      enable_elastic_disk: z.boolean().optional(),
+      spark_env_vars: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       init_scripts: z
         .array(z.lazy(() => unmarshalInitScriptInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       docker_image: z
         .lazy(() => unmarshalDockerImageSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      instance_pool_id: z.string().optional(),
-      single_user_name: z.string().optional(),
-      policy_id: z.string().optional(),
-      enable_local_disk_encryption: z.boolean().optional(),
-      driver_instance_pool_id: z.string().optional(),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      single_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_local_disk_encryption: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       workload_type: z
         .lazy(() => unmarshalWorkloadTypeSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      data_security_mode: z.string().optional(),
-      runtime_engine: z.string().optional(),
-      kind: z.string().optional(),
-      use_ml_runtime: z.boolean().optional(),
-      is_single_node: z.boolean().optional(),
-      remote_disk_throughput: z.number().optional(),
-      total_initial_remote_disk_size: z.number().optional(),
-      dependency_mode: z.string().optional(),
-      num_workers: z.number().optional(),
-      autoscale: z.lazy(() => unmarshalAutoScaleSchema).optional(),
+      data_security_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runtime_engine: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      use_ml_runtime: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_single_node: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dependency_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.num_workers, d.autoscale].filter(v => v !== undefined).length <= 1,
+      {message: 'CreateClusterRequest.Size: multiple oneof members set'}
+    )
+    .transform(d => ({
+      applyPolicyDefaultValues: d.apply_policy_default_values,
+      cloneFrom: d.clone_from,
+      size:
+        d.num_workers !== undefined
+          ? {$case: 'numWorkers' as const, numWorkers: d.num_workers}
+          : d.autoscale !== undefined
+            ? {$case: 'autoscale' as const, autoscale: d.autoscale}
+            : undefined,
+      clusterName: d.cluster_name,
+      sparkVersion: d.spark_version,
+      sparkConf: d.spark_conf,
+      awsAttributes: d.aws_attributes,
+      azureAttributes: d.azure_attributes,
+      gcpAttributes: d.gcp_attributes,
+      nodeTypeId: d.node_type_id,
+      driverNodeTypeId: d.driver_node_type_id,
+      workerNodeTypeFlexibility: d.worker_node_type_flexibility,
+      driverNodeTypeFlexibility: d.driver_node_type_flexibility,
+      sshPublicKeys: d.ssh_public_keys,
+      customTags: d.custom_tags,
+      clusterLogConf: d.cluster_log_conf,
+      sparkEnvVars: d.spark_env_vars,
+      autoterminationMinutes: d.autotermination_minutes,
+      enableElasticDisk: d.enable_elastic_disk,
+      initScripts: d.init_scripts,
+      dockerImage: d.docker_image,
+      instancePoolId: d.instance_pool_id,
+      singleUserName: d.single_user_name,
+      policyId: d.policy_id,
+      enableLocalDiskEncryption: d.enable_local_disk_encryption,
+      driverInstancePoolId: d.driver_instance_pool_id,
+      workloadType: d.workload_type,
+      dataSecurityMode: d.data_security_mode,
+      runtimeEngine: d.runtime_engine,
+      kind: d.kind,
+      useMlRuntime: d.use_ml_runtime,
+      isSingleNode: d.is_single_node,
+      remoteDiskThroughput: d.remote_disk_throughput,
+      totalInitialRemoteDiskSize: d.total_initial_remote_disk_size,
+      dependencyMode: d.dependency_mode,
+    }));
+
+export const unmarshalCreateClusterResponseSchema: z.ZodType<CreateClusterResponse> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+    }));
+
+export const unmarshalDataPlaneEventDetailsSchema: z.ZodType<DataPlaneEventDetails> =
+  z
+    .object({
+      event_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      timestamp: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      host_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      executor_failures: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      eventType: d.event_type,
+      timestamp: d.timestamp,
+      hostId: d.host_id,
+      executorFailures: d.executor_failures,
+    }));
+
+export const unmarshalDbfsStorageInfoSchema: z.ZodType<DbfsStorageInfo> = z
+  .object({
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    destination: d.destination,
+  }));
+
+export const unmarshalDeleteClusterRequestSchema: z.ZodType<DeleteClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+    }));
+
+export const unmarshalDeleteClusterResponseSchema: z.ZodType<DeleteClusterResponse> =
+  z.object({});
+
+export const unmarshalDockerBasicAuthSchema: z.ZodType<DockerBasicAuth> = z
+  .object({
+    username: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    password: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    username: d.username,
+    password: d.password,
+  }));
+
+export const unmarshalDockerImageSchema: z.ZodType<DockerImage> = z
+  .object({
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    basic_auth: z
+      .lazy(() => unmarshalDockerBasicAuthSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    url: d.url,
+    credsOneof:
+      d.basic_auth !== undefined
+        ? {$case: 'basicAuth' as const, basicAuth: d.basic_auth}
+        : undefined,
+  }));
+
+export const unmarshalEditClusterRequestSchema: z.ZodType<EditClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      apply_policy_default_values: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscale: z
+        .lazy(() => unmarshalAutoScaleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_conf: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_attributes: z
+        .lazy(() => unmarshalAwsAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_attributes: z
+        .lazy(() => unmarshalAzureAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_attributes: z
+        .lazy(() => unmarshalGcpAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      worker_node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      ssh_public_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_log_conf: z
+        .lazy(() => unmarshalClusterLogConfSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_env_vars: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      init_scripts: z
+        .array(z.lazy(() => unmarshalInitScriptInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      docker_image: z
+        .lazy(() => unmarshalDockerImageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      single_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_local_disk_encryption: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workload_type: z
+        .lazy(() => unmarshalWorkloadTypeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_security_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runtime_engine: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      use_ml_runtime: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_single_node: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dependency_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.num_workers, d.autoscale].filter(v => v !== undefined).length <= 1,
+      {message: 'EditClusterRequest.Size: multiple oneof members set'}
+    )
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      applyPolicyDefaultValues: d.apply_policy_default_values,
+      size:
+        d.num_workers !== undefined
+          ? {$case: 'numWorkers' as const, numWorkers: d.num_workers}
+          : d.autoscale !== undefined
+            ? {$case: 'autoscale' as const, autoscale: d.autoscale}
+            : undefined,
+      clusterName: d.cluster_name,
+      sparkVersion: d.spark_version,
+      sparkConf: d.spark_conf,
+      awsAttributes: d.aws_attributes,
+      azureAttributes: d.azure_attributes,
+      gcpAttributes: d.gcp_attributes,
+      nodeTypeId: d.node_type_id,
+      driverNodeTypeId: d.driver_node_type_id,
+      workerNodeTypeFlexibility: d.worker_node_type_flexibility,
+      driverNodeTypeFlexibility: d.driver_node_type_flexibility,
+      sshPublicKeys: d.ssh_public_keys,
+      customTags: d.custom_tags,
+      clusterLogConf: d.cluster_log_conf,
+      sparkEnvVars: d.spark_env_vars,
+      autoterminationMinutes: d.autotermination_minutes,
+      enableElasticDisk: d.enable_elastic_disk,
+      initScripts: d.init_scripts,
+      dockerImage: d.docker_image,
+      instancePoolId: d.instance_pool_id,
+      singleUserName: d.single_user_name,
+      policyId: d.policy_id,
+      enableLocalDiskEncryption: d.enable_local_disk_encryption,
+      driverInstancePoolId: d.driver_instance_pool_id,
+      workloadType: d.workload_type,
+      dataSecurityMode: d.data_security_mode,
+      runtimeEngine: d.runtime_engine,
+      kind: d.kind,
+      useMlRuntime: d.use_ml_runtime,
+      isSingleNode: d.is_single_node,
+      remoteDiskThroughput: d.remote_disk_throughput,
+      totalInitialRemoteDiskSize: d.total_initial_remote_disk_size,
+      dependencyMode: d.dependency_mode,
+    }));
+
+export const unmarshalEditClusterResponseSchema: z.ZodType<EditClusterResponse> =
+  z.object({});
+
+export const unmarshalEnforcePolicyComplianceForClusterRequestSchema: z.ZodType<EnforcePolicyComplianceForClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      validate_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enforce_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      validateOnly: d.validate_only,
+      enforceMode: d.enforce_mode,
+    }));
+
+export const unmarshalEnforcePolicyComplianceForClusterResponseSchema: z.ZodType<EnforcePolicyComplianceForClusterResponse> =
+  z
+    .object({
+      has_changes: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      changes: z
+        .array(
+          z.lazy(
+            () =>
+              unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      enforce_result: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      hasChanges: d.has_changes,
+      changes: d.changes,
+      enforceResult: d.enforce_result,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsSchema: z.ZodType<EnforcePolicyComplianceForClusterResponse_ClusterSettings> =
+  z
+    .object({
+      cluster_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_conf: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_attributes: z
+        .lazy(() => unmarshalAwsAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_attributes: z
+        .lazy(() => unmarshalAzureAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_attributes: z
+        .lazy(() => unmarshalGcpAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      worker_node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      ssh_public_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_log_conf: z
+        .lazy(() => unmarshalClusterLogConfSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_env_vars: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      init_scripts: z
+        .array(z.lazy(() => unmarshalInitScriptInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      docker_image: z
+        .lazy(() => unmarshalDockerImageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      single_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_local_disk_encryption: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workload_type: z
+        .lazy(() => unmarshalWorkloadTypeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_security_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runtime_engine: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      use_ml_runtime: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_single_node: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dependency_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscale: z
+        .lazy(() => unmarshalAutoScaleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -4697,9 +5704,18 @@ export const unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsS
 export const unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema: z.ZodType<EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange> =
   z
     .object({
-      field: z.string().optional(),
-      previous_value: z.string().optional(),
-      new_value: z.string().optional(),
+      field: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      previous_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       field: d.field,
@@ -4709,8 +5725,16 @@ export const unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsC
 
 export const unmarshalEventDetailsSchema: z.ZodType<EventDetails> = z
   .object({
-    current_num_workers: z.number().optional(),
-    target_num_workers: z.number().optional(),
+    current_num_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    target_num_workers: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     previous_attributes: z
       .lazy(() => unmarshalClusterAttributesSchema)
       .nullish()
@@ -4727,35 +5751,67 @@ export const unmarshalEventDetailsSchema: z.ZodType<EventDetails> = z
       .lazy(() => unmarshalClusterSizeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    cause: z.string().optional(),
+    cause: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     reason: z
       .lazy(() => unmarshalTerminationReasonSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    user: z.string().optional(),
+    user: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     previous_disk_size: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     disk_size: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     free_space: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    instance_id: z.string().optional(),
-    did_not_expand_reason: z.string().optional(),
-    driver_state_message: z.string().optional(),
-    job_run_name: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    instance_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    did_not_expand_reason: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    driver_state_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_run_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     init_scripts: z
       .lazy(() => unmarshalInitScriptEventDetailsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    enable_termination_for_node_blocklisted: z.boolean().optional(),
-    current_num_vcpus: z.number().optional(),
-    target_num_vcpus: z.number().optional(),
+    enable_termination_for_node_blocklisted: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    current_num_vcpus: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    target_num_vcpus: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     currentNumWorkers: d.current_num_workers,
@@ -4783,14 +5839,41 @@ export const unmarshalEventDetailsSchema: z.ZodType<EventDetails> = z
 
 export const unmarshalGcpAttributesSchema: z.ZodType<GcpAttributes> = z
   .object({
-    use_preemptible_executors: z.boolean().optional(),
-    google_service_account: z.string().optional(),
-    boot_disk_size: z.number().optional(),
-    availability: z.string().optional(),
-    zone_id: z.string().optional(),
-    local_ssd_count: z.number().optional(),
-    first_on_demand: z.number().optional(),
-    confidential_compute_type: z.string().optional(),
+    use_preemptible_executors: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    google_service_account: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    boot_disk_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    availability: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    zone_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    local_ssd_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    first_on_demand: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    confidential_compute_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     usePreemptibleExecutors: d.use_preemptible_executors,
@@ -4805,25 +5888,49 @@ export const unmarshalGcpAttributesSchema: z.ZodType<GcpAttributes> = z
 
 export const unmarshalGcsStorageInfoSchema: z.ZodType<GcsStorageInfo> = z
   .object({
-    destination: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
   }));
 
+export const unmarshalGetClusterRequestSchema: z.ZodType<GetClusterRequest> = z
+  .object({
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    clusterId: d.cluster_id,
+  }));
+
 export const unmarshalGetEventsResponseSchema: z.ZodType<GetEventsResponse> = z
   .object({
-    events: z.array(z.lazy(() => unmarshalClusterEventSchema)).optional(),
+    events: z
+      .array(z.lazy(() => unmarshalClusterEventSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     next_page: z
       .lazy(() => unmarshalListEventsRequestSchema)
       .nullish()
       .transform(v => v ?? undefined),
     total_count: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    next_page_token: z.string().optional(),
-    prev_page_token: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    next_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    prev_page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     events: d.events,
@@ -4833,11 +5940,29 @@ export const unmarshalGetEventsResponseSchema: z.ZodType<GetEventsResponse> = z
     prevPageToken: d.prev_page_token,
   }));
 
+export const unmarshalGetPolicyComplianceForClusterRequestSchema: z.ZodType<GetPolicyComplianceForClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+    }));
+
 export const unmarshalGetPolicyComplianceForClusterResponseSchema: z.ZodType<GetPolicyComplianceForClusterResponse> =
   z
     .object({
-      is_compliant: z.boolean().optional(),
-      violations: z.record(z.string(), z.string()).optional(),
+      is_compliant: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      violations: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       pending_enforcement: z
         .lazy(() => unmarshalPendingEnforcementSchema)
         .nullish()
@@ -4849,10 +5974,16 @@ export const unmarshalGetPolicyComplianceForClusterResponseSchema: z.ZodType<Get
       pendingEnforcement: d.pending_enforcement,
     }));
 
+export const unmarshalGetSparkVersionsRequestSchema: z.ZodType<GetSparkVersionsRequest> =
+  z.object({});
+
 export const unmarshalGetSparkVersionsResponseSchema: z.ZodType<GetSparkVersionsResponse> =
   z
     .object({
-      versions: z.array(z.lazy(() => unmarshalSparkVersionSchema)).optional(),
+      versions: z
+        .array(z.lazy(() => unmarshalSparkVersionSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       versions: d.versions,
@@ -4861,7 +5992,10 @@ export const unmarshalGetSparkVersionsResponseSchema: z.ZodType<GetSparkVersions
 export const unmarshalInitScriptEventDetailsSchema: z.ZodType<InitScriptEventDetails> =
   z
     .object({
-      reported_for_node: z.string().optional(),
+      reported_for_node: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       global: z
         .array(
           z.lazy(
@@ -4869,7 +6003,8 @@ export const unmarshalInitScriptEventDetailsSchema: z.ZodType<InitScriptEventDet
               unmarshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       cluster: z
         .array(
           z.lazy(
@@ -4877,7 +6012,8 @@ export const unmarshalInitScriptEventDetailsSchema: z.ZodType<InitScriptEventDet
               unmarshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       reportedForNode: d.reported_for_node,
@@ -4889,17 +6025,51 @@ export const unmarshalInitScriptEventDetailsSchema: z.ZodType<InitScriptEventDet
 export const unmarshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema: z.ZodType<InitScriptEventDetails_InitScriptInfoAndExecutionDetails> =
   z
     .object({
-      dbfs: z.lazy(() => unmarshalDbfsStorageInfoSchema).optional(),
-      s3: z.lazy(() => unmarshalS3StorageInfoSchema).optional(),
-      file: z.lazy(() => unmarshalLocalFileInfoSchema).optional(),
-      gcs: z.lazy(() => unmarshalGcsStorageInfoSchema).optional(),
-      abfss: z.lazy(() => unmarshalAdlsgen2InfoSchema).optional(),
-      workspace: z.lazy(() => unmarshalWorkspaceStorageInfoSchema).optional(),
-      volumes: z.lazy(() => unmarshalVolumesStorageInfoSchema).optional(),
-      status: z.string().optional(),
-      execution_duration_seconds: z.number().optional(),
-      error_message: z.string().optional(),
-      stderr: z.string().optional(),
+      dbfs: z
+        .lazy(() => unmarshalDbfsStorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      s3: z
+        .lazy(() => unmarshalS3StorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      file: z
+        .lazy(() => unmarshalLocalFileInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcs: z
+        .lazy(() => unmarshalGcsStorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      abfss: z
+        .lazy(() => unmarshalAdlsgen2InfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      workspace: z
+        .lazy(() => unmarshalWorkspaceStorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      volumes: z
+        .lazy(() => unmarshalVolumesStorageInfoSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      execution_duration_seconds: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      error_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stderr: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -4934,15 +6104,39 @@ export const unmarshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSc
       stderr: d.stderr,
     }));
 
+export const unmarshalInitScriptExecutionDetailsSchema: z.ZodType<InitScriptExecutionDetails> =
+  z.object({});
+
 export const unmarshalInitScriptInfoSchema: z.ZodType<InitScriptInfo> = z
   .object({
-    dbfs: z.lazy(() => unmarshalDbfsStorageInfoSchema).optional(),
-    s3: z.lazy(() => unmarshalS3StorageInfoSchema).optional(),
-    file: z.lazy(() => unmarshalLocalFileInfoSchema).optional(),
-    gcs: z.lazy(() => unmarshalGcsStorageInfoSchema).optional(),
-    abfss: z.lazy(() => unmarshalAdlsgen2InfoSchema).optional(),
-    workspace: z.lazy(() => unmarshalWorkspaceStorageInfoSchema).optional(),
-    volumes: z.lazy(() => unmarshalVolumesStorageInfoSchema).optional(),
+    dbfs: z
+      .lazy(() => unmarshalDbfsStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    s3: z
+      .lazy(() => unmarshalS3StorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    file: z
+      .lazy(() => unmarshalLocalFileInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    gcs: z
+      .lazy(() => unmarshalGcsStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    abfss: z
+      .lazy(() => unmarshalAdlsgen2InfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace: z
+      .lazy(() => unmarshalWorkspaceStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    volumes: z
+      .lazy(() => unmarshalVolumesStorageInfoSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -4970,15 +6164,47 @@ export const unmarshalInitScriptInfoSchema: z.ZodType<InitScriptInfo> = z
                     : undefined,
   }));
 
+export const unmarshalListAvailableZonesRequestSchema: z.ZodType<ListAvailableZonesRequest> =
+  z.object({});
+
 export const unmarshalListAvailableZonesResponseSchema: z.ZodType<ListAvailableZonesResponse> =
   z
     .object({
-      zones: z.array(z.string()).optional(),
-      default_zone: z.string().optional(),
+      zones: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_zone: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       zones: d.zones,
       defaultZone: d.default_zone,
+    }));
+
+export const unmarshalListClusterComplianceForPolicyRequestSchema: z.ZodType<ListClusterComplianceForPolicyRequest> =
+  z
+    .object({
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      policyId: d.policy_id,
+      pageToken: d.page_token,
+      pageSize: d.page_size,
     }));
 
 export const unmarshalListClusterComplianceForPolicyResponseSchema: z.ZodType<ListClusterComplianceForPolicyResponse> =
@@ -4986,9 +6212,16 @@ export const unmarshalListClusterComplianceForPolicyResponseSchema: z.ZodType<Li
     .object({
       clusters: z
         .array(z.lazy(() => unmarshalClusterComplianceSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
-      prev_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      prev_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       clusters: d.clusters,
@@ -4996,12 +6229,39 @@ export const unmarshalListClusterComplianceForPolicyResponseSchema: z.ZodType<Li
       prevPageToken: d.prev_page_token,
     }));
 
+export const unmarshalListClustersRequestSchema: z.ZodType<ListClustersRequest> =
+  z
+    .object({
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageToken: d.page_token,
+      pageSize: d.page_size,
+    }));
+
 export const unmarshalListClustersResponseSchema: z.ZodType<ListClustersResponse> =
   z
     .object({
-      clusters: z.array(z.lazy(() => unmarshalClusterInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
-      prev_page_token: z.string().optional(),
+      clusters: z
+        .array(z.lazy(() => unmarshalClusterInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      prev_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       clusters: d.clusters,
@@ -5011,27 +6271,47 @@ export const unmarshalListClustersResponseSchema: z.ZodType<ListClustersResponse
 
 export const unmarshalListEventsRequestSchema: z.ZodType<ListEventsRequest> = z
   .object({
-    cluster_id: z.string().optional(),
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     end_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    order: z.string().optional(),
-    event_types: z.array(z.string()).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    order: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    event_types: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     offset: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     limit: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    page_token: z.string().optional(),
-    page_size: z.number().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     clusterId: d.cluster_id,
@@ -5045,10 +6325,16 @@ export const unmarshalListEventsRequestSchema: z.ZodType<ListEventsRequest> = z
     pageSize: d.page_size,
   }));
 
+export const unmarshalListNodeTypesRequestSchema: z.ZodType<ListNodeTypesRequest> =
+  z.object({});
+
 export const unmarshalListNodeTypesResponseSchema: z.ZodType<ListNodeTypesResponse> =
   z
     .object({
-      node_types: z.array(z.lazy(() => unmarshalNodeTypeSchema)).optional(),
+      node_types: z
+        .array(z.lazy(() => unmarshalNodeTypeSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       nodeTypes: d.node_types,
@@ -5056,7 +6342,10 @@ export const unmarshalListNodeTypesResponseSchema: z.ZodType<ListNodeTypesRespon
 
 export const unmarshalLocalFileInfoSchema: z.ZodType<LocalFileInfo> = z
   .object({
-    destination: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -5064,8 +6353,14 @@ export const unmarshalLocalFileInfoSchema: z.ZodType<LocalFileInfo> = z
 
 export const unmarshalLogAnalyticsInfoSchema: z.ZodType<LogAnalyticsInfo> = z
   .object({
-    log_analytics_workspace_id: z.string().optional(),
-    log_analytics_primary_key: z.string().optional(),
+    log_analytics_workspace_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    log_analytics_primary_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     logAnalyticsWorkspaceId: d.log_analytics_workspace_id,
@@ -5075,10 +6370,14 @@ export const unmarshalLogAnalyticsInfoSchema: z.ZodType<LogAnalyticsInfo> = z
 export const unmarshalLogSyncStatusSchema: z.ZodType<LogSyncStatus> = z
   .object({
     last_attempted: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    last_exception: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    last_exception: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     lastAttempted: d.last_attempted,
@@ -5087,11 +6386,30 @@ export const unmarshalLogSyncStatusSchema: z.ZodType<LogSyncStatus> = z
 
 export const unmarshalNodeInstanceTypeSchema: z.ZodType<NodeInstanceType> = z
   .object({
-    instance_type_id: z.string().optional(),
-    local_disks: z.number().optional(),
-    local_disk_size_gb: z.number().optional(),
-    local_nvme_disk_size_gb: z.number().optional(),
-    local_nvme_disks: z.number().optional(),
+    instance_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    local_disks: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    local_disk_size_gb: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    local_nvme_disk_size_gb: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    local_nvme_disks: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     instanceTypeId: d.instance_type_id,
@@ -5103,32 +6421,90 @@ export const unmarshalNodeInstanceTypeSchema: z.ZodType<NodeInstanceType> = z
 
 export const unmarshalNodeTypeSchema: z.ZodType<NodeType> = z
   .object({
-    node_type_id: z.string().optional(),
-    memory_mb: z.number().optional(),
-    num_cores: z.number().optional(),
-    description: z.string().optional(),
-    instance_type_id: z.string().optional(),
-    is_deprecated: z.boolean().optional(),
-    category: z.string().optional(),
-    support_ebs_volumes: z.boolean().optional(),
-    support_cluster_tags: z.boolean().optional(),
-    num_gpus: z.number().optional(),
+    node_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    memory_mb: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    num_cores: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    instance_type_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_deprecated: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    category: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    support_ebs_volumes: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    support_cluster_tags: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    num_gpus: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     node_instance_type: z
       .lazy(() => unmarshalNodeInstanceTypeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    is_hidden: z.boolean().optional(),
-    support_port_forwarding: z.boolean().optional(),
-    display_order: z.number().optional(),
-    is_io_cache_enabled: z.boolean().optional(),
+    is_hidden: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    support_port_forwarding: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_order: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_io_cache_enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     node_info: z
       .lazy(() => unmarshalCloudProviderNodeInfoSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    photon_worker_capable: z.boolean().optional(),
-    photon_driver_capable: z.boolean().optional(),
-    is_encrypted_in_transit: z.boolean().optional(),
-    is_graviton: z.boolean().optional(),
+    photon_worker_capable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    photon_driver_capable: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_encrypted_in_transit: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_graviton: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     nodeTypeId: d.node_type_id,
@@ -5156,8 +6532,14 @@ export const unmarshalNodeTypeSchema: z.ZodType<NodeType> = z
 export const unmarshalNodeTypeFlexibilitySchema: z.ZodType<NodeTypeFlexibility> =
   z
     .object({
-      alternate_node_type_ids: z.array(z.string()).optional(),
-      aws_context_id: z.string().optional(),
+      alternate_node_type_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_context_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       alternateNodeTypeIds: d.alternate_node_type_ids,
@@ -5177,8 +6559,12 @@ export const unmarshalPendingEnforcementSchema: z.ZodType<PendingEnforcement> =
       initiate_time: z
         .string()
         .transform(s => Temporal.Instant.from(s))
-        .optional(),
-      enforcement_status: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      enforcement_status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       target_changes: z
         .array(
           z.lazy(
@@ -5186,8 +6572,12 @@ export const unmarshalPendingEnforcementSchema: z.ZodType<PendingEnforcement> =
               unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema
           )
         )
-        .optional(),
-      initiator_user: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      initiator_user: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       targetSpec: d.target_spec,
@@ -5197,27 +6587,122 @@ export const unmarshalPendingEnforcementSchema: z.ZodType<PendingEnforcement> =
       initiatorUser: d.initiator_user,
     }));
 
+export const unmarshalPermanentDeleteClusterRequestSchema: z.ZodType<PermanentDeleteClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+    }));
+
 export const unmarshalPermanentDeleteClusterResponseSchema: z.ZodType<PermanentDeleteClusterResponse> =
   z.object({});
+
+export const unmarshalPinClusterRequestSchema: z.ZodType<PinClusterRequest> = z
+  .object({
+    cluster_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    clusterId: d.cluster_id,
+  }));
 
 export const unmarshalPinClusterResponseSchema: z.ZodType<PinClusterResponse> =
   z.object({});
 
+export const unmarshalResizeCauseSchema: z.ZodType<ResizeCause> = z.object({});
+
+export const unmarshalResizeClusterRequestSchema: z.ZodType<ResizeClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      num_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscale: z
+        .lazy(() => unmarshalAutoScaleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.num_workers, d.autoscale].filter(v => v !== undefined).length <= 1,
+      {message: 'ResizeClusterRequest.Size: multiple oneof members set'}
+    )
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      size:
+        d.num_workers !== undefined
+          ? {$case: 'numWorkers' as const, numWorkers: d.num_workers}
+          : d.autoscale !== undefined
+            ? {$case: 'autoscale' as const, autoscale: d.autoscale}
+            : undefined,
+    }));
+
 export const unmarshalResizeClusterResponseSchema: z.ZodType<ResizeClusterResponse> =
   z.object({});
+
+export const unmarshalRestartClusterRequestSchema: z.ZodType<RestartClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      restart_user: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      restartUser: d.restart_user,
+    }));
 
 export const unmarshalRestartClusterResponseSchema: z.ZodType<RestartClusterResponse> =
   z.object({});
 
 export const unmarshalS3StorageInfoSchema: z.ZodType<S3StorageInfo> = z
   .object({
-    destination: z.string().optional(),
-    region: z.string().optional(),
-    endpoint: z.string().optional(),
-    enable_encryption: z.boolean().optional(),
-    encryption_type: z.string().optional(),
-    kms_key: z.string().optional(),
-    canned_acl: z.string().optional(),
+    destination: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_encryption: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    encryption_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    kms_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    canned_acl: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     destination: d.destination,
@@ -5229,23 +6714,41 @@ export const unmarshalS3StorageInfoSchema: z.ZodType<S3StorageInfo> = z
     cannedAcl: d.canned_acl,
   }));
 
+export const unmarshalSparkInfoSchema: z.ZodType<SparkInfo> = z.object({});
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalSparkInfo_SparkNodeSchema: z.ZodType<SparkInfo_SparkNode> =
   z
     .object({
-      private_ip: z.string().optional(),
-      public_dns: z.string().optional(),
-      node_id: z.string().optional(),
-      instance_id: z.string().optional(),
+      private_ip: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      public_dns: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       start_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       node_aws_attributes: z
         .lazy(() => unmarshalSparkInfo_SparkNode_SparkNodeAwsAttributesSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      host_private_ip: z.string().optional(),
+      host_private_ip: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       privateIp: d.private_ip,
@@ -5261,7 +6764,10 @@ export const unmarshalSparkInfo_SparkNodeSchema: z.ZodType<SparkInfo_SparkNode> 
 export const unmarshalSparkInfo_SparkNode_SparkNodeAwsAttributesSchema: z.ZodType<SparkInfo_SparkNode_SparkNodeAwsAttributes> =
   z
     .object({
-      is_spot: z.boolean().optional(),
+      is_spot: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       isSpot: d.is_spot,
@@ -5269,22 +6775,49 @@ export const unmarshalSparkInfo_SparkNode_SparkNodeAwsAttributesSchema: z.ZodTyp
 
 export const unmarshalSparkVersionSchema: z.ZodType<SparkVersion> = z
   .object({
-    key: z.string().optional(),
-    name: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
     name: d.name,
   }));
 
+export const unmarshalStartClusterRequestSchema: z.ZodType<StartClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+    }));
+
 export const unmarshalStartClusterResponseSchema: z.ZodType<StartClusterResponse> =
   z.object({});
 
 export const unmarshalTerminationReasonSchema: z.ZodType<TerminationReason> = z
   .object({
-    code: z.string().optional(),
-    type: z.string().optional(),
-    parameters: z.record(z.string(), z.string()).optional(),
+    code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    parameters: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     code: d.code,
@@ -5292,8 +6825,242 @@ export const unmarshalTerminationReasonSchema: z.ZodType<TerminationReason> = z
     parameters: d.parameters,
   }));
 
+export const unmarshalUnpinClusterRequestSchema: z.ZodType<UnpinClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+    }));
+
 export const unmarshalUnpinClusterResponseSchema: z.ZodType<UnpinClusterResponse> =
   z.object({});
+
+export const unmarshalUpdateClusterRequestSchema: z.ZodType<UpdateClusterRequest> =
+  z
+    .object({
+      cluster_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster: z
+        .lazy(() => unmarshalUpdateClusterRequest_UpdateClusterResourceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<UpdateClusterRequest_UpdateClusterResource>(
+            s,
+            updateClusterRequest_UpdateClusterResourceFieldMaskSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      clusterId: d.cluster_id,
+      cluster: d.cluster,
+      updateMask: d.update_mask,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalUpdateClusterRequest_UpdateClusterResourceSchema: z.ZodType<UpdateClusterRequest_UpdateClusterResource> =
+  z
+    .object({
+      num_workers: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      autoscale: z
+        .lazy(() => unmarshalAutoScaleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_conf: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_attributes: z
+        .lazy(() => unmarshalAwsAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_attributes: z
+        .lazy(() => unmarshalAzureAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_attributes: z
+        .lazy(() => unmarshalGcpAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      worker_node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      ssh_public_keys: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      cluster_log_conf: z
+        .lazy(() => unmarshalClusterLogConfSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      spark_env_vars: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      init_scripts: z
+        .array(z.lazy(() => unmarshalInitScriptInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      docker_image: z
+        .lazy(() => unmarshalDockerImageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      single_user_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_local_disk_encryption: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      driver_instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      workload_type: z
+        .lazy(() => unmarshalWorkloadTypeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_security_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      runtime_engine: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      kind: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      use_ml_runtime: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      is_single_node: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dependency_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.num_workers, d.autoscale].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'UpdateClusterRequest_UpdateClusterResource.Size: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      size:
+        d.num_workers !== undefined
+          ? {$case: 'numWorkers' as const, numWorkers: d.num_workers}
+          : d.autoscale !== undefined
+            ? {$case: 'autoscale' as const, autoscale: d.autoscale}
+            : undefined,
+      clusterName: d.cluster_name,
+      sparkVersion: d.spark_version,
+      sparkConf: d.spark_conf,
+      awsAttributes: d.aws_attributes,
+      azureAttributes: d.azure_attributes,
+      gcpAttributes: d.gcp_attributes,
+      nodeTypeId: d.node_type_id,
+      driverNodeTypeId: d.driver_node_type_id,
+      workerNodeTypeFlexibility: d.worker_node_type_flexibility,
+      driverNodeTypeFlexibility: d.driver_node_type_flexibility,
+      sshPublicKeys: d.ssh_public_keys,
+      customTags: d.custom_tags,
+      clusterLogConf: d.cluster_log_conf,
+      sparkEnvVars: d.spark_env_vars,
+      autoterminationMinutes: d.autotermination_minutes,
+      enableElasticDisk: d.enable_elastic_disk,
+      initScripts: d.init_scripts,
+      dockerImage: d.docker_image,
+      instancePoolId: d.instance_pool_id,
+      singleUserName: d.single_user_name,
+      policyId: d.policy_id,
+      enableLocalDiskEncryption: d.enable_local_disk_encryption,
+      driverInstancePoolId: d.driver_instance_pool_id,
+      workloadType: d.workload_type,
+      dataSecurityMode: d.data_security_mode,
+      runtimeEngine: d.runtime_engine,
+      kind: d.kind,
+      useMlRuntime: d.use_ml_runtime,
+      isSingleNode: d.is_single_node,
+      remoteDiskThroughput: d.remote_disk_throughput,
+      totalInitialRemoteDiskSize: d.total_initial_remote_disk_size,
+      dependencyMode: d.dependency_mode,
+    }));
 
 export const unmarshalUpdateClusterResponseSchema: z.ZodType<UpdateClusterResponse> =
   z.object({});
@@ -5301,7 +7068,10 @@ export const unmarshalUpdateClusterResponseSchema: z.ZodType<UpdateClusterRespon
 export const unmarshalVolumesStorageInfoSchema: z.ZodType<VolumesStorageInfo> =
   z
     .object({
-      destination: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -5322,8 +7092,14 @@ export const unmarshalWorkloadTypeSchema: z.ZodType<WorkloadType> = z
 export const unmarshalWorkloadType_ClientsTypesSchema: z.ZodType<WorkloadType_ClientsTypes> =
   z
     .object({
-      notebooks: z.boolean().optional(),
-      jobs: z.boolean().optional(),
+      notebooks: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      jobs: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       notebooks: d.notebooks,
@@ -5333,7 +7109,10 @@ export const unmarshalWorkloadType_ClientsTypesSchema: z.ZodType<WorkloadType_Cl
 export const unmarshalWorkspaceStorageInfoSchema: z.ZodType<WorkspaceStorageInfo> =
   z
     .object({
-      destination: z.string().optional(),
+      destination: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       destination: d.destination,
@@ -5349,8 +7128,8 @@ export const marshalAdlsgen2InfoSchema: z.ZodType = z
 
 export const marshalAutoScaleSchema: z.ZodType = z
   .object({
-    minWorkers: z.number().optional(),
-    maxWorkers: z.number().optional(),
+    minWorkers: z.number().int().optional(),
+    maxWorkers: z.number().int().optional(),
   })
   .transform(d => ({
     min_workers: d.minWorkers,
@@ -5359,16 +7138,16 @@ export const marshalAutoScaleSchema: z.ZodType = z
 
 export const marshalAwsAttributesSchema: z.ZodType = z
   .object({
-    firstOnDemand: z.number().optional(),
+    firstOnDemand: z.number().int().optional(),
     availability: z.string().optional(),
     zoneId: z.string().optional(),
     instanceProfileArn: z.string().optional(),
-    spotBidPricePercent: z.number().optional(),
+    spotBidPricePercent: z.number().int().optional(),
     ebsVolumeType: z.string().optional(),
-    ebsVolumeCount: z.number().optional(),
-    ebsVolumeSize: z.number().optional(),
-    ebsVolumeIops: z.number().optional(),
-    ebsVolumeThroughput: z.number().optional(),
+    ebsVolumeCount: z.number().int().optional(),
+    ebsVolumeSize: z.number().int().optional(),
+    ebsVolumeIops: z.number().int().optional(),
+    ebsVolumeThroughput: z.number().int().optional(),
   })
   .transform(d => ({
     first_on_demand: d.firstOnDemand,
@@ -5386,7 +7165,7 @@ export const marshalAwsAttributesSchema: z.ZodType = z
 export const marshalAzureAttributesSchema: z.ZodType = z
   .object({
     logAnalyticsInfo: z.lazy(() => marshalLogAnalyticsInfoSchema).optional(),
-    firstOnDemand: z.number().optional(),
+    firstOnDemand: z.number().int().optional(),
     availability: z.string().optional(),
     spotBidMaxPrice: z.number().optional(),
     capacityReservationGroup: z.string().optional(),
@@ -5409,6 +7188,9 @@ export const marshalCancelPendingClusterEnforcementRequestSchema: z.ZodType = z
     allow_missing: d.allowMissing,
   }));
 
+export const marshalCancelPendingClusterEnforcementResponseSchema: z.ZodType =
+  z.object({});
+
 export const marshalChangeClusterOwnerRequestSchema: z.ZodType = z
   .object({
     clusterId: z.string().optional(),
@@ -5419,12 +7201,349 @@ export const marshalChangeClusterOwnerRequestSchema: z.ZodType = z
     owner_username: d.ownerUsername,
   }));
 
+export const marshalChangeClusterOwnerResponseSchema: z.ZodType = z.object({});
+
 export const marshalCloneClusterSchema: z.ZodType = z
   .object({
     sourceClusterId: z.string().optional(),
   })
   .transform(d => ({
     source_cluster_id: d.sourceClusterId,
+  }));
+
+export const marshalCloudProviderNodeInfoSchema: z.ZodType = z
+  .object({
+    status: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    status: d.status,
+  }));
+
+export const marshalClusterAttributesSchema: z.ZodType = z
+  .object({
+    clusterName: z.string().optional(),
+    sparkVersion: z.string().optional(),
+    sparkConf: z.record(z.string(), z.string()).optional(),
+    awsAttributes: z.lazy(() => marshalAwsAttributesSchema).optional(),
+    azureAttributes: z.lazy(() => marshalAzureAttributesSchema).optional(),
+    gcpAttributes: z.lazy(() => marshalGcpAttributesSchema).optional(),
+    nodeTypeId: z.string().optional(),
+    driverNodeTypeId: z.string().optional(),
+    workerNodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    driverNodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    sshPublicKeys: z.array(z.string()).optional(),
+    customTags: z.record(z.string(), z.string()).optional(),
+    clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
+    sparkEnvVars: z.record(z.string(), z.string()).optional(),
+    autoterminationMinutes: z.number().int().optional(),
+    enableElasticDisk: z.boolean().optional(),
+    initScripts: z.array(z.lazy(() => marshalInitScriptInfoSchema)).optional(),
+    dockerImage: z.lazy(() => marshalDockerImageSchema).optional(),
+    instancePoolId: z.string().optional(),
+    singleUserName: z.string().optional(),
+    policyId: z.string().optional(),
+    enableLocalDiskEncryption: z.boolean().optional(),
+    driverInstancePoolId: z.string().optional(),
+    workloadType: z.lazy(() => marshalWorkloadTypeSchema).optional(),
+    dataSecurityMode: z.string().optional(),
+    runtimeEngine: z.string().optional(),
+    kind: z.string().optional(),
+    useMlRuntime: z.boolean().optional(),
+    isSingleNode: z.boolean().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
+    dependencyMode: z.string().optional(),
+  })
+  .transform(d => ({
+    cluster_name: d.clusterName,
+    spark_version: d.sparkVersion,
+    spark_conf: d.sparkConf,
+    aws_attributes: d.awsAttributes,
+    azure_attributes: d.azureAttributes,
+    gcp_attributes: d.gcpAttributes,
+    node_type_id: d.nodeTypeId,
+    driver_node_type_id: d.driverNodeTypeId,
+    worker_node_type_flexibility: d.workerNodeTypeFlexibility,
+    driver_node_type_flexibility: d.driverNodeTypeFlexibility,
+    ssh_public_keys: d.sshPublicKeys,
+    custom_tags: d.customTags,
+    cluster_log_conf: d.clusterLogConf,
+    spark_env_vars: d.sparkEnvVars,
+    autotermination_minutes: d.autoterminationMinutes,
+    enable_elastic_disk: d.enableElasticDisk,
+    init_scripts: d.initScripts,
+    docker_image: d.dockerImage,
+    instance_pool_id: d.instancePoolId,
+    single_user_name: d.singleUserName,
+    policy_id: d.policyId,
+    enable_local_disk_encryption: d.enableLocalDiskEncryption,
+    driver_instance_pool_id: d.driverInstancePoolId,
+    workload_type: d.workloadType,
+    data_security_mode: d.dataSecurityMode,
+    runtime_engine: d.runtimeEngine,
+    kind: d.kind,
+    use_ml_runtime: d.useMlRuntime,
+    is_single_node: d.isSingleNode,
+    remote_disk_throughput: d.remoteDiskThroughput,
+    total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
+    dependency_mode: d.dependencyMode,
+  }));
+
+export const marshalClusterComplianceSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+    isCompliant: z.boolean().optional(),
+    violations: z.record(z.string(), z.string()).optional(),
+    pendingEnforcement: z
+      .lazy(() => marshalPendingEnforcementSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+    is_compliant: d.isCompliant,
+    violations: d.violations,
+    pending_enforcement: d.pendingEnforcement,
+  }));
+
+export const marshalClusterEventSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+    timestamp: z.bigint().optional(),
+    type: z.string().optional(),
+    details: z.lazy(() => marshalEventDetailsSchema).optional(),
+    dataPlaneEventDetails: z
+      .lazy(() => marshalDataPlaneEventDetailsSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+    timestamp: d.timestamp,
+    type: d.type,
+    details: d.details,
+    data_plane_event_details: d.dataPlaneEventDetails,
+  }));
+
+export const marshalClusterEventTypeSchema: z.ZodType = z.object({});
+
+export const marshalClusterInfoSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+    creatorUserName: z.string().optional(),
+    state: z.string().optional(),
+    stateMessage: z.string().optional(),
+    clusterMemoryMb: z.bigint().optional(),
+    clusterCores: z.number().optional(),
+    defaultTags: z.record(z.string(), z.string()).optional(),
+    clusterLogStatus: z.lazy(() => marshalLogSyncStatusSchema).optional(),
+    terminationReason: z.lazy(() => marshalTerminationReasonSchema).optional(),
+    spec: z.lazy(() => marshalClusterInfo_ComputeSpecSchema).optional(),
+    driver: z.lazy(() => marshalSparkInfo_SparkNodeSchema).optional(),
+    executors: z
+      .array(z.lazy(() => marshalSparkInfo_SparkNodeSchema))
+      .optional(),
+    sparkContextId: z.bigint().optional(),
+    jdbcPort: z.number().int().optional(),
+    clusterName: z.string().optional(),
+    sparkVersion: z.string().optional(),
+    sparkConf: z.record(z.string(), z.string()).optional(),
+    awsAttributes: z.lazy(() => marshalAwsAttributesSchema).optional(),
+    azureAttributes: z.lazy(() => marshalAzureAttributesSchema).optional(),
+    gcpAttributes: z.lazy(() => marshalGcpAttributesSchema).optional(),
+    nodeTypeId: z.string().optional(),
+    driverNodeTypeId: z.string().optional(),
+    workerNodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    driverNodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    sshPublicKeys: z.array(z.string()).optional(),
+    customTags: z.record(z.string(), z.string()).optional(),
+    clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
+    sparkEnvVars: z.record(z.string(), z.string()).optional(),
+    autoterminationMinutes: z.number().int().optional(),
+    enableElasticDisk: z.boolean().optional(),
+    initScripts: z.array(z.lazy(() => marshalInitScriptInfoSchema)).optional(),
+    dockerImage: z.lazy(() => marshalDockerImageSchema).optional(),
+    instancePoolId: z.string().optional(),
+    singleUserName: z.string().optional(),
+    policyId: z.string().optional(),
+    enableLocalDiskEncryption: z.boolean().optional(),
+    driverInstancePoolId: z.string().optional(),
+    workloadType: z.lazy(() => marshalWorkloadTypeSchema).optional(),
+    dataSecurityMode: z.string().optional(),
+    runtimeEngine: z.string().optional(),
+    kind: z.string().optional(),
+    useMlRuntime: z.boolean().optional(),
+    isSingleNode: z.boolean().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
+    dependencyMode: z.string().optional(),
+    startTime: z.bigint().optional(),
+    terminatedTime: z.bigint().optional(),
+    lastStateLossTime: z.bigint().optional(),
+    lastRestartedTime: z.bigint().optional(),
+    size: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
+        z.object({
+          $case: z.literal('autoscale'),
+          autoscale: z.lazy(() => marshalAutoScaleSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+    creator_user_name: d.creatorUserName,
+    state: d.state,
+    state_message: d.stateMessage,
+    cluster_memory_mb: d.clusterMemoryMb,
+    cluster_cores: d.clusterCores,
+    default_tags: d.defaultTags,
+    cluster_log_status: d.clusterLogStatus,
+    termination_reason: d.terminationReason,
+    spec: d.spec,
+    driver: d.driver,
+    executors: d.executors,
+    spark_context_id: d.sparkContextId,
+    jdbc_port: d.jdbcPort,
+    cluster_name: d.clusterName,
+    spark_version: d.sparkVersion,
+    spark_conf: d.sparkConf,
+    aws_attributes: d.awsAttributes,
+    azure_attributes: d.azureAttributes,
+    gcp_attributes: d.gcpAttributes,
+    node_type_id: d.nodeTypeId,
+    driver_node_type_id: d.driverNodeTypeId,
+    worker_node_type_flexibility: d.workerNodeTypeFlexibility,
+    driver_node_type_flexibility: d.driverNodeTypeFlexibility,
+    ssh_public_keys: d.sshPublicKeys,
+    custom_tags: d.customTags,
+    cluster_log_conf: d.clusterLogConf,
+    spark_env_vars: d.sparkEnvVars,
+    autotermination_minutes: d.autoterminationMinutes,
+    enable_elastic_disk: d.enableElasticDisk,
+    init_scripts: d.initScripts,
+    docker_image: d.dockerImage,
+    instance_pool_id: d.instancePoolId,
+    single_user_name: d.singleUserName,
+    policy_id: d.policyId,
+    enable_local_disk_encryption: d.enableLocalDiskEncryption,
+    driver_instance_pool_id: d.driverInstancePoolId,
+    workload_type: d.workloadType,
+    data_security_mode: d.dataSecurityMode,
+    runtime_engine: d.runtimeEngine,
+    kind: d.kind,
+    use_ml_runtime: d.useMlRuntime,
+    is_single_node: d.isSingleNode,
+    remote_disk_throughput: d.remoteDiskThroughput,
+    total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
+    dependency_mode: d.dependencyMode,
+    start_time: d.startTime,
+    terminated_time: d.terminatedTime,
+    last_state_loss_time: d.lastStateLossTime,
+    last_restarted_time: d.lastRestartedTime,
+    ...(d.size?.$case === 'numWorkers' && {num_workers: d.size.numWorkers}),
+    ...(d.size?.$case === 'autoscale' && {autoscale: d.size.autoscale}),
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalClusterInfo_ComputeSpecSchema: z.ZodType = z
+  .object({
+    applyPolicyDefaultValues: z.boolean().optional(),
+    clusterName: z.string().optional(),
+    sparkVersion: z.string().optional(),
+    sparkConf: z.record(z.string(), z.string()).optional(),
+    awsAttributes: z.lazy(() => marshalAwsAttributesSchema).optional(),
+    azureAttributes: z.lazy(() => marshalAzureAttributesSchema).optional(),
+    gcpAttributes: z.lazy(() => marshalGcpAttributesSchema).optional(),
+    nodeTypeId: z.string().optional(),
+    driverNodeTypeId: z.string().optional(),
+    workerNodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    driverNodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    sshPublicKeys: z.array(z.string()).optional(),
+    customTags: z.record(z.string(), z.string()).optional(),
+    clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
+    sparkEnvVars: z.record(z.string(), z.string()).optional(),
+    autoterminationMinutes: z.number().int().optional(),
+    enableElasticDisk: z.boolean().optional(),
+    initScripts: z.array(z.lazy(() => marshalInitScriptInfoSchema)).optional(),
+    dockerImage: z.lazy(() => marshalDockerImageSchema).optional(),
+    instancePoolId: z.string().optional(),
+    singleUserName: z.string().optional(),
+    policyId: z.string().optional(),
+    enableLocalDiskEncryption: z.boolean().optional(),
+    driverInstancePoolId: z.string().optional(),
+    workloadType: z.lazy(() => marshalWorkloadTypeSchema).optional(),
+    dataSecurityMode: z.string().optional(),
+    runtimeEngine: z.string().optional(),
+    kind: z.string().optional(),
+    useMlRuntime: z.boolean().optional(),
+    isSingleNode: z.boolean().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
+    dependencyMode: z.string().optional(),
+    size: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
+        z.object({
+          $case: z.literal('autoscale'),
+          autoscale: z.lazy(() => marshalAutoScaleSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    apply_policy_default_values: d.applyPolicyDefaultValues,
+    cluster_name: d.clusterName,
+    spark_version: d.sparkVersion,
+    spark_conf: d.sparkConf,
+    aws_attributes: d.awsAttributes,
+    azure_attributes: d.azureAttributes,
+    gcp_attributes: d.gcpAttributes,
+    node_type_id: d.nodeTypeId,
+    driver_node_type_id: d.driverNodeTypeId,
+    worker_node_type_flexibility: d.workerNodeTypeFlexibility,
+    driver_node_type_flexibility: d.driverNodeTypeFlexibility,
+    ssh_public_keys: d.sshPublicKeys,
+    custom_tags: d.customTags,
+    cluster_log_conf: d.clusterLogConf,
+    spark_env_vars: d.sparkEnvVars,
+    autotermination_minutes: d.autoterminationMinutes,
+    enable_elastic_disk: d.enableElasticDisk,
+    init_scripts: d.initScripts,
+    docker_image: d.dockerImage,
+    instance_pool_id: d.instancePoolId,
+    single_user_name: d.singleUserName,
+    policy_id: d.policyId,
+    enable_local_disk_encryption: d.enableLocalDiskEncryption,
+    driver_instance_pool_id: d.driverInstancePoolId,
+    workload_type: d.workloadType,
+    data_security_mode: d.dataSecurityMode,
+    runtime_engine: d.runtimeEngine,
+    kind: d.kind,
+    use_ml_runtime: d.useMlRuntime,
+    is_single_node: d.isSingleNode,
+    remote_disk_throughput: d.remoteDiskThroughput,
+    total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
+    dependency_mode: d.dependencyMode,
+    ...(d.size?.$case === 'numWorkers' && {num_workers: d.size.numWorkers}),
+    ...(d.size?.$case === 'autoscale' && {autoscale: d.size.autoscale}),
   }));
 
 export const marshalClusterLogConfSchema: z.ZodType = z
@@ -5452,13 +7571,38 @@ export const marshalClusterLogConfSchema: z.ZodType = z
     ...(d.storageInfo?.$case === 'volumes' && {volumes: d.storageInfo.volumes}),
   }));
 
+export const marshalClusterSizeSchema: z.ZodType = z
+  .object({
+    size: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
+        z.object({
+          $case: z.literal('autoscale'),
+          autoscale: z.lazy(() => marshalAutoScaleSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.size?.$case === 'numWorkers' && {num_workers: d.size.numWorkers}),
+    ...(d.size?.$case === 'autoscale' && {autoscale: d.size.autoscale}),
+  }));
+
+export const marshalClusterStateSchema: z.ZodType = z.object({});
+
 export const marshalCreateClusterRequestSchema: z.ZodType = z
   .object({
     applyPolicyDefaultValues: z.boolean().optional(),
     cloneFrom: z.lazy(() => marshalCloneClusterSchema).optional(),
     size: z
       .discriminatedUnion('$case', [
-        z.object({$case: z.literal('numWorkers'), numWorkers: z.number()}),
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
         z.object({
           $case: z.literal('autoscale'),
           autoscale: z.lazy(() => marshalAutoScaleSchema),
@@ -5483,7 +7627,7 @@ export const marshalCreateClusterRequestSchema: z.ZodType = z
     customTags: z.record(z.string(), z.string()).optional(),
     clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
     sparkEnvVars: z.record(z.string(), z.string()).optional(),
-    autoterminationMinutes: z.number().optional(),
+    autoterminationMinutes: z.number().int().optional(),
     enableElasticDisk: z.boolean().optional(),
     initScripts: z.array(z.lazy(() => marshalInitScriptInfoSchema)).optional(),
     dockerImage: z.lazy(() => marshalDockerImageSchema).optional(),
@@ -5498,8 +7642,8 @@ export const marshalCreateClusterRequestSchema: z.ZodType = z
     kind: z.string().optional(),
     useMlRuntime: z.boolean().optional(),
     isSingleNode: z.boolean().optional(),
-    remoteDiskThroughput: z.number().optional(),
-    totalInitialRemoteDiskSize: z.number().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
     dependencyMode: z.string().optional(),
   })
   .transform(d => ({
@@ -5541,6 +7685,28 @@ export const marshalCreateClusterRequestSchema: z.ZodType = z
     dependency_mode: d.dependencyMode,
   }));
 
+export const marshalCreateClusterResponseSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+  }));
+
+export const marshalDataPlaneEventDetailsSchema: z.ZodType = z
+  .object({
+    eventType: z.string().optional(),
+    timestamp: z.bigint().optional(),
+    hostId: z.string().optional(),
+    executorFailures: z.number().int().optional(),
+  })
+  .transform(d => ({
+    event_type: d.eventType,
+    timestamp: d.timestamp,
+    host_id: d.hostId,
+    executor_failures: d.executorFailures,
+  }));
+
 export const marshalDbfsStorageInfoSchema: z.ZodType = z
   .object({
     destination: z.string().optional(),
@@ -5556,6 +7722,8 @@ export const marshalDeleteClusterRequestSchema: z.ZodType = z
   .transform(d => ({
     cluster_id: d.clusterId,
   }));
+
+export const marshalDeleteClusterResponseSchema: z.ZodType = z.object({});
 
 export const marshalDockerBasicAuthSchema: z.ZodType = z
   .object({
@@ -5592,7 +7760,10 @@ export const marshalEditClusterRequestSchema: z.ZodType = z
     applyPolicyDefaultValues: z.boolean().optional(),
     size: z
       .discriminatedUnion('$case', [
-        z.object({$case: z.literal('numWorkers'), numWorkers: z.number()}),
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
         z.object({
           $case: z.literal('autoscale'),
           autoscale: z.lazy(() => marshalAutoScaleSchema),
@@ -5617,7 +7788,7 @@ export const marshalEditClusterRequestSchema: z.ZodType = z
     customTags: z.record(z.string(), z.string()).optional(),
     clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
     sparkEnvVars: z.record(z.string(), z.string()).optional(),
-    autoterminationMinutes: z.number().optional(),
+    autoterminationMinutes: z.number().int().optional(),
     enableElasticDisk: z.boolean().optional(),
     initScripts: z.array(z.lazy(() => marshalInitScriptInfoSchema)).optional(),
     dockerImage: z.lazy(() => marshalDockerImageSchema).optional(),
@@ -5632,8 +7803,8 @@ export const marshalEditClusterRequestSchema: z.ZodType = z
     kind: z.string().optional(),
     useMlRuntime: z.boolean().optional(),
     isSingleNode: z.boolean().optional(),
-    remoteDiskThroughput: z.number().optional(),
-    totalInitialRemoteDiskSize: z.number().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
     dependencyMode: z.string().optional(),
   })
   .transform(d => ({
@@ -5675,6 +7846,8 @@ export const marshalEditClusterRequestSchema: z.ZodType = z
     dependency_mode: d.dependencyMode,
   }));
 
+export const marshalEditClusterResponseSchema: z.ZodType = z.object({});
+
 export const marshalEnforcePolicyComplianceForClusterRequestSchema: z.ZodType =
   z
     .object({
@@ -5688,15 +7861,188 @@ export const marshalEnforcePolicyComplianceForClusterRequestSchema: z.ZodType =
       enforce_mode: d.enforceMode,
     }));
 
+export const marshalEnforcePolicyComplianceForClusterResponseSchema: z.ZodType =
+  z
+    .object({
+      hasChanges: z.boolean().optional(),
+      changes: z
+        .array(
+          z.lazy(
+            () =>
+              marshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema
+          )
+        )
+        .optional(),
+      enforceResult: z.string().optional(),
+    })
+    .transform(d => ({
+      has_changes: d.hasChanges,
+      changes: d.changes,
+      enforce_result: d.enforceResult,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsSchema: z.ZodType =
+  z
+    .object({
+      clusterName: z.string().optional(),
+      sparkVersion: z.string().optional(),
+      sparkConf: z.record(z.string(), z.string()).optional(),
+      awsAttributes: z.lazy(() => marshalAwsAttributesSchema).optional(),
+      azureAttributes: z.lazy(() => marshalAzureAttributesSchema).optional(),
+      gcpAttributes: z.lazy(() => marshalGcpAttributesSchema).optional(),
+      nodeTypeId: z.string().optional(),
+      driverNodeTypeId: z.string().optional(),
+      workerNodeTypeFlexibility: z
+        .lazy(() => marshalNodeTypeFlexibilitySchema)
+        .optional(),
+      driverNodeTypeFlexibility: z
+        .lazy(() => marshalNodeTypeFlexibilitySchema)
+        .optional(),
+      sshPublicKeys: z.array(z.string()).optional(),
+      customTags: z.record(z.string(), z.string()).optional(),
+      clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
+      sparkEnvVars: z.record(z.string(), z.string()).optional(),
+      autoterminationMinutes: z.number().int().optional(),
+      enableElasticDisk: z.boolean().optional(),
+      initScripts: z
+        .array(z.lazy(() => marshalInitScriptInfoSchema))
+        .optional(),
+      dockerImage: z.lazy(() => marshalDockerImageSchema).optional(),
+      instancePoolId: z.string().optional(),
+      singleUserName: z.string().optional(),
+      policyId: z.string().optional(),
+      enableLocalDiskEncryption: z.boolean().optional(),
+      driverInstancePoolId: z.string().optional(),
+      workloadType: z.lazy(() => marshalWorkloadTypeSchema).optional(),
+      dataSecurityMode: z.string().optional(),
+      runtimeEngine: z.string().optional(),
+      kind: z.string().optional(),
+      useMlRuntime: z.boolean().optional(),
+      isSingleNode: z.boolean().optional(),
+      remoteDiskThroughput: z.number().int().optional(),
+      totalInitialRemoteDiskSize: z.number().int().optional(),
+      dependencyMode: z.string().optional(),
+      size: z
+        .discriminatedUnion('$case', [
+          z.object({
+            $case: z.literal('numWorkers'),
+            numWorkers: z.number().int(),
+          }),
+          z.object({
+            $case: z.literal('autoscale'),
+            autoscale: z.lazy(() => marshalAutoScaleSchema),
+          }),
+        ])
+        .optional(),
+    })
+    .transform(d => ({
+      cluster_name: d.clusterName,
+      spark_version: d.sparkVersion,
+      spark_conf: d.sparkConf,
+      aws_attributes: d.awsAttributes,
+      azure_attributes: d.azureAttributes,
+      gcp_attributes: d.gcpAttributes,
+      node_type_id: d.nodeTypeId,
+      driver_node_type_id: d.driverNodeTypeId,
+      worker_node_type_flexibility: d.workerNodeTypeFlexibility,
+      driver_node_type_flexibility: d.driverNodeTypeFlexibility,
+      ssh_public_keys: d.sshPublicKeys,
+      custom_tags: d.customTags,
+      cluster_log_conf: d.clusterLogConf,
+      spark_env_vars: d.sparkEnvVars,
+      autotermination_minutes: d.autoterminationMinutes,
+      enable_elastic_disk: d.enableElasticDisk,
+      init_scripts: d.initScripts,
+      docker_image: d.dockerImage,
+      instance_pool_id: d.instancePoolId,
+      single_user_name: d.singleUserName,
+      policy_id: d.policyId,
+      enable_local_disk_encryption: d.enableLocalDiskEncryption,
+      driver_instance_pool_id: d.driverInstancePoolId,
+      workload_type: d.workloadType,
+      data_security_mode: d.dataSecurityMode,
+      runtime_engine: d.runtimeEngine,
+      kind: d.kind,
+      use_ml_runtime: d.useMlRuntime,
+      is_single_node: d.isSingleNode,
+      remote_disk_throughput: d.remoteDiskThroughput,
+      total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
+      dependency_mode: d.dependencyMode,
+      ...(d.size?.$case === 'numWorkers' && {num_workers: d.size.numWorkers}),
+      ...(d.size?.$case === 'autoscale' && {autoscale: d.size.autoscale}),
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema: z.ZodType =
+  z
+    .object({
+      field: z.string().optional(),
+      previousValue: z.string().optional(),
+      newValue: z.string().optional(),
+    })
+    .transform(d => ({
+      field: d.field,
+      previous_value: d.previousValue,
+      new_value: d.newValue,
+    }));
+
+export const marshalEventDetailsSchema: z.ZodType = z
+  .object({
+    currentNumWorkers: z.number().int().optional(),
+    targetNumWorkers: z.number().int().optional(),
+    previousAttributes: z.lazy(() => marshalClusterAttributesSchema).optional(),
+    attributes: z.lazy(() => marshalClusterAttributesSchema).optional(),
+    previousClusterSize: z.lazy(() => marshalClusterSizeSchema).optional(),
+    clusterSize: z.lazy(() => marshalClusterSizeSchema).optional(),
+    cause: z.string().optional(),
+    reason: z.lazy(() => marshalTerminationReasonSchema).optional(),
+    user: z.string().optional(),
+    previousDiskSize: z.bigint().optional(),
+    diskSize: z.bigint().optional(),
+    freeSpace: z.bigint().optional(),
+    instanceId: z.string().optional(),
+    didNotExpandReason: z.string().optional(),
+    driverStateMessage: z.string().optional(),
+    jobRunName: z.string().optional(),
+    initScripts: z.lazy(() => marshalInitScriptEventDetailsSchema).optional(),
+    enableTerminationForNodeBlocklisted: z.boolean().optional(),
+    currentNumVcpus: z.number().int().optional(),
+    targetNumVcpus: z.number().int().optional(),
+  })
+  .transform(d => ({
+    current_num_workers: d.currentNumWorkers,
+    target_num_workers: d.targetNumWorkers,
+    previous_attributes: d.previousAttributes,
+    attributes: d.attributes,
+    previous_cluster_size: d.previousClusterSize,
+    cluster_size: d.clusterSize,
+    cause: d.cause,
+    reason: d.reason,
+    user: d.user,
+    previous_disk_size: d.previousDiskSize,
+    disk_size: d.diskSize,
+    free_space: d.freeSpace,
+    instance_id: d.instanceId,
+    did_not_expand_reason: d.didNotExpandReason,
+    driver_state_message: d.driverStateMessage,
+    job_run_name: d.jobRunName,
+    init_scripts: d.initScripts,
+    enable_termination_for_node_blocklisted:
+      d.enableTerminationForNodeBlocklisted,
+    current_num_vcpus: d.currentNumVcpus,
+    target_num_vcpus: d.targetNumVcpus,
+  }));
+
 export const marshalGcpAttributesSchema: z.ZodType = z
   .object({
     usePreemptibleExecutors: z.boolean().optional(),
     googleServiceAccount: z.string().optional(),
-    bootDiskSize: z.number().optional(),
+    bootDiskSize: z.number().int().optional(),
     availability: z.string().optional(),
     zoneId: z.string().optional(),
-    localSsdCount: z.number().optional(),
-    firstOnDemand: z.number().optional(),
+    localSsdCount: z.number().int().optional(),
+    firstOnDemand: z.number().int().optional(),
     confidentialComputeType: z.string().optional(),
   })
   .transform(d => ({
@@ -5717,6 +8063,149 @@ export const marshalGcsStorageInfoSchema: z.ZodType = z
   .transform(d => ({
     destination: d.destination,
   }));
+
+export const marshalGetClusterRequestSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+  }));
+
+export const marshalGetEventsResponseSchema: z.ZodType = z
+  .object({
+    events: z.array(z.lazy(() => marshalClusterEventSchema)).optional(),
+    nextPage: z.lazy(() => marshalListEventsRequestSchema).optional(),
+    totalCount: z.bigint().optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    events: d.events,
+    next_page: d.nextPage,
+    total_count: d.totalCount,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
+export const marshalGetPolicyComplianceForClusterRequestSchema: z.ZodType = z
+  .object({
+    clusterId: z.string().optional(),
+  })
+  .transform(d => ({
+    cluster_id: d.clusterId,
+  }));
+
+export const marshalGetPolicyComplianceForClusterResponseSchema: z.ZodType = z
+  .object({
+    isCompliant: z.boolean().optional(),
+    violations: z.record(z.string(), z.string()).optional(),
+    pendingEnforcement: z
+      .lazy(() => marshalPendingEnforcementSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    is_compliant: d.isCompliant,
+    violations: d.violations,
+    pending_enforcement: d.pendingEnforcement,
+  }));
+
+export const marshalGetSparkVersionsRequestSchema: z.ZodType = z.object({});
+
+export const marshalGetSparkVersionsResponseSchema: z.ZodType = z
+  .object({
+    versions: z.array(z.lazy(() => marshalSparkVersionSchema)).optional(),
+  })
+  .transform(d => ({
+    versions: d.versions,
+  }));
+
+export const marshalInitScriptEventDetailsSchema: z.ZodType = z
+  .object({
+    reportedForNode: z.string().optional(),
+    global: z
+      .array(
+        z.lazy(
+          () =>
+            marshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema
+        )
+      )
+      .optional(),
+    cluster: z
+      .array(
+        z.lazy(
+          () =>
+            marshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema
+        )
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    reported_for_node: d.reportedForNode,
+    global: d.global,
+    cluster: d.cluster,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema: z.ZodType =
+  z
+    .object({
+      storageInfo: z
+        .discriminatedUnion('$case', [
+          z.object({
+            $case: z.literal('dbfs'),
+            dbfs: z.lazy(() => marshalDbfsStorageInfoSchema),
+          }),
+          z.object({
+            $case: z.literal('s3'),
+            s3: z.lazy(() => marshalS3StorageInfoSchema),
+          }),
+          z.object({
+            $case: z.literal('file'),
+            file: z.lazy(() => marshalLocalFileInfoSchema),
+          }),
+          z.object({
+            $case: z.literal('gcs'),
+            gcs: z.lazy(() => marshalGcsStorageInfoSchema),
+          }),
+          z.object({
+            $case: z.literal('abfss'),
+            abfss: z.lazy(() => marshalAdlsgen2InfoSchema),
+          }),
+          z.object({
+            $case: z.literal('workspace'),
+            workspace: z.lazy(() => marshalWorkspaceStorageInfoSchema),
+          }),
+          z.object({
+            $case: z.literal('volumes'),
+            volumes: z.lazy(() => marshalVolumesStorageInfoSchema),
+          }),
+        ])
+        .optional(),
+      status: z.string().optional(),
+      executionDurationSeconds: z.number().int().optional(),
+      errorMessage: z.string().optional(),
+      stderr: z.string().optional(),
+    })
+    .transform(d => ({
+      ...(d.storageInfo?.$case === 'dbfs' && {dbfs: d.storageInfo.dbfs}),
+      ...(d.storageInfo?.$case === 's3' && {s3: d.storageInfo.s3}),
+      ...(d.storageInfo?.$case === 'file' && {file: d.storageInfo.file}),
+      ...(d.storageInfo?.$case === 'gcs' && {gcs: d.storageInfo.gcs}),
+      ...(d.storageInfo?.$case === 'abfss' && {abfss: d.storageInfo.abfss}),
+      ...(d.storageInfo?.$case === 'workspace' && {
+        workspace: d.storageInfo.workspace,
+      }),
+      ...(d.storageInfo?.$case === 'volumes' && {
+        volumes: d.storageInfo.volumes,
+      }),
+      status: d.status,
+      execution_duration_seconds: d.executionDurationSeconds,
+      error_message: d.errorMessage,
+      stderr: d.stderr,
+    }));
+
+export const marshalInitScriptExecutionDetailsSchema: z.ZodType = z.object({});
 
 export const marshalInitScriptInfoSchema: z.ZodType = z
   .object({
@@ -5765,6 +8254,64 @@ export const marshalInitScriptInfoSchema: z.ZodType = z
     ...(d.storageInfo?.$case === 'volumes' && {volumes: d.storageInfo.volumes}),
   }));
 
+export const marshalListAvailableZonesRequestSchema: z.ZodType = z.object({});
+
+export const marshalListAvailableZonesResponseSchema: z.ZodType = z
+  .object({
+    zones: z.array(z.string()).optional(),
+    defaultZone: z.string().optional(),
+  })
+  .transform(d => ({
+    zones: d.zones,
+    default_zone: d.defaultZone,
+  }));
+
+export const marshalListClusterComplianceForPolicyRequestSchema: z.ZodType = z
+  .object({
+    policyId: z.string().optional(),
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    policy_id: d.policyId,
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListClusterComplianceForPolicyResponseSchema: z.ZodType = z
+  .object({
+    clusters: z.array(z.lazy(() => marshalClusterComplianceSchema)).optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clusters: d.clusters,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
+export const marshalListClustersRequestSchema: z.ZodType = z
+  .object({
+    pageToken: z.string().optional(),
+    pageSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    page_token: d.pageToken,
+    page_size: d.pageSize,
+  }));
+
+export const marshalListClustersResponseSchema: z.ZodType = z
+  .object({
+    clusters: z.array(z.lazy(() => marshalClusterInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+    prevPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    clusters: d.clusters,
+    next_page_token: d.nextPageToken,
+    prev_page_token: d.prevPageToken,
+  }));
+
 export const marshalListEventsRequestSchema: z.ZodType = z
   .object({
     clusterId: z.string().optional(),
@@ -5775,7 +8322,7 @@ export const marshalListEventsRequestSchema: z.ZodType = z
     offset: z.bigint().optional(),
     limit: z.bigint().optional(),
     pageToken: z.string().optional(),
-    pageSize: z.number().optional(),
+    pageSize: z.number().int().optional(),
   })
   .transform(d => ({
     cluster_id: d.clusterId,
@@ -5787,6 +8334,16 @@ export const marshalListEventsRequestSchema: z.ZodType = z
     limit: d.limit,
     page_token: d.pageToken,
     page_size: d.pageSize,
+  }));
+
+export const marshalListNodeTypesRequestSchema: z.ZodType = z.object({});
+
+export const marshalListNodeTypesResponseSchema: z.ZodType = z
+  .object({
+    nodeTypes: z.array(z.lazy(() => marshalNodeTypeSchema)).optional(),
+  })
+  .transform(d => ({
+    node_types: d.nodeTypes,
   }));
 
 export const marshalLocalFileInfoSchema: z.ZodType = z
@@ -5807,6 +8364,78 @@ export const marshalLogAnalyticsInfoSchema: z.ZodType = z
     log_analytics_primary_key: d.logAnalyticsPrimaryKey,
   }));
 
+export const marshalLogSyncStatusSchema: z.ZodType = z
+  .object({
+    lastAttempted: z.bigint().optional(),
+    lastException: z.string().optional(),
+  })
+  .transform(d => ({
+    last_attempted: d.lastAttempted,
+    last_exception: d.lastException,
+  }));
+
+export const marshalNodeInstanceTypeSchema: z.ZodType = z
+  .object({
+    instanceTypeId: z.string().optional(),
+    localDisks: z.number().int().optional(),
+    localDiskSizeGb: z.number().int().optional(),
+    localNvmeDiskSizeGb: z.number().int().optional(),
+    localNvmeDisks: z.number().int().optional(),
+  })
+  .transform(d => ({
+    instance_type_id: d.instanceTypeId,
+    local_disks: d.localDisks,
+    local_disk_size_gb: d.localDiskSizeGb,
+    local_nvme_disk_size_gb: d.localNvmeDiskSizeGb,
+    local_nvme_disks: d.localNvmeDisks,
+  }));
+
+export const marshalNodeTypeSchema: z.ZodType = z
+  .object({
+    nodeTypeId: z.string().optional(),
+    memoryMb: z.number().int().optional(),
+    numCores: z.number().optional(),
+    description: z.string().optional(),
+    instanceTypeId: z.string().optional(),
+    isDeprecated: z.boolean().optional(),
+    category: z.string().optional(),
+    supportEbsVolumes: z.boolean().optional(),
+    supportClusterTags: z.boolean().optional(),
+    numGpus: z.number().int().optional(),
+    nodeInstanceType: z.lazy(() => marshalNodeInstanceTypeSchema).optional(),
+    isHidden: z.boolean().optional(),
+    supportPortForwarding: z.boolean().optional(),
+    displayOrder: z.number().int().optional(),
+    isIoCacheEnabled: z.boolean().optional(),
+    nodeInfo: z.lazy(() => marshalCloudProviderNodeInfoSchema).optional(),
+    photonWorkerCapable: z.boolean().optional(),
+    photonDriverCapable: z.boolean().optional(),
+    isEncryptedInTransit: z.boolean().optional(),
+    isGraviton: z.boolean().optional(),
+  })
+  .transform(d => ({
+    node_type_id: d.nodeTypeId,
+    memory_mb: d.memoryMb,
+    num_cores: d.numCores,
+    description: d.description,
+    instance_type_id: d.instanceTypeId,
+    is_deprecated: d.isDeprecated,
+    category: d.category,
+    support_ebs_volumes: d.supportEbsVolumes,
+    support_cluster_tags: d.supportClusterTags,
+    num_gpus: d.numGpus,
+    node_instance_type: d.nodeInstanceType,
+    is_hidden: d.isHidden,
+    support_port_forwarding: d.supportPortForwarding,
+    display_order: d.displayOrder,
+    is_io_cache_enabled: d.isIoCacheEnabled,
+    node_info: d.nodeInfo,
+    photon_worker_capable: d.photonWorkerCapable,
+    photon_driver_capable: d.photonDriverCapable,
+    is_encrypted_in_transit: d.isEncryptedInTransit,
+    is_graviton: d.isGraviton,
+  }));
+
 export const marshalNodeTypeFlexibilitySchema: z.ZodType = z
   .object({
     alternateNodeTypeIds: z.array(z.string()).optional(),
@@ -5817,6 +8446,37 @@ export const marshalNodeTypeFlexibilitySchema: z.ZodType = z
     aws_context_id: d.awsContextId,
   }));
 
+export const marshalPendingEnforcementSchema: z.ZodType = z
+  .object({
+    targetSpec: z
+      .lazy(
+        () =>
+          marshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsSchema
+      )
+      .optional(),
+    initiateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => d.toString())
+      .optional(),
+    enforcementStatus: z.string().optional(),
+    targetChanges: z
+      .array(
+        z.lazy(
+          () =>
+            marshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema
+        )
+      )
+      .optional(),
+    initiatorUser: z.string().optional(),
+  })
+  .transform(d => ({
+    target_spec: d.targetSpec,
+    initiate_time: d.initiateTime,
+    enforcement_status: d.enforcementStatus,
+    target_changes: d.targetChanges,
+    initiator_user: d.initiatorUser,
+  }));
+
 export const marshalPermanentDeleteClusterRequestSchema: z.ZodType = z
   .object({
     clusterId: z.string().optional(),
@@ -5824,6 +8484,10 @@ export const marshalPermanentDeleteClusterRequestSchema: z.ZodType = z
   .transform(d => ({
     cluster_id: d.clusterId,
   }));
+
+export const marshalPermanentDeleteClusterResponseSchema: z.ZodType = z.object(
+  {}
+);
 
 export const marshalPinClusterRequestSchema: z.ZodType = z
   .object({
@@ -5833,12 +8497,19 @@ export const marshalPinClusterRequestSchema: z.ZodType = z
     cluster_id: d.clusterId,
   }));
 
+export const marshalPinClusterResponseSchema: z.ZodType = z.object({});
+
+export const marshalResizeCauseSchema: z.ZodType = z.object({});
+
 export const marshalResizeClusterRequestSchema: z.ZodType = z
   .object({
     clusterId: z.string().optional(),
     size: z
       .discriminatedUnion('$case', [
-        z.object({$case: z.literal('numWorkers'), numWorkers: z.number()}),
+        z.object({
+          $case: z.literal('numWorkers'),
+          numWorkers: z.number().int(),
+        }),
         z.object({
           $case: z.literal('autoscale'),
           autoscale: z.lazy(() => marshalAutoScaleSchema),
@@ -5852,6 +8523,8 @@ export const marshalResizeClusterRequestSchema: z.ZodType = z
     ...(d.size?.$case === 'autoscale' && {autoscale: d.size.autoscale}),
   }));
 
+export const marshalResizeClusterResponseSchema: z.ZodType = z.object({});
+
 export const marshalRestartClusterRequestSchema: z.ZodType = z
   .object({
     clusterId: z.string().optional(),
@@ -5861,6 +8534,8 @@ export const marshalRestartClusterRequestSchema: z.ZodType = z
     cluster_id: d.clusterId,
     restart_user: d.restartUser,
   }));
+
+export const marshalRestartClusterResponseSchema: z.ZodType = z.object({});
 
 export const marshalS3StorageInfoSchema: z.ZodType = z
   .object({
@@ -5882,12 +8557,71 @@ export const marshalS3StorageInfoSchema: z.ZodType = z
     canned_acl: d.cannedAcl,
   }));
 
+export const marshalSparkInfoSchema: z.ZodType = z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSparkInfo_SparkNodeSchema: z.ZodType = z
+  .object({
+    privateIp: z.string().optional(),
+    publicDns: z.string().optional(),
+    nodeId: z.string().optional(),
+    instanceId: z.string().optional(),
+    startTimestamp: z.bigint().optional(),
+    nodeAwsAttributes: z
+      .lazy(() => marshalSparkInfo_SparkNode_SparkNodeAwsAttributesSchema)
+      .optional(),
+    hostPrivateIp: z.string().optional(),
+  })
+  .transform(d => ({
+    private_ip: d.privateIp,
+    public_dns: d.publicDns,
+    node_id: d.nodeId,
+    instance_id: d.instanceId,
+    start_timestamp: d.startTimestamp,
+    node_aws_attributes: d.nodeAwsAttributes,
+    host_private_ip: d.hostPrivateIp,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSparkInfo_SparkNode_SparkNodeAwsAttributesSchema: z.ZodType =
+  z
+    .object({
+      isSpot: z.boolean().optional(),
+    })
+    .transform(d => ({
+      is_spot: d.isSpot,
+    }));
+
+export const marshalSparkVersionSchema: z.ZodType = z
+  .object({
+    key: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    key: d.key,
+    name: d.name,
+  }));
+
 export const marshalStartClusterRequestSchema: z.ZodType = z
   .object({
     clusterId: z.string().optional(),
   })
   .transform(d => ({
     cluster_id: d.clusterId,
+  }));
+
+export const marshalStartClusterResponseSchema: z.ZodType = z.object({});
+
+export const marshalTerminationReasonSchema: z.ZodType = z
+  .object({
+    code: z.string().optional(),
+    type: z.string().optional(),
+    parameters: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    code: d.code,
+    type: d.type,
+    parameters: d.parameters,
   }));
 
 export const marshalUnpinClusterRequestSchema: z.ZodType = z
@@ -5897,6 +8631,8 @@ export const marshalUnpinClusterRequestSchema: z.ZodType = z
   .transform(d => ({
     cluster_id: d.clusterId,
   }));
+
+export const marshalUnpinClusterResponseSchema: z.ZodType = z.object({});
 
 export const marshalUpdateClusterRequestSchema: z.ZodType = z
   .object({
@@ -5921,7 +8657,10 @@ export const marshalUpdateClusterRequest_UpdateClusterResourceSchema: z.ZodType 
     .object({
       size: z
         .discriminatedUnion('$case', [
-          z.object({$case: z.literal('numWorkers'), numWorkers: z.number()}),
+          z.object({
+            $case: z.literal('numWorkers'),
+            numWorkers: z.number().int(),
+          }),
           z.object({
             $case: z.literal('autoscale'),
             autoscale: z.lazy(() => marshalAutoScaleSchema),
@@ -5946,7 +8685,7 @@ export const marshalUpdateClusterRequest_UpdateClusterResourceSchema: z.ZodType 
       customTags: z.record(z.string(), z.string()).optional(),
       clusterLogConf: z.lazy(() => marshalClusterLogConfSchema).optional(),
       sparkEnvVars: z.record(z.string(), z.string()).optional(),
-      autoterminationMinutes: z.number().optional(),
+      autoterminationMinutes: z.number().int().optional(),
       enableElasticDisk: z.boolean().optional(),
       initScripts: z
         .array(z.lazy(() => marshalInitScriptInfoSchema))
@@ -5963,8 +8702,8 @@ export const marshalUpdateClusterRequest_UpdateClusterResourceSchema: z.ZodType 
       kind: z.string().optional(),
       useMlRuntime: z.boolean().optional(),
       isSingleNode: z.boolean().optional(),
-      remoteDiskThroughput: z.number().optional(),
-      totalInitialRemoteDiskSize: z.number().optional(),
+      remoteDiskThroughput: z.number().int().optional(),
+      totalInitialRemoteDiskSize: z.number().int().optional(),
       dependencyMode: z.string().optional(),
     })
     .transform(d => ({
@@ -6003,6 +8742,8 @@ export const marshalUpdateClusterRequest_UpdateClusterResourceSchema: z.ZodType 
       total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
       dependency_mode: d.dependencyMode,
     }));
+
+export const marshalUpdateClusterResponseSchema: z.ZodType = z.object({});
 
 export const marshalVolumesStorageInfoSchema: z.ZodType = z
   .object({
@@ -6210,4 +8951,1075 @@ const workloadTypeFieldMaskSchema: FieldMaskSchema = {
 const workloadType_ClientsTypesFieldMaskSchema: FieldMaskSchema = {
   jobs: {wire: 'jobs'},
   notebooks: {wire: 'notebooks'},
+};
+
+// Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
+// path that names no field. The path * replaces the whole message.
+function fieldMaskFromWire<T>(
+  wire: string,
+  schema: FieldMaskSchema
+): FieldMask<T> {
+  const paths: string[] = [];
+  for (const wirePath of wire === '' ? [] : wire.split(',')) {
+    if (wirePath === '*') {
+      paths.push(wirePath);
+      continue;
+    }
+    const names: string[] = [];
+    let current: FieldMaskSchema = schema;
+    for (const segment of wirePath.split('.')) {
+      const entry = Object.entries(current).find(
+        ([, field]) => field.wire === segment
+      );
+      if (entry === undefined) {
+        throw new Error(`Unknown field path "${wirePath}"`);
+      }
+      names.push(entry[0]);
+      current = entry[1].children?.() ?? {};
+    }
+    paths.push(names.join('.'));
+  }
+  return FieldMask.build<T>(paths, schema);
+}
+
+/** Converts Adlsgen2Info messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Adlsgen2Info = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Adlsgen2Info): string =>
+    jsonBigint.stringify(marshalAdlsgen2InfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Adlsgen2Info =>
+    unmarshalAdlsgen2InfoSchema.parse(parseJson(json)),
+};
+
+/** Converts AutoScale messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AutoScale = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AutoScale): string =>
+    jsonBigint.stringify(marshalAutoScaleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AutoScale =>
+    unmarshalAutoScaleSchema.parse(parseJson(json)),
+};
+
+/** Converts AwsAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AwsAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AwsAttributes): string =>
+    jsonBigint.stringify(marshalAwsAttributesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AwsAttributes =>
+    unmarshalAwsAttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts AzureAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureAttributes): string =>
+    jsonBigint.stringify(marshalAzureAttributesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureAttributes =>
+    unmarshalAzureAttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts CancelPendingClusterEnforcementRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelPendingClusterEnforcementRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelPendingClusterEnforcementRequest): string =>
+    jsonBigint.stringify(
+      marshalCancelPendingClusterEnforcementRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CancelPendingClusterEnforcementRequest =>
+    unmarshalCancelPendingClusterEnforcementRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CancelPendingClusterEnforcementResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelPendingClusterEnforcementResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelPendingClusterEnforcementResponse): string =>
+    jsonBigint.stringify(
+      marshalCancelPendingClusterEnforcementResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CancelPendingClusterEnforcementResponse =>
+    unmarshalCancelPendingClusterEnforcementResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ChangeClusterOwnerRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ChangeClusterOwnerRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ChangeClusterOwnerRequest): string =>
+    jsonBigint.stringify(marshalChangeClusterOwnerRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ChangeClusterOwnerRequest =>
+    unmarshalChangeClusterOwnerRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ChangeClusterOwnerResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ChangeClusterOwnerResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ChangeClusterOwnerResponse): string =>
+    jsonBigint.stringify(
+      marshalChangeClusterOwnerResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ChangeClusterOwnerResponse =>
+    unmarshalChangeClusterOwnerResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CloneCluster messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CloneCluster = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CloneCluster): string =>
+    jsonBigint.stringify(marshalCloneClusterSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CloneCluster =>
+    unmarshalCloneClusterSchema.parse(parseJson(json)),
+};
+
+/** Converts CloudProviderNodeInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CloudProviderNodeInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CloudProviderNodeInfo): string =>
+    jsonBigint.stringify(marshalCloudProviderNodeInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CloudProviderNodeInfo =>
+    unmarshalCloudProviderNodeInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterAttributes): string =>
+    jsonBigint.stringify(marshalClusterAttributesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterAttributes =>
+    unmarshalClusterAttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterCompliance messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterCompliance = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterCompliance): string =>
+    jsonBigint.stringify(marshalClusterComplianceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterCompliance =>
+    unmarshalClusterComplianceSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterEvent messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterEvent = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterEvent): string =>
+    jsonBigint.stringify(marshalClusterEventSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterEvent =>
+    unmarshalClusterEventSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterEventType messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterEventType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterEventType): string =>
+    jsonBigint.stringify(marshalClusterEventTypeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterEventType =>
+    unmarshalClusterEventTypeSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterInfo): string =>
+    jsonBigint.stringify(marshalClusterInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterInfo =>
+    unmarshalClusterInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterInfo_ComputeSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterInfo_ComputeSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterInfo_ComputeSpec): string =>
+    jsonBigint.stringify(marshalClusterInfo_ComputeSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterInfo_ComputeSpec =>
+    unmarshalClusterInfo_ComputeSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterLogConf messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterLogConf = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterLogConf): string =>
+    jsonBigint.stringify(marshalClusterLogConfSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterLogConf =>
+    unmarshalClusterLogConfSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterSize messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterSize = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterSize): string =>
+    jsonBigint.stringify(marshalClusterSizeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterSize =>
+    unmarshalClusterSizeSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterState messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterState = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterState): string =>
+    jsonBigint.stringify(marshalClusterStateSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterState =>
+    unmarshalClusterStateSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateClusterRequest): string =>
+    jsonBigint.stringify(marshalCreateClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateClusterRequest =>
+    unmarshalCreateClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateClusterResponse): string =>
+    jsonBigint.stringify(marshalCreateClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateClusterResponse =>
+    unmarshalCreateClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DataPlaneEventDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DataPlaneEventDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DataPlaneEventDetails): string =>
+    jsonBigint.stringify(marshalDataPlaneEventDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DataPlaneEventDetails =>
+    unmarshalDataPlaneEventDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts DbfsStorageInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DbfsStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DbfsStorageInfo): string =>
+    jsonBigint.stringify(marshalDbfsStorageInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DbfsStorageInfo =>
+    unmarshalDbfsStorageInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteClusterRequest): string =>
+    jsonBigint.stringify(marshalDeleteClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteClusterRequest =>
+    unmarshalDeleteClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteClusterResponse): string =>
+    jsonBigint.stringify(marshalDeleteClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteClusterResponse =>
+    unmarshalDeleteClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DockerBasicAuth messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DockerBasicAuth = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DockerBasicAuth): string =>
+    jsonBigint.stringify(marshalDockerBasicAuthSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DockerBasicAuth =>
+    unmarshalDockerBasicAuthSchema.parse(parseJson(json)),
+};
+
+/** Converts DockerImage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DockerImage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DockerImage): string =>
+    jsonBigint.stringify(marshalDockerImageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DockerImage =>
+    unmarshalDockerImageSchema.parse(parseJson(json)),
+};
+
+/** Converts EditClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditClusterRequest): string =>
+    jsonBigint.stringify(marshalEditClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EditClusterRequest =>
+    unmarshalEditClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts EditClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditClusterResponse): string =>
+    jsonBigint.stringify(marshalEditClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EditClusterResponse =>
+    unmarshalEditClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts EnforcePolicyComplianceForClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnforcePolicyComplianceForClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnforcePolicyComplianceForClusterRequest): string =>
+    jsonBigint.stringify(
+      marshalEnforcePolicyComplianceForClusterRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EnforcePolicyComplianceForClusterRequest =>
+    unmarshalEnforcePolicyComplianceForClusterRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EnforcePolicyComplianceForClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnforcePolicyComplianceForClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EnforcePolicyComplianceForClusterResponse): string =>
+    jsonBigint.stringify(
+      marshalEnforcePolicyComplianceForClusterResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EnforcePolicyComplianceForClusterResponse =>
+    unmarshalEnforcePolicyComplianceForClusterResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EnforcePolicyComplianceForClusterResponse_ClusterSettings messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnforcePolicyComplianceForClusterResponse_ClusterSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EnforcePolicyComplianceForClusterResponse_ClusterSettings
+  ): string =>
+    jsonBigint.stringify(
+      marshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EnforcePolicyComplianceForClusterResponse_ClusterSettings =>
+    unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange
+  ): string =>
+    jsonBigint.stringify(
+      marshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange =>
+    unmarshalEnforcePolicyComplianceForClusterResponse_ClusterSettingsChangeSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts EventDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EventDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EventDetails): string =>
+    jsonBigint.stringify(marshalEventDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EventDetails =>
+    unmarshalEventDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpAttributes): string =>
+    jsonBigint.stringify(marshalGcpAttributesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpAttributes =>
+    unmarshalGcpAttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts GcsStorageInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcsStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcsStorageInfo): string =>
+    jsonBigint.stringify(marshalGcsStorageInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcsStorageInfo =>
+    unmarshalGcsStorageInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts GetClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetClusterRequest): string =>
+    jsonBigint.stringify(marshalGetClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetClusterRequest =>
+    unmarshalGetClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetEventsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetEventsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetEventsResponse): string =>
+    jsonBigint.stringify(marshalGetEventsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetEventsResponse =>
+    unmarshalGetEventsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPolicyComplianceForClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPolicyComplianceForClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPolicyComplianceForClusterRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPolicyComplianceForClusterRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPolicyComplianceForClusterRequest =>
+    unmarshalGetPolicyComplianceForClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPolicyComplianceForClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPolicyComplianceForClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPolicyComplianceForClusterResponse): string =>
+    jsonBigint.stringify(
+      marshalGetPolicyComplianceForClusterResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPolicyComplianceForClusterResponse =>
+    unmarshalGetPolicyComplianceForClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSparkVersionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSparkVersionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSparkVersionsRequest): string =>
+    jsonBigint.stringify(marshalGetSparkVersionsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSparkVersionsRequest =>
+    unmarshalGetSparkVersionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSparkVersionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSparkVersionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSparkVersionsResponse): string =>
+    jsonBigint.stringify(marshalGetSparkVersionsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSparkVersionsResponse =>
+    unmarshalGetSparkVersionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts InitScriptEventDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InitScriptEventDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InitScriptEventDetails): string =>
+    jsonBigint.stringify(marshalInitScriptEventDetailsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InitScriptEventDetails =>
+    unmarshalInitScriptEventDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts InitScriptEventDetails_InitScriptInfoAndExecutionDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InitScriptEventDetails_InitScriptInfoAndExecutionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: InitScriptEventDetails_InitScriptInfoAndExecutionDetails
+  ): string =>
+    jsonBigint.stringify(
+      marshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): InitScriptEventDetails_InitScriptInfoAndExecutionDetails =>
+    unmarshalInitScriptEventDetails_InitScriptInfoAndExecutionDetailsSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts InitScriptExecutionDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InitScriptExecutionDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InitScriptExecutionDetails): string =>
+    jsonBigint.stringify(
+      marshalInitScriptExecutionDetailsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InitScriptExecutionDetails =>
+    unmarshalInitScriptExecutionDetailsSchema.parse(parseJson(json)),
+};
+
+/** Converts InitScriptInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InitScriptInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InitScriptInfo): string =>
+    jsonBigint.stringify(marshalInitScriptInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InitScriptInfo =>
+    unmarshalInitScriptInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAvailableZonesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAvailableZonesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAvailableZonesRequest): string =>
+    jsonBigint.stringify(marshalListAvailableZonesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAvailableZonesRequest =>
+    unmarshalListAvailableZonesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAvailableZonesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAvailableZonesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAvailableZonesResponse): string =>
+    jsonBigint.stringify(
+      marshalListAvailableZonesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAvailableZonesResponse =>
+    unmarshalListAvailableZonesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListClusterComplianceForPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListClusterComplianceForPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListClusterComplianceForPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalListClusterComplianceForPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListClusterComplianceForPolicyRequest =>
+    unmarshalListClusterComplianceForPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListClusterComplianceForPolicyResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListClusterComplianceForPolicyResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListClusterComplianceForPolicyResponse): string =>
+    jsonBigint.stringify(
+      marshalListClusterComplianceForPolicyResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListClusterComplianceForPolicyResponse =>
+    unmarshalListClusterComplianceForPolicyResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListClustersRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListClustersRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListClustersRequest): string =>
+    jsonBigint.stringify(marshalListClustersRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListClustersRequest =>
+    unmarshalListClustersRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListClustersResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListClustersResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListClustersResponse): string =>
+    jsonBigint.stringify(marshalListClustersResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListClustersResponse =>
+    unmarshalListClustersResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListEventsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListEventsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListEventsRequest): string =>
+    jsonBigint.stringify(marshalListEventsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListEventsRequest =>
+    unmarshalListEventsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNodeTypesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNodeTypesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNodeTypesRequest): string =>
+    jsonBigint.stringify(marshalListNodeTypesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNodeTypesRequest =>
+    unmarshalListNodeTypesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListNodeTypesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListNodeTypesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListNodeTypesResponse): string =>
+    jsonBigint.stringify(marshalListNodeTypesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListNodeTypesResponse =>
+    unmarshalListNodeTypesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts LocalFileInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LocalFileInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LocalFileInfo): string =>
+    jsonBigint.stringify(marshalLocalFileInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LocalFileInfo =>
+    unmarshalLocalFileInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts LogAnalyticsInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogAnalyticsInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogAnalyticsInfo): string =>
+    jsonBigint.stringify(marshalLogAnalyticsInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LogAnalyticsInfo =>
+    unmarshalLogAnalyticsInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts LogSyncStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LogSyncStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LogSyncStatus): string =>
+    jsonBigint.stringify(marshalLogSyncStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LogSyncStatus =>
+    unmarshalLogSyncStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts NodeInstanceType messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NodeInstanceType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NodeInstanceType): string =>
+    jsonBigint.stringify(marshalNodeInstanceTypeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NodeInstanceType =>
+    unmarshalNodeInstanceTypeSchema.parse(parseJson(json)),
+};
+
+/** Converts NodeType messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NodeType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NodeType): string =>
+    jsonBigint.stringify(marshalNodeTypeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NodeType =>
+    unmarshalNodeTypeSchema.parse(parseJson(json)),
+};
+
+/** Converts NodeTypeFlexibility messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NodeTypeFlexibility = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NodeTypeFlexibility): string =>
+    jsonBigint.stringify(marshalNodeTypeFlexibilitySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NodeTypeFlexibility =>
+    unmarshalNodeTypeFlexibilitySchema.parse(parseJson(json)),
+};
+
+/** Converts PendingEnforcement messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PendingEnforcement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PendingEnforcement): string =>
+    jsonBigint.stringify(marshalPendingEnforcementSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PendingEnforcement =>
+    unmarshalPendingEnforcementSchema.parse(parseJson(json)),
+};
+
+/** Converts PermanentDeleteClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PermanentDeleteClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PermanentDeleteClusterRequest): string =>
+    jsonBigint.stringify(
+      marshalPermanentDeleteClusterRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PermanentDeleteClusterRequest =>
+    unmarshalPermanentDeleteClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts PermanentDeleteClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PermanentDeleteClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PermanentDeleteClusterResponse): string =>
+    jsonBigint.stringify(
+      marshalPermanentDeleteClusterResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PermanentDeleteClusterResponse =>
+    unmarshalPermanentDeleteClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts PinClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PinClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PinClusterRequest): string =>
+    jsonBigint.stringify(marshalPinClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PinClusterRequest =>
+    unmarshalPinClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts PinClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PinClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PinClusterResponse): string =>
+    jsonBigint.stringify(marshalPinClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PinClusterResponse =>
+    unmarshalPinClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ResizeCause messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResizeCause = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResizeCause): string =>
+    jsonBigint.stringify(marshalResizeCauseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResizeCause =>
+    unmarshalResizeCauseSchema.parse(parseJson(json)),
+};
+
+/** Converts ResizeClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResizeClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResizeClusterRequest): string =>
+    jsonBigint.stringify(marshalResizeClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResizeClusterRequest =>
+    unmarshalResizeClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ResizeClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ResizeClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ResizeClusterResponse): string =>
+    jsonBigint.stringify(marshalResizeClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ResizeClusterResponse =>
+    unmarshalResizeClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts RestartClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestartClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestartClusterRequest): string =>
+    jsonBigint.stringify(marshalRestartClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RestartClusterRequest =>
+    unmarshalRestartClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RestartClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestartClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestartClusterResponse): string =>
+    jsonBigint.stringify(marshalRestartClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RestartClusterResponse =>
+    unmarshalRestartClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts S3StorageInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const S3StorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: S3StorageInfo): string =>
+    jsonBigint.stringify(marshalS3StorageInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): S3StorageInfo =>
+    unmarshalS3StorageInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts SparkInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparkInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparkInfo): string =>
+    jsonBigint.stringify(marshalSparkInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SparkInfo =>
+    unmarshalSparkInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts SparkInfo_SparkNode messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparkInfo_SparkNode = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparkInfo_SparkNode): string =>
+    jsonBigint.stringify(marshalSparkInfo_SparkNodeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SparkInfo_SparkNode =>
+    unmarshalSparkInfo_SparkNodeSchema.parse(parseJson(json)),
+};
+
+/** Converts SparkInfo_SparkNode_SparkNodeAwsAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparkInfo_SparkNode_SparkNodeAwsAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparkInfo_SparkNode_SparkNodeAwsAttributes): string =>
+    jsonBigint.stringify(
+      marshalSparkInfo_SparkNode_SparkNodeAwsAttributesSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SparkInfo_SparkNode_SparkNodeAwsAttributes =>
+    unmarshalSparkInfo_SparkNode_SparkNodeAwsAttributesSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts SparkVersion messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SparkVersion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SparkVersion): string =>
+    jsonBigint.stringify(marshalSparkVersionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SparkVersion =>
+    unmarshalSparkVersionSchema.parse(parseJson(json)),
+};
+
+/** Converts StartClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartClusterRequest): string =>
+    jsonBigint.stringify(marshalStartClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StartClusterRequest =>
+    unmarshalStartClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts StartClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StartClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StartClusterResponse): string =>
+    jsonBigint.stringify(marshalStartClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StartClusterResponse =>
+    unmarshalStartClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts TerminationReason messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TerminationReason = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TerminationReason): string =>
+    jsonBigint.stringify(marshalTerminationReasonSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TerminationReason =>
+    unmarshalTerminationReasonSchema.parse(parseJson(json)),
+};
+
+/** Converts UnpinClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UnpinClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UnpinClusterRequest): string =>
+    jsonBigint.stringify(marshalUnpinClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UnpinClusterRequest =>
+    unmarshalUnpinClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UnpinClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UnpinClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UnpinClusterResponse): string =>
+    jsonBigint.stringify(marshalUnpinClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UnpinClusterResponse =>
+    unmarshalUnpinClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateClusterRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateClusterRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateClusterRequest): string =>
+    jsonBigint.stringify(marshalUpdateClusterRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateClusterRequest =>
+    unmarshalUpdateClusterRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateClusterRequest_UpdateClusterResource messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateClusterRequest_UpdateClusterResource = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateClusterRequest_UpdateClusterResource): string =>
+    jsonBigint.stringify(
+      marshalUpdateClusterRequest_UpdateClusterResourceSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateClusterRequest_UpdateClusterResource =>
+    unmarshalUpdateClusterRequest_UpdateClusterResourceSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts UpdateClusterResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateClusterResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateClusterResponse): string =>
+    jsonBigint.stringify(marshalUpdateClusterResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateClusterResponse =>
+    unmarshalUpdateClusterResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts VolumesStorageInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const VolumesStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: VolumesStorageInfo): string =>
+    jsonBigint.stringify(marshalVolumesStorageInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): VolumesStorageInfo =>
+    unmarshalVolumesStorageInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts WorkloadType messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkloadType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkloadType): string =>
+    jsonBigint.stringify(marshalWorkloadTypeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WorkloadType =>
+    unmarshalWorkloadTypeSchema.parse(parseJson(json)),
+};
+
+/** Converts WorkloadType_ClientsTypes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkloadType_ClientsTypes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkloadType_ClientsTypes): string =>
+    jsonBigint.stringify(marshalWorkloadType_ClientsTypesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WorkloadType_ClientsTypes =>
+    unmarshalWorkloadType_ClientsTypesSchema.parse(parseJson(json)),
+};
+
+/** Converts WorkspaceStorageInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceStorageInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceStorageInfo): string =>
+    jsonBigint.stringify(marshalWorkspaceStorageInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WorkspaceStorageInfo =>
+    unmarshalWorkspaceStorageInfoSchema.parse(parseJson(json)),
 };

@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const IsolationMode = {
@@ -1490,6 +1533,33 @@ export interface ValidateStorageCredentialResponse {
   results?: ValidateStorageCredentialRequest_ValidationResult[] | undefined;
 }
 
+export const unmarshalAccountsCreateStorageCredentialRequestSchema: z.ZodType<AccountsCreateStorageCredentialRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_info: z
+        .lazy(() => unmarshalCreateAccountsStorageCredentialSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
+      credentialInfo: d.credential_info,
+      skipValidation: d.skip_validation,
+    }));
+
 export const unmarshalAccountsCreateStorageCredentialResponseSchema: z.ZodType<AccountsCreateStorageCredentialResponse> =
   z
     .object({
@@ -1502,8 +1572,57 @@ export const unmarshalAccountsCreateStorageCredentialResponseSchema: z.ZodType<A
       credentialInfo: d.credential_info,
     }));
 
+export const unmarshalAccountsDeleteStorageCredentialRequestSchema: z.ZodType<AccountsDeleteStorageCredentialRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
+      nameArg: d.name_arg,
+      force: d.force,
+    }));
+
 export const unmarshalAccountsDeleteStorageCredentialResponseSchema: z.ZodType<AccountsDeleteStorageCredentialResponse> =
   z.object({});
+
+export const unmarshalAccountsGetStorageCredentialRequestSchema: z.ZodType<AccountsGetStorageCredentialRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
+      nameArg: d.name_arg,
+    }));
 
 export const unmarshalAccountsGetStorageCredentialResponseSchema: z.ZodType<AccountsGetStorageCredentialResponse> =
   z
@@ -1517,15 +1636,65 @@ export const unmarshalAccountsGetStorageCredentialResponseSchema: z.ZodType<Acco
       credentialInfo: d.credential_info,
     }));
 
+export const unmarshalAccountsListStorageCredentialsRequestSchema: z.ZodType<AccountsListStorageCredentialsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
+    }));
+
 export const unmarshalAccountsListStorageCredentialsResponseSchema: z.ZodType<AccountsListStorageCredentialsResponse> =
   z
     .object({
       storage_credentials: z
         .array(z.lazy(() => unmarshalStorageCredentialInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       storageCredentials: d.storage_credentials,
+    }));
+
+export const unmarshalAccountsUpdateStorageCredentialRequestSchema: z.ZodType<AccountsUpdateStorageCredentialRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_info: z
+        .lazy(() => unmarshalUpdateAccountsStorageCredentialSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      metastoreId: d.metastore_id,
+      nameArg: d.name_arg,
+      credentialInfo: d.credential_info,
+      skipValidation: d.skip_validation,
     }));
 
 export const unmarshalAccountsUpdateStorageCredentialResponseSchema: z.ZodType<AccountsUpdateStorageCredentialResponse> =
@@ -1542,7 +1711,10 @@ export const unmarshalAccountsUpdateStorageCredentialResponseSchema: z.ZodType<A
 
 export const unmarshalAwsCredentialsSchema: z.ZodType<AwsCredentials> = z
   .object({
-    sts_role: z.lazy(() => unmarshalAwsCredentials_StsRoleSchema).optional(),
+    sts_role: z
+      .lazy(() => unmarshalAwsCredentials_StsRoleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     creds:
@@ -1555,7 +1727,10 @@ export const unmarshalAwsCredentialsSchema: z.ZodType<AwsCredentials> = z
 export const unmarshalAwsCredentials_StsRoleSchema: z.ZodType<AwsCredentials_StsRole> =
   z
     .object({
-      role_arn: z.string().optional(),
+      role_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       roleArn: d.role_arn,
@@ -1563,9 +1738,18 @@ export const unmarshalAwsCredentials_StsRoleSchema: z.ZodType<AwsCredentials_Sts
 
 export const unmarshalAwsIamRoleSchema: z.ZodType<AwsIamRole> = z
   .object({
-    role_arn: z.string().optional(),
-    unity_catalog_iam_arn: z.string().optional(),
-    external_id: z.string().optional(),
+    role_arn: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    unity_catalog_iam_arn: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    external_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     roleArn: d.role_arn,
@@ -1576,7 +1760,10 @@ export const unmarshalAwsIamRoleSchema: z.ZodType<AwsIamRole> = z
 export const unmarshalAzureActiveDirectoryTokenSchema: z.ZodType<AzureActiveDirectoryToken> =
   z
     .object({
-      aad_token: z.string().optional(),
+      aad_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       aadToken: d.aad_token,
@@ -1585,9 +1772,18 @@ export const unmarshalAzureActiveDirectoryTokenSchema: z.ZodType<AzureActiveDire
 export const unmarshalAzureManagedIdentitySchema: z.ZodType<AzureManagedIdentity> =
   z
     .object({
-      access_connector_id: z.string().optional(),
-      managed_identity_id: z.string().optional(),
-      credential_id: z.string().optional(),
+      access_connector_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      managed_identity_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       accessConnectorId: d.access_connector_id,
@@ -1598,9 +1794,18 @@ export const unmarshalAzureManagedIdentitySchema: z.ZodType<AzureManagedIdentity
 export const unmarshalAzureServicePrincipalSchema: z.ZodType<AzureServicePrincipal> =
   z
     .object({
-      directory_id: z.string().optional(),
-      application_id: z.string().optional(),
-      client_secret: z.string().optional(),
+      directory_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      application_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_secret: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       directoryId: d.directory_id,
@@ -1611,7 +1816,10 @@ export const unmarshalAzureServicePrincipalSchema: z.ZodType<AzureServicePrincip
 export const unmarshalAzureUserDelegationSasSchema: z.ZodType<AzureUserDelegationSas> =
   z
     .object({
-      sas_token: z.string().optional(),
+      sas_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sasToken: d.sas_token,
@@ -1620,9 +1828,18 @@ export const unmarshalAzureUserDelegationSasSchema: z.ZodType<AzureUserDelegatio
 export const unmarshalCloudflareApiTokenSchema: z.ZodType<CloudflareApiToken> =
   z
     .object({
-      access_key_id: z.string().optional(),
-      secret_access_key: z.string().optional(),
-      account_id: z.string().optional(),
+      access_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret_access_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       accessKeyId: d.access_key_id,
@@ -1630,43 +1847,568 @@ export const unmarshalCloudflareApiTokenSchema: z.ZodType<CloudflareApiToken> =
       accountId: d.account_id,
     }));
 
+export const unmarshalCreateAccountsStorageCredentialSchema: z.ZodType<CreateAccountsStorageCredential> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_service_principal: z
+        .lazy(() => unmarshalAzureServicePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_service_account_key: z
+        .lazy(() => unmarshalGcpServiceAccountKeySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloudflare_api_token: z
+        .lazy(() => unmarshalCloudflareApiTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      used_for_managed_storage: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.aws_iam_role,
+          d.azure_service_principal,
+          d.gcp_service_account_key,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+          d.cloudflare_api_token,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'CreateAccountsStorageCredential.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      name: d.name,
+      credential:
+        d.aws_iam_role !== undefined
+          ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+          : d.azure_service_principal !== undefined
+            ? {
+                $case: 'azureServicePrincipal' as const,
+                azureServicePrincipal: d.azure_service_principal,
+              }
+            : d.gcp_service_account_key !== undefined
+              ? {
+                  $case: 'gcpServiceAccountKey' as const,
+                  gcpServiceAccountKey: d.gcp_service_account_key,
+                }
+              : d.azure_managed_identity !== undefined
+                ? {
+                    $case: 'azureManagedIdentity' as const,
+                    azureManagedIdentity: d.azure_managed_identity,
+                  }
+                : d.databricks_gcp_service_account !== undefined
+                  ? {
+                      $case: 'databricksGcpServiceAccount' as const,
+                      databricksGcpServiceAccount:
+                        d.databricks_gcp_service_account,
+                    }
+                  : d.cloudflare_api_token !== undefined
+                    ? {
+                        $case: 'cloudflareApiToken' as const,
+                        cloudflareApiToken: d.cloudflare_api_token,
+                      }
+                    : undefined,
+      comment: d.comment,
+      readOnly: d.read_only,
+      owner: d.owner,
+      id: d.id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      usedForManagedStorage: d.used_for_managed_storage,
+      fullName: d.full_name,
+      isolationMode: d.isolation_mode,
+    }));
+
+export const unmarshalCreateCredentialAwsCredentialsSchema: z.ZodType<CreateCredentialAwsCredentials> =
+  z
+    .object({
+      sts_role: z
+        .lazy(() => unmarshalAwsCredentials_StsRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      creds:
+        d.sts_role !== undefined
+          ? {$case: 'stsRole' as const, stsRole: d.sts_role}
+          : undefined,
+    }));
+
+export const unmarshalCreateCredentialRequestSchema: z.ZodType<CreateCredentialRequest> =
+  z
+    .object({
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_service_principal: z
+        .lazy(() => unmarshalAzureServicePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_service_account_key: z
+        .lazy(() => unmarshalGcpServiceAccountKeySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloudflare_api_token: z
+        .lazy(() => unmarshalCloudflareApiTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      used_for_managed_storage: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.aws_iam_role,
+          d.azure_service_principal,
+          d.gcp_service_account_key,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+          d.cloudflare_api_token,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'CreateCredentialRequest.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      skipValidation: d.skip_validation,
+      name: d.name,
+      credential:
+        d.aws_iam_role !== undefined
+          ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+          : d.azure_service_principal !== undefined
+            ? {
+                $case: 'azureServicePrincipal' as const,
+                azureServicePrincipal: d.azure_service_principal,
+              }
+            : d.gcp_service_account_key !== undefined
+              ? {
+                  $case: 'gcpServiceAccountKey' as const,
+                  gcpServiceAccountKey: d.gcp_service_account_key,
+                }
+              : d.azure_managed_identity !== undefined
+                ? {
+                    $case: 'azureManagedIdentity' as const,
+                    azureManagedIdentity: d.azure_managed_identity,
+                  }
+                : d.databricks_gcp_service_account !== undefined
+                  ? {
+                      $case: 'databricksGcpServiceAccount' as const,
+                      databricksGcpServiceAccount:
+                        d.databricks_gcp_service_account,
+                    }
+                  : d.cloudflare_api_token !== undefined
+                    ? {
+                        $case: 'cloudflareApiToken' as const,
+                        cloudflareApiToken: d.cloudflare_api_token,
+                      }
+                    : undefined,
+      comment: d.comment,
+      readOnly: d.read_only,
+      owner: d.owner,
+      id: d.id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      usedForManagedStorage: d.used_for_managed_storage,
+      fullName: d.full_name,
+      isolationMode: d.isolation_mode,
+    }));
+
+export const unmarshalCreateCredentialsRequestSchema: z.ZodType<CreateCredentialsRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credentials_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_credentials: z
+        .lazy(() => unmarshalCreateCredentialAwsCredentialsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      credentialsName: d.credentials_name,
+      cloudCredentials:
+        d.aws_credentials !== undefined
+          ? {
+              $case: 'awsCredentials' as const,
+              awsCredentials: d.aws_credentials,
+            }
+          : undefined,
+    }));
+
+export const unmarshalCreateStorageCredentialRequestSchema: z.ZodType<CreateStorageCredentialRequest> =
+  z
+    .object({
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_service_principal: z
+        .lazy(() => unmarshalAzureServicePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_service_account_key: z
+        .lazy(() => unmarshalGcpServiceAccountKeySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloudflare_api_token: z
+        .lazy(() => unmarshalCloudflareApiTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      used_for_managed_storage: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.aws_iam_role,
+          d.azure_service_principal,
+          d.gcp_service_account_key,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+          d.cloudflare_api_token,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'CreateStorageCredentialRequest.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      skipValidation: d.skip_validation,
+      name: d.name,
+      credential:
+        d.aws_iam_role !== undefined
+          ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+          : d.azure_service_principal !== undefined
+            ? {
+                $case: 'azureServicePrincipal' as const,
+                azureServicePrincipal: d.azure_service_principal,
+              }
+            : d.gcp_service_account_key !== undefined
+              ? {
+                  $case: 'gcpServiceAccountKey' as const,
+                  gcpServiceAccountKey: d.gcp_service_account_key,
+                }
+              : d.azure_managed_identity !== undefined
+                ? {
+                    $case: 'azureManagedIdentity' as const,
+                    azureManagedIdentity: d.azure_managed_identity,
+                  }
+                : d.databricks_gcp_service_account !== undefined
+                  ? {
+                      $case: 'databricksGcpServiceAccount' as const,
+                      databricksGcpServiceAccount:
+                        d.databricks_gcp_service_account,
+                    }
+                  : d.cloudflare_api_token !== undefined
+                    ? {
+                        $case: 'cloudflareApiToken' as const,
+                        cloudflareApiToken: d.cloudflare_api_token,
+                      }
+                    : undefined,
+      comment: d.comment,
+      readOnly: d.read_only,
+      owner: d.owner,
+      id: d.id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      usedForManagedStorage: d.used_for_managed_storage,
+      fullName: d.full_name,
+      isolationMode: d.isolation_mode,
+    }));
+
 export const unmarshalCredentialInfoSchema: z.ZodType<CredentialInfo> = z
   .object({
-    name: z.string().optional(),
-    aws_iam_role: z.lazy(() => unmarshalAwsIamRoleSchema).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    aws_iam_role: z
+      .lazy(() => unmarshalAwsIamRoleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     azure_service_principal: z
       .lazy(() => unmarshalAzureServicePrincipalSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     gcp_service_account_key: z
       .lazy(() => unmarshalGcpServiceAccountKeySchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     azure_managed_identity: z
       .lazy(() => unmarshalAzureManagedIdentitySchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     databricks_gcp_service_account: z
       .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     cloudflare_api_token: z
       .lazy(() => unmarshalCloudflareApiTokenSchema)
-      .optional(),
-    comment: z.string().optional(),
-    read_only: z.boolean().optional(),
-    owner: z.string().optional(),
-    id: z.string().optional(),
-    metastore_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    read_only: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    used_for_managed_storage: z.boolean().optional(),
-    full_name: z.string().optional(),
-    isolation_mode: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    used_for_managed_storage: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    isolation_mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1728,14 +2470,27 @@ export const unmarshalCredentialInfoSchema: z.ZodType<CredentialInfo> = z
 
 export const unmarshalCredentialsSchema: z.ZodType<Credentials> = z
   .object({
-    credentials_id: z.string().optional(),
-    account_id: z.string().optional(),
-    aws_credentials: z.lazy(() => unmarshalAwsCredentialsSchema).optional(),
-    credentials_name: z.string().optional(),
+    credentials_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    account_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    aws_credentials: z
+      .lazy(() => unmarshalAwsCredentialsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    credentials_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     credentialsId: d.credentials_id,
@@ -1751,9 +2506,18 @@ export const unmarshalCredentialsSchema: z.ZodType<Credentials> = z
 export const unmarshalDatabricksGcpServiceAccountSchema: z.ZodType<DatabricksGcpServiceAccount> =
   z
     .object({
-      email: z.string().optional(),
-      private_key_id: z.string().optional(),
-      credential_id: z.string().optional(),
+      email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      credential_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       email: d.email,
@@ -1761,15 +2525,69 @@ export const unmarshalDatabricksGcpServiceAccountSchema: z.ZodType<DatabricksGcp
       credentialId: d.credential_id,
     }));
 
+export const unmarshalDeleteCredentialRequestSchema: z.ZodType<DeleteCredentialRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      force: d.force,
+    }));
+
 export const unmarshalDeleteCredentialResponseSchema: z.ZodType<DeleteCredentialResponse> =
   z.object({});
+
+export const unmarshalDeleteCredentialsRequestSchema: z.ZodType<DeleteCredentialsRequest> =
+  z
+    .object({
+      credentials_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      credentialsId: d.credentials_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalDeleteStorageCredentialRequestSchema: z.ZodType<DeleteStorageCredentialRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      force: d.force,
+    }));
 
 export const unmarshalDeleteStorageCredentialResponseSchema: z.ZodType<DeleteStorageCredentialResponse> =
   z.object({});
 
 export const unmarshalGcpOauthTokenSchema: z.ZodType<GcpOauthToken> = z
   .object({
-    oauth_token: z.string().optional(),
+    oauth_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     oauthToken: d.oauth_token,
@@ -1778,9 +2596,18 @@ export const unmarshalGcpOauthTokenSchema: z.ZodType<GcpOauthToken> = z
 export const unmarshalGcpServiceAccountKeySchema: z.ZodType<GcpServiceAccountKey> =
   z
     .object({
-      email: z.string().optional(),
-      private_key_id: z.string().optional(),
-      private_key: z.string().optional(),
+      email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      private_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       email: d.email,
@@ -1788,27 +2615,60 @@ export const unmarshalGcpServiceAccountKeySchema: z.ZodType<GcpServiceAccountKey
       privateKey: d.private_key,
     }));
 
+export const unmarshalGenerateTemporaryPathCredentialRequestSchema: z.ZodType<GenerateTemporaryPathCredentialRequest> =
+  z
+    .object({
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      operation: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dry_run: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      url: d.url,
+      operation: d.operation,
+      dryRun: d.dry_run,
+    }));
+
 export const unmarshalGenerateTemporaryPathCredentialResponseSchema: z.ZodType<GenerateTemporaryPathCredentialResponse> =
   z
     .object({
       aws_temp_credentials: z
         .lazy(() => unmarshalTemporaryAwsCredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_user_delegation_sas: z
         .lazy(() => unmarshalAzureUserDelegationSasSchema)
-        .optional(),
-      gcp_oauth_token: z.lazy(() => unmarshalGcpOauthTokenSchema).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_oauth_token: z
+        .lazy(() => unmarshalGcpOauthTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_aad: z
         .lazy(() => unmarshalAzureActiveDirectoryTokenSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       r2_temp_credentials: z
         .lazy(() => unmarshalR2CredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -1853,27 +2713,122 @@ export const unmarshalGenerateTemporaryPathCredentialResponseSchema: z.ZodType<G
       url: d.url,
     }));
 
+export const unmarshalGenerateTemporaryServiceCredentialRequestSchema: z.ZodType<GenerateTemporaryServiceCredentialRequest> =
+  z
+    .object({
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_options: z
+        .lazy(
+          () =>
+            unmarshalGenerateTemporaryServiceCredentialRequest_AzureOptionsSchema
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_options: z
+        .lazy(
+          () =>
+            unmarshalGenerateTemporaryServiceCredentialRequest_GcpOptionsSchema
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.azure_options, d.gcp_options].filter(v => v !== undefined).length <=
+        1,
+      {
+        message:
+          'GenerateTemporaryServiceCredentialRequest.Options: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      credentialName: d.credential_name,
+      options:
+        d.azure_options !== undefined
+          ? {$case: 'azureOptions' as const, azureOptions: d.azure_options}
+          : d.gcp_options !== undefined
+            ? {$case: 'gcpOptions' as const, gcpOptions: d.gcp_options}
+            : undefined,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalGenerateTemporaryServiceCredentialRequest_AzureOptionsSchema: z.ZodType<GenerateTemporaryServiceCredentialRequest_AzureOptions> =
+  z
+    .object({
+      resources: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      resources: d.resources,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalGenerateTemporaryServiceCredentialRequest_GcpOptionsSchema: z.ZodType<GenerateTemporaryServiceCredentialRequest_GcpOptions> =
+  z
+    .object({
+      scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      scopes: d.scopes,
+    }));
+
+export const unmarshalGenerateTemporaryTableCredentialRequestSchema: z.ZodType<GenerateTemporaryTableCredentialRequest> =
+  z
+    .object({
+      table_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      operation: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      tableId: d.table_id,
+      operation: d.operation,
+    }));
+
 export const unmarshalGenerateTemporaryTableCredentialResponseSchema: z.ZodType<GenerateTemporaryTableCredentialResponse> =
   z
     .object({
       aws_temp_credentials: z
         .lazy(() => unmarshalTemporaryAwsCredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_user_delegation_sas: z
         .lazy(() => unmarshalAzureUserDelegationSasSchema)
-        .optional(),
-      gcp_oauth_token: z.lazy(() => unmarshalGcpOauthTokenSchema).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_oauth_token: z
+        .lazy(() => unmarshalGcpOauthTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_aad: z
         .lazy(() => unmarshalAzureActiveDirectoryTokenSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       r2_temp_credentials: z
         .lazy(() => unmarshalR2CredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -1918,27 +2873,55 @@ export const unmarshalGenerateTemporaryTableCredentialResponseSchema: z.ZodType<
       url: d.url,
     }));
 
+export const unmarshalGenerateTemporaryVolumeCredentialRequestSchema: z.ZodType<GenerateTemporaryVolumeCredentialRequest> =
+  z
+    .object({
+      volume_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      operation: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      volumeId: d.volume_id,
+      operation: d.operation,
+    }));
+
 export const unmarshalGenerateTemporaryVolumeCredentialResponseSchema: z.ZodType<GenerateTemporaryVolumeCredentialResponse> =
   z
     .object({
       aws_temp_credentials: z
         .lazy(() => unmarshalTemporaryAwsCredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_user_delegation_sas: z
         .lazy(() => unmarshalAzureUserDelegationSasSchema)
-        .optional(),
-      gcp_oauth_token: z.lazy(() => unmarshalGcpOauthTokenSchema).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_oauth_token: z
+        .lazy(() => unmarshalGcpOauthTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_aad: z
         .lazy(() => unmarshalAzureActiveDirectoryTokenSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       r2_temp_credentials: z
         .lazy(() => unmarshalR2CredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -1983,18 +2966,133 @@ export const unmarshalGenerateTemporaryVolumeCredentialResponseSchema: z.ZodType
       url: d.url,
     }));
 
+export const unmarshalGetCredentialRequestSchema: z.ZodType<GetCredentialRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+    }));
+
+export const unmarshalGetCredentialsRequestSchema: z.ZodType<GetCredentialsRequest> =
+  z
+    .object({
+      credentials_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      credentialsId: d.credentials_id,
+      accountId: d.account_id,
+    }));
+
+export const unmarshalGetStorageCredentialRequestSchema: z.ZodType<GetStorageCredentialRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+    }));
+
+export const unmarshalListCredentialsPublicRequestSchema: z.ZodType<ListCredentialsPublicRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+    }));
+
+export const unmarshalListCredentialsRequestSchema: z.ZodType<ListCredentialsRequest> =
+  z
+    .object({
+      include_unbound: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      includeUnbound: d.include_unbound,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalListCredentialsRequest_ResponseSchema: z.ZodType<ListCredentialsRequest_Response> =
   z
     .object({
       credentials: z
         .array(z.lazy(() => unmarshalCredentialInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       credentials: d.credentials,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListCredentialsResponseSchema: z.ZodType<ListCredentialsResponse> =
+  z
+    .object({
+      credentials: z
+        .array(z.lazy(() => unmarshalCredentialsSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      credentials: d.credentials,
+    }));
+
+export const unmarshalListStorageCredentialsRequestSchema: z.ZodType<ListStorageCredentialsRequest> =
+  z
+    .object({
+      include_unbound: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      includeUnbound: d.include_unbound,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListStorageCredentialsResponseSchema: z.ZodType<ListStorageCredentialsResponse> =
@@ -2002,8 +3100,12 @@ export const unmarshalListStorageCredentialsResponseSchema: z.ZodType<ListStorag
     .object({
       storage_credentials: z
         .array(z.lazy(() => unmarshalStorageCredentialInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       storageCredentials: d.storage_credentials,
@@ -2012,9 +3114,18 @@ export const unmarshalListStorageCredentialsResponseSchema: z.ZodType<ListStorag
 
 export const unmarshalR2CredentialsSchema: z.ZodType<R2Credentials> = z
   .object({
-    access_key_id: z.string().optional(),
-    secret_access_key: z.string().optional(),
-    session_token: z.string().optional(),
+    access_key_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    secret_access_key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    session_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     accessKeyId: d.access_key_id,
@@ -2025,41 +3136,84 @@ export const unmarshalR2CredentialsSchema: z.ZodType<R2Credentials> = z
 export const unmarshalStorageCredentialInfoSchema: z.ZodType<StorageCredentialInfo> =
   z
     .object({
-      name: z.string().optional(),
-      aws_iam_role: z.lazy(() => unmarshalAwsIamRoleSchema).optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_service_principal: z
         .lazy(() => unmarshalAzureServicePrincipalSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       gcp_service_account_key: z
         .lazy(() => unmarshalGcpServiceAccountKeySchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_managed_identity: z
         .lazy(() => unmarshalAzureManagedIdentitySchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       databricks_gcp_service_account: z
         .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       cloudflare_api_token: z
         .lazy(() => unmarshalCloudflareApiTokenSchema)
-        .optional(),
-      comment: z.string().optional(),
-      read_only: z.boolean().optional(),
-      owner: z.string().optional(),
-      id: z.string().optional(),
-      metastore_id: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      created_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      updated_by: z.string().optional(),
-      used_for_managed_storage: z.boolean().optional(),
-      full_name: z.string().optional(),
-      isolation_mode: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      used_for_managed_storage: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2122,10 +3276,22 @@ export const unmarshalStorageCredentialInfoSchema: z.ZodType<StorageCredentialIn
 export const unmarshalTemporaryAwsCredentialsSchema: z.ZodType<TemporaryAwsCredentials> =
   z
     .object({
-      access_key_id: z.string().optional(),
-      secret_access_key: z.string().optional(),
-      session_token: z.string().optional(),
-      access_point: z.string().optional(),
+      access_key_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      secret_access_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      session_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      access_point: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       accessKeyId: d.access_key_id,
@@ -2139,22 +3305,33 @@ export const unmarshalTemporaryCredentialsSchema: z.ZodType<TemporaryCredentials
     .object({
       aws_temp_credentials: z
         .lazy(() => unmarshalTemporaryAwsCredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_user_delegation_sas: z
         .lazy(() => unmarshalAzureUserDelegationSasSchema)
-        .optional(),
-      gcp_oauth_token: z.lazy(() => unmarshalGcpOauthTokenSchema).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_oauth_token: z
+        .lazy(() => unmarshalGcpOauthTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_aad: z
         .lazy(() => unmarshalAzureActiveDirectoryTokenSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       r2_temp_credentials: z
         .lazy(() => unmarshalR2CredentialsSchema)
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
@@ -2196,12 +3373,558 @@ export const unmarshalTemporaryCredentialsSchema: z.ZodType<TemporaryCredentials
       url: d.url,
     }));
 
+export const unmarshalUpdateAccountsStorageCredentialSchema: z.ZodType<UpdateAccountsStorageCredential> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_service_principal: z
+        .lazy(() => unmarshalAzureServicePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_service_account_key: z
+        .lazy(() => unmarshalGcpServiceAccountKeySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloudflare_api_token: z
+        .lazy(() => unmarshalCloudflareApiTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      used_for_managed_storage: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.aws_iam_role,
+          d.azure_service_principal,
+          d.gcp_service_account_key,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+          d.cloudflare_api_token,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'UpdateAccountsStorageCredential.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      name: d.name,
+      credential:
+        d.aws_iam_role !== undefined
+          ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+          : d.azure_service_principal !== undefined
+            ? {
+                $case: 'azureServicePrincipal' as const,
+                azureServicePrincipal: d.azure_service_principal,
+              }
+            : d.gcp_service_account_key !== undefined
+              ? {
+                  $case: 'gcpServiceAccountKey' as const,
+                  gcpServiceAccountKey: d.gcp_service_account_key,
+                }
+              : d.azure_managed_identity !== undefined
+                ? {
+                    $case: 'azureManagedIdentity' as const,
+                    azureManagedIdentity: d.azure_managed_identity,
+                  }
+                : d.databricks_gcp_service_account !== undefined
+                  ? {
+                      $case: 'databricksGcpServiceAccount' as const,
+                      databricksGcpServiceAccount:
+                        d.databricks_gcp_service_account,
+                    }
+                  : d.cloudflare_api_token !== undefined
+                    ? {
+                        $case: 'cloudflareApiToken' as const,
+                        cloudflareApiToken: d.cloudflare_api_token,
+                      }
+                    : undefined,
+      comment: d.comment,
+      readOnly: d.read_only,
+      owner: d.owner,
+      id: d.id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      usedForManagedStorage: d.used_for_managed_storage,
+      fullName: d.full_name,
+      isolationMode: d.isolation_mode,
+    }));
+
+export const unmarshalUpdateCredentialRequestSchema: z.ZodType<UpdateCredentialRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_service_principal: z
+        .lazy(() => unmarshalAzureServicePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_service_account_key: z
+        .lazy(() => unmarshalGcpServiceAccountKeySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloudflare_api_token: z
+        .lazy(() => unmarshalCloudflareApiTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      used_for_managed_storage: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.aws_iam_role,
+          d.azure_service_principal,
+          d.gcp_service_account_key,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+          d.cloudflare_api_token,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'UpdateCredentialRequest.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      nameArg: d.name_arg,
+      newName: d.new_name,
+      skipValidation: d.skip_validation,
+      force: d.force,
+      name: d.name,
+      credential:
+        d.aws_iam_role !== undefined
+          ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+          : d.azure_service_principal !== undefined
+            ? {
+                $case: 'azureServicePrincipal' as const,
+                azureServicePrincipal: d.azure_service_principal,
+              }
+            : d.gcp_service_account_key !== undefined
+              ? {
+                  $case: 'gcpServiceAccountKey' as const,
+                  gcpServiceAccountKey: d.gcp_service_account_key,
+                }
+              : d.azure_managed_identity !== undefined
+                ? {
+                    $case: 'azureManagedIdentity' as const,
+                    azureManagedIdentity: d.azure_managed_identity,
+                  }
+                : d.databricks_gcp_service_account !== undefined
+                  ? {
+                      $case: 'databricksGcpServiceAccount' as const,
+                      databricksGcpServiceAccount:
+                        d.databricks_gcp_service_account,
+                    }
+                  : d.cloudflare_api_token !== undefined
+                    ? {
+                        $case: 'cloudflareApiToken' as const,
+                        cloudflareApiToken: d.cloudflare_api_token,
+                      }
+                    : undefined,
+      comment: d.comment,
+      readOnly: d.read_only,
+      owner: d.owner,
+      id: d.id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      usedForManagedStorage: d.used_for_managed_storage,
+      fullName: d.full_name,
+      isolationMode: d.isolation_mode,
+    }));
+
+export const unmarshalUpdateStorageCredentialRequestSchema: z.ZodType<UpdateStorageCredentialRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      skip_validation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_service_principal: z
+        .lazy(() => unmarshalAzureServicePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_service_account_key: z
+        .lazy(() => unmarshalGcpServiceAccountKeySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloudflare_api_token: z
+        .lazy(() => unmarshalCloudflareApiTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      used_for_managed_storage: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      isolation_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.aws_iam_role,
+          d.azure_service_principal,
+          d.gcp_service_account_key,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+          d.cloudflare_api_token,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'UpdateStorageCredentialRequest.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      nameArg: d.name_arg,
+      newName: d.new_name,
+      skipValidation: d.skip_validation,
+      force: d.force,
+      name: d.name,
+      credential:
+        d.aws_iam_role !== undefined
+          ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+          : d.azure_service_principal !== undefined
+            ? {
+                $case: 'azureServicePrincipal' as const,
+                azureServicePrincipal: d.azure_service_principal,
+              }
+            : d.gcp_service_account_key !== undefined
+              ? {
+                  $case: 'gcpServiceAccountKey' as const,
+                  gcpServiceAccountKey: d.gcp_service_account_key,
+                }
+              : d.azure_managed_identity !== undefined
+                ? {
+                    $case: 'azureManagedIdentity' as const,
+                    azureManagedIdentity: d.azure_managed_identity,
+                  }
+                : d.databricks_gcp_service_account !== undefined
+                  ? {
+                      $case: 'databricksGcpServiceAccount' as const,
+                      databricksGcpServiceAccount:
+                        d.databricks_gcp_service_account,
+                    }
+                  : d.cloudflare_api_token !== undefined
+                    ? {
+                        $case: 'cloudflareApiToken' as const,
+                        cloudflareApiToken: d.cloudflare_api_token,
+                      }
+                    : undefined,
+      comment: d.comment,
+      readOnly: d.read_only,
+      owner: d.owner,
+      id: d.id,
+      metastoreId: d.metastore_id,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      usedForManagedStorage: d.used_for_managed_storage,
+      fullName: d.full_name,
+      isolationMode: d.isolation_mode,
+    }));
+
+export const unmarshalValidateCredentialRequestSchema: z.ZodType<ValidateCredentialRequest> =
+  z
+    .object({
+      credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_location_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.credential_name,
+          d.aws_iam_role,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'ValidateCredentialRequest.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      credential:
+        d.credential_name !== undefined
+          ? {
+              $case: 'credentialName' as const,
+              credentialName: d.credential_name,
+            }
+          : d.aws_iam_role !== undefined
+            ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+            : d.azure_managed_identity !== undefined
+              ? {
+                  $case: 'azureManagedIdentity' as const,
+                  azureManagedIdentity: d.azure_managed_identity,
+                }
+              : d.databricks_gcp_service_account !== undefined
+                ? {
+                    $case: 'databricksGcpServiceAccount' as const,
+                    databricksGcpServiceAccount:
+                      d.databricks_gcp_service_account,
+                  }
+                : undefined,
+      externalLocationName: d.external_location_name,
+      url: d.url,
+      readOnly: d.read_only,
+    }));
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalValidateCredentialRequest_ValidationResultSchema: z.ZodType<ValidateCredentialRequest_ValidationResult> =
   z
     .object({
-      result: z.string().optional(),
-      message: z.string().optional(),
+      result: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       result: d.result,
@@ -2217,21 +3940,125 @@ export const unmarshalValidateCredentialResponseSchema: z.ZodType<ValidateCreden
             () => unmarshalValidateCredentialRequest_ValidationResultSchema
           )
         )
-        .optional(),
-      isDir: z.boolean().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      isDir: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       results: d.results,
       isDir: d.isDir,
     }));
 
+export const unmarshalValidateStorageCredentialRequestSchema: z.ZodType<ValidateStorageCredentialRequest> =
+  z
+    .object({
+      storage_credential_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_iam_role: z
+        .lazy(() => unmarshalAwsIamRoleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_service_principal: z
+        .lazy(() => unmarshalAzureServicePrincipalSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_managed_identity: z
+        .lazy(() => unmarshalAzureManagedIdentitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      databricks_gcp_service_account: z
+        .lazy(() => unmarshalDatabricksGcpServiceAccountSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloudflare_api_token: z
+        .lazy(() => unmarshalCloudflareApiTokenSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      external_location_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      read_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [
+          d.storage_credential_name,
+          d.aws_iam_role,
+          d.azure_service_principal,
+          d.azure_managed_identity,
+          d.databricks_gcp_service_account,
+          d.cloudflare_api_token,
+        ].filter(v => v !== undefined).length <= 1,
+      {
+        message:
+          'ValidateStorageCredentialRequest.Credential: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      credential:
+        d.storage_credential_name !== undefined
+          ? {
+              $case: 'storageCredentialName' as const,
+              storageCredentialName: d.storage_credential_name,
+            }
+          : d.aws_iam_role !== undefined
+            ? {$case: 'awsIamRole' as const, awsIamRole: d.aws_iam_role}
+            : d.azure_service_principal !== undefined
+              ? {
+                  $case: 'azureServicePrincipal' as const,
+                  azureServicePrincipal: d.azure_service_principal,
+                }
+              : d.azure_managed_identity !== undefined
+                ? {
+                    $case: 'azureManagedIdentity' as const,
+                    azureManagedIdentity: d.azure_managed_identity,
+                  }
+                : d.databricks_gcp_service_account !== undefined
+                  ? {
+                      $case: 'databricksGcpServiceAccount' as const,
+                      databricksGcpServiceAccount:
+                        d.databricks_gcp_service_account,
+                    }
+                  : d.cloudflare_api_token !== undefined
+                    ? {
+                        $case: 'cloudflareApiToken' as const,
+                        cloudflareApiToken: d.cloudflare_api_token,
+                      }
+                    : undefined,
+      externalLocationName: d.external_location_name,
+      url: d.url,
+      readOnly: d.read_only,
+    }));
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalValidateStorageCredentialRequest_ValidationResultSchema: z.ZodType<ValidateStorageCredentialRequest_ValidationResult> =
   z
     .object({
-      operation: z.string().optional(),
-      result: z.string().optional(),
-      message: z.string().optional(),
+      operation: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      result: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       operation: d.operation,
@@ -2242,7 +4069,10 @@ export const unmarshalValidateStorageCredentialRequest_ValidationResultSchema: z
 export const unmarshalValidateStorageCredentialResponseSchema: z.ZodType<ValidateStorageCredentialResponse> =
   z
     .object({
-      isDir: z.boolean().optional(),
+      isDir: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       results: z
         .array(
           z.lazy(
@@ -2250,7 +4080,8 @@ export const unmarshalValidateStorageCredentialResponseSchema: z.ZodType<Validat
               unmarshalValidateStorageCredentialRequest_ValidationResultSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       isDir: d.isDir,
@@ -2273,6 +4104,71 @@ export const marshalAccountsCreateStorageCredentialRequestSchema: z.ZodType = z
     skip_validation: d.skipValidation,
   }));
 
+export const marshalAccountsCreateStorageCredentialResponseSchema: z.ZodType = z
+  .object({
+    credentialInfo: z.lazy(() => marshalStorageCredentialInfoSchema).optional(),
+  })
+  .transform(d => ({
+    credential_info: d.credentialInfo,
+  }));
+
+export const marshalAccountsDeleteStorageCredentialRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    metastoreId: z.string().optional(),
+    nameArg: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    metastore_id: d.metastoreId,
+    name_arg: d.nameArg,
+    force: d.force,
+  }));
+
+export const marshalAccountsDeleteStorageCredentialResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalAccountsGetStorageCredentialRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    metastoreId: z.string().optional(),
+    nameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    metastore_id: d.metastoreId,
+    name_arg: d.nameArg,
+  }));
+
+export const marshalAccountsGetStorageCredentialResponseSchema: z.ZodType = z
+  .object({
+    credentialInfo: z.lazy(() => marshalStorageCredentialInfoSchema).optional(),
+  })
+  .transform(d => ({
+    credential_info: d.credentialInfo,
+  }));
+
+export const marshalAccountsListStorageCredentialsRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    metastoreId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    metastore_id: d.metastoreId,
+  }));
+
+export const marshalAccountsListStorageCredentialsResponseSchema: z.ZodType = z
+  .object({
+    storageCredentials: z
+      .array(z.lazy(() => marshalStorageCredentialInfoSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    storage_credentials: d.storageCredentials,
+  }));
+
 export const marshalAccountsUpdateStorageCredentialRequestSchema: z.ZodType = z
   .object({
     accountId: z.string().optional(),
@@ -2289,6 +4185,29 @@ export const marshalAccountsUpdateStorageCredentialRequestSchema: z.ZodType = z
     name_arg: d.nameArg,
     credential_info: d.credentialInfo,
     skip_validation: d.skipValidation,
+  }));
+
+export const marshalAccountsUpdateStorageCredentialResponseSchema: z.ZodType = z
+  .object({
+    credentialInfo: z.lazy(() => marshalStorageCredentialInfoSchema).optional(),
+  })
+  .transform(d => ({
+    credential_info: d.credentialInfo,
+  }));
+
+export const marshalAwsCredentialsSchema: z.ZodType = z
+  .object({
+    creds: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('stsRole'),
+          stsRole: z.lazy(() => marshalAwsCredentials_StsRoleSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.creds?.$case === 'stsRole' && {sts_role: d.creds.stsRole}),
   }));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
@@ -2310,6 +4229,14 @@ export const marshalAwsIamRoleSchema: z.ZodType = z
     role_arn: d.roleArn,
     unity_catalog_iam_arn: d.unityCatalogIamArn,
     external_id: d.externalId,
+  }));
+
+export const marshalAzureActiveDirectoryTokenSchema: z.ZodType = z
+  .object({
+    aadToken: z.string().optional(),
+  })
+  .transform(d => ({
+    aad_token: d.aadToken,
   }));
 
 export const marshalAzureManagedIdentitySchema: z.ZodType = z
@@ -2334,6 +4261,14 @@ export const marshalAzureServicePrincipalSchema: z.ZodType = z
     directory_id: d.directoryId,
     application_id: d.applicationId,
     client_secret: d.clientSecret,
+  }));
+
+export const marshalAzureUserDelegationSasSchema: z.ZodType = z
+  .object({
+    sasToken: z.string().optional(),
+  })
+  .transform(d => ({
+    sas_token: d.sasToken,
   }));
 
 export const marshalCloudflareApiTokenSchema: z.ZodType = z
@@ -2636,6 +4571,113 @@ export const marshalCreateStorageCredentialRequestSchema: z.ZodType = z
     isolation_mode: d.isolationMode,
   }));
 
+export const marshalCredentialInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    credential: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('awsIamRole'),
+          awsIamRole: z.lazy(() => marshalAwsIamRoleSchema),
+        }),
+        z.object({
+          $case: z.literal('azureServicePrincipal'),
+          azureServicePrincipal: z.lazy(
+            () => marshalAzureServicePrincipalSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('gcpServiceAccountKey'),
+          gcpServiceAccountKey: z.lazy(() => marshalGcpServiceAccountKeySchema),
+        }),
+        z.object({
+          $case: z.literal('azureManagedIdentity'),
+          azureManagedIdentity: z.lazy(() => marshalAzureManagedIdentitySchema),
+        }),
+        z.object({
+          $case: z.literal('databricksGcpServiceAccount'),
+          databricksGcpServiceAccount: z.lazy(
+            () => marshalDatabricksGcpServiceAccountSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('cloudflareApiToken'),
+          cloudflareApiToken: z.lazy(() => marshalCloudflareApiTokenSchema),
+        }),
+      ])
+      .optional(),
+    comment: z.string().optional(),
+    readOnly: z.boolean().optional(),
+    owner: z.string().optional(),
+    id: z.string().optional(),
+    metastoreId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    usedForManagedStorage: z.boolean().optional(),
+    fullName: z.string().optional(),
+    isolationMode: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    ...(d.credential?.$case === 'awsIamRole' && {
+      aws_iam_role: d.credential.awsIamRole,
+    }),
+    ...(d.credential?.$case === 'azureServicePrincipal' && {
+      azure_service_principal: d.credential.azureServicePrincipal,
+    }),
+    ...(d.credential?.$case === 'gcpServiceAccountKey' && {
+      gcp_service_account_key: d.credential.gcpServiceAccountKey,
+    }),
+    ...(d.credential?.$case === 'azureManagedIdentity' && {
+      azure_managed_identity: d.credential.azureManagedIdentity,
+    }),
+    ...(d.credential?.$case === 'databricksGcpServiceAccount' && {
+      databricks_gcp_service_account: d.credential.databricksGcpServiceAccount,
+    }),
+    ...(d.credential?.$case === 'cloudflareApiToken' && {
+      cloudflare_api_token: d.credential.cloudflareApiToken,
+    }),
+    comment: d.comment,
+    read_only: d.readOnly,
+    owner: d.owner,
+    id: d.id,
+    metastore_id: d.metastoreId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    used_for_managed_storage: d.usedForManagedStorage,
+    full_name: d.fullName,
+    isolation_mode: d.isolationMode,
+  }));
+
+export const marshalCredentialsSchema: z.ZodType = z
+  .object({
+    credentialsId: z.string().optional(),
+    accountId: z.string().optional(),
+    cloudCredentials: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('awsCredentials'),
+          awsCredentials: z.lazy(() => marshalAwsCredentialsSchema),
+        }),
+      ])
+      .optional(),
+    credentialsName: z.string().optional(),
+    creationTime: z.bigint().optional(),
+  })
+  .transform(d => ({
+    credentials_id: d.credentialsId,
+    account_id: d.accountId,
+    ...(d.cloudCredentials?.$case === 'awsCredentials' && {
+      aws_credentials: d.cloudCredentials.awsCredentials,
+    }),
+    credentials_name: d.credentialsName,
+    creation_time: d.creationTime,
+  }));
+
 export const marshalDatabricksGcpServiceAccountSchema: z.ZodType = z
   .object({
     email: z.string().optional(),
@@ -2646,6 +4688,50 @@ export const marshalDatabricksGcpServiceAccountSchema: z.ZodType = z
     email: d.email,
     private_key_id: d.privateKeyId,
     credential_id: d.credentialId,
+  }));
+
+export const marshalDeleteCredentialRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+    force: d.force,
+  }));
+
+export const marshalDeleteCredentialResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteCredentialsRequestSchema: z.ZodType = z
+  .object({
+    credentialsId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    credentials_id: d.credentialsId,
+    account_id: d.accountId,
+  }));
+
+export const marshalDeleteStorageCredentialRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+    force: d.force,
+  }));
+
+export const marshalDeleteStorageCredentialResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalGcpOauthTokenSchema: z.ZodType = z
+  .object({
+    oauthToken: z.string().optional(),
+  })
+  .transform(d => ({
+    oauth_token: d.oauthToken,
   }));
 
 export const marshalGcpServiceAccountKeySchema: z.ZodType = z
@@ -2670,6 +4756,59 @@ export const marshalGenerateTemporaryPathCredentialRequestSchema: z.ZodType = z
     url: d.url,
     operation: d.operation,
     dry_run: d.dryRun,
+  }));
+
+export const marshalGenerateTemporaryPathCredentialResponseSchema: z.ZodType = z
+  .object({
+    credentials: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('awsTempCredentials'),
+          awsTempCredentials: z.lazy(
+            () => marshalTemporaryAwsCredentialsSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('azureUserDelegationSas'),
+          azureUserDelegationSas: z.lazy(
+            () => marshalAzureUserDelegationSasSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('gcpOauthToken'),
+          gcpOauthToken: z.lazy(() => marshalGcpOauthTokenSchema),
+        }),
+        z.object({
+          $case: z.literal('azureAad'),
+          azureAad: z.lazy(() => marshalAzureActiveDirectoryTokenSchema),
+        }),
+        z.object({
+          $case: z.literal('r2TempCredentials'),
+          r2TempCredentials: z.lazy(() => marshalR2CredentialsSchema),
+        }),
+      ])
+      .optional(),
+    expirationTime: z.bigint().optional(),
+    url: z.string().optional(),
+  })
+  .transform(d => ({
+    ...(d.credentials?.$case === 'awsTempCredentials' && {
+      aws_temp_credentials: d.credentials.awsTempCredentials,
+    }),
+    ...(d.credentials?.$case === 'azureUserDelegationSas' && {
+      azure_user_delegation_sas: d.credentials.azureUserDelegationSas,
+    }),
+    ...(d.credentials?.$case === 'gcpOauthToken' && {
+      gcp_oauth_token: d.credentials.gcpOauthToken,
+    }),
+    ...(d.credentials?.$case === 'azureAad' && {
+      azure_aad: d.credentials.azureAad,
+    }),
+    ...(d.credentials?.$case === 'r2TempCredentials' && {
+      r2_temp_credentials: d.credentials.r2TempCredentials,
+    }),
+    expiration_time: d.expirationTime,
+    url: d.url,
   }));
 
 export const marshalGenerateTemporaryServiceCredentialRequestSchema: z.ZodType =
@@ -2735,6 +4874,60 @@ export const marshalGenerateTemporaryTableCredentialRequestSchema: z.ZodType = z
     operation: d.operation,
   }));
 
+export const marshalGenerateTemporaryTableCredentialResponseSchema: z.ZodType =
+  z
+    .object({
+      credentials: z
+        .discriminatedUnion('$case', [
+          z.object({
+            $case: z.literal('awsTempCredentials'),
+            awsTempCredentials: z.lazy(
+              () => marshalTemporaryAwsCredentialsSchema
+            ),
+          }),
+          z.object({
+            $case: z.literal('azureUserDelegationSas'),
+            azureUserDelegationSas: z.lazy(
+              () => marshalAzureUserDelegationSasSchema
+            ),
+          }),
+          z.object({
+            $case: z.literal('gcpOauthToken'),
+            gcpOauthToken: z.lazy(() => marshalGcpOauthTokenSchema),
+          }),
+          z.object({
+            $case: z.literal('azureAad'),
+            azureAad: z.lazy(() => marshalAzureActiveDirectoryTokenSchema),
+          }),
+          z.object({
+            $case: z.literal('r2TempCredentials'),
+            r2TempCredentials: z.lazy(() => marshalR2CredentialsSchema),
+          }),
+        ])
+        .optional(),
+      expirationTime: z.bigint().optional(),
+      url: z.string().optional(),
+    })
+    .transform(d => ({
+      ...(d.credentials?.$case === 'awsTempCredentials' && {
+        aws_temp_credentials: d.credentials.awsTempCredentials,
+      }),
+      ...(d.credentials?.$case === 'azureUserDelegationSas' && {
+        azure_user_delegation_sas: d.credentials.azureUserDelegationSas,
+      }),
+      ...(d.credentials?.$case === 'gcpOauthToken' && {
+        gcp_oauth_token: d.credentials.gcpOauthToken,
+      }),
+      ...(d.credentials?.$case === 'azureAad' && {
+        azure_aad: d.credentials.azureAad,
+      }),
+      ...(d.credentials?.$case === 'r2TempCredentials' && {
+        r2_temp_credentials: d.credentials.r2TempCredentials,
+      }),
+      expiration_time: d.expirationTime,
+      url: d.url,
+    }));
+
 export const marshalGenerateTemporaryVolumeCredentialRequestSchema: z.ZodType =
   z
     .object({
@@ -2745,6 +4938,310 @@ export const marshalGenerateTemporaryVolumeCredentialRequestSchema: z.ZodType =
       volume_id: d.volumeId,
       operation: d.operation,
     }));
+
+export const marshalGenerateTemporaryVolumeCredentialResponseSchema: z.ZodType =
+  z
+    .object({
+      credentials: z
+        .discriminatedUnion('$case', [
+          z.object({
+            $case: z.literal('awsTempCredentials'),
+            awsTempCredentials: z.lazy(
+              () => marshalTemporaryAwsCredentialsSchema
+            ),
+          }),
+          z.object({
+            $case: z.literal('azureUserDelegationSas'),
+            azureUserDelegationSas: z.lazy(
+              () => marshalAzureUserDelegationSasSchema
+            ),
+          }),
+          z.object({
+            $case: z.literal('gcpOauthToken'),
+            gcpOauthToken: z.lazy(() => marshalGcpOauthTokenSchema),
+          }),
+          z.object({
+            $case: z.literal('azureAad'),
+            azureAad: z.lazy(() => marshalAzureActiveDirectoryTokenSchema),
+          }),
+          z.object({
+            $case: z.literal('r2TempCredentials'),
+            r2TempCredentials: z.lazy(() => marshalR2CredentialsSchema),
+          }),
+        ])
+        .optional(),
+      expirationTime: z.bigint().optional(),
+      url: z.string().optional(),
+    })
+    .transform(d => ({
+      ...(d.credentials?.$case === 'awsTempCredentials' && {
+        aws_temp_credentials: d.credentials.awsTempCredentials,
+      }),
+      ...(d.credentials?.$case === 'azureUserDelegationSas' && {
+        azure_user_delegation_sas: d.credentials.azureUserDelegationSas,
+      }),
+      ...(d.credentials?.$case === 'gcpOauthToken' && {
+        gcp_oauth_token: d.credentials.gcpOauthToken,
+      }),
+      ...(d.credentials?.$case === 'azureAad' && {
+        azure_aad: d.credentials.azureAad,
+      }),
+      ...(d.credentials?.$case === 'r2TempCredentials' && {
+        r2_temp_credentials: d.credentials.r2TempCredentials,
+      }),
+      expiration_time: d.expirationTime,
+      url: d.url,
+    }));
+
+export const marshalGetCredentialRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+  }));
+
+export const marshalGetCredentialsRequestSchema: z.ZodType = z
+  .object({
+    credentialsId: z.string().optional(),
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    credentials_id: d.credentialsId,
+    account_id: d.accountId,
+  }));
+
+export const marshalGetStorageCredentialRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+  }));
+
+export const marshalListCredentialsPublicRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+  }));
+
+export const marshalListCredentialsRequestSchema: z.ZodType = z
+  .object({
+    includeUnbound: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    include_unbound: d.includeUnbound,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalListCredentialsRequest_ResponseSchema: z.ZodType = z
+  .object({
+    credentials: z.array(z.lazy(() => marshalCredentialInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    credentials: d.credentials,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListCredentialsResponseSchema: z.ZodType = z
+  .object({
+    credentials: z.array(z.lazy(() => marshalCredentialsSchema)).optional(),
+  })
+  .transform(d => ({
+    credentials: d.credentials,
+  }));
+
+export const marshalListStorageCredentialsRequestSchema: z.ZodType = z
+  .object({
+    includeUnbound: z.boolean().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    include_unbound: d.includeUnbound,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListStorageCredentialsResponseSchema: z.ZodType = z
+  .object({
+    storageCredentials: z
+      .array(z.lazy(() => marshalStorageCredentialInfoSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    storage_credentials: d.storageCredentials,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalR2CredentialsSchema: z.ZodType = z
+  .object({
+    accessKeyId: z.string().optional(),
+    secretAccessKey: z.string().optional(),
+    sessionToken: z.string().optional(),
+  })
+  .transform(d => ({
+    access_key_id: d.accessKeyId,
+    secret_access_key: d.secretAccessKey,
+    session_token: d.sessionToken,
+  }));
+
+export const marshalStorageCredentialInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    credential: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('awsIamRole'),
+          awsIamRole: z.lazy(() => marshalAwsIamRoleSchema),
+        }),
+        z.object({
+          $case: z.literal('azureServicePrincipal'),
+          azureServicePrincipal: z.lazy(
+            () => marshalAzureServicePrincipalSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('gcpServiceAccountKey'),
+          gcpServiceAccountKey: z.lazy(() => marshalGcpServiceAccountKeySchema),
+        }),
+        z.object({
+          $case: z.literal('azureManagedIdentity'),
+          azureManagedIdentity: z.lazy(() => marshalAzureManagedIdentitySchema),
+        }),
+        z.object({
+          $case: z.literal('databricksGcpServiceAccount'),
+          databricksGcpServiceAccount: z.lazy(
+            () => marshalDatabricksGcpServiceAccountSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('cloudflareApiToken'),
+          cloudflareApiToken: z.lazy(() => marshalCloudflareApiTokenSchema),
+        }),
+      ])
+      .optional(),
+    comment: z.string().optional(),
+    readOnly: z.boolean().optional(),
+    owner: z.string().optional(),
+    id: z.string().optional(),
+    metastoreId: z.string().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    usedForManagedStorage: z.boolean().optional(),
+    fullName: z.string().optional(),
+    isolationMode: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    ...(d.credential?.$case === 'awsIamRole' && {
+      aws_iam_role: d.credential.awsIamRole,
+    }),
+    ...(d.credential?.$case === 'azureServicePrincipal' && {
+      azure_service_principal: d.credential.azureServicePrincipal,
+    }),
+    ...(d.credential?.$case === 'gcpServiceAccountKey' && {
+      gcp_service_account_key: d.credential.gcpServiceAccountKey,
+    }),
+    ...(d.credential?.$case === 'azureManagedIdentity' && {
+      azure_managed_identity: d.credential.azureManagedIdentity,
+    }),
+    ...(d.credential?.$case === 'databricksGcpServiceAccount' && {
+      databricks_gcp_service_account: d.credential.databricksGcpServiceAccount,
+    }),
+    ...(d.credential?.$case === 'cloudflareApiToken' && {
+      cloudflare_api_token: d.credential.cloudflareApiToken,
+    }),
+    comment: d.comment,
+    read_only: d.readOnly,
+    owner: d.owner,
+    id: d.id,
+    metastore_id: d.metastoreId,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    used_for_managed_storage: d.usedForManagedStorage,
+    full_name: d.fullName,
+    isolation_mode: d.isolationMode,
+  }));
+
+export const marshalTemporaryAwsCredentialsSchema: z.ZodType = z
+  .object({
+    accessKeyId: z.string().optional(),
+    secretAccessKey: z.string().optional(),
+    sessionToken: z.string().optional(),
+    accessPoint: z.string().optional(),
+  })
+  .transform(d => ({
+    access_key_id: d.accessKeyId,
+    secret_access_key: d.secretAccessKey,
+    session_token: d.sessionToken,
+    access_point: d.accessPoint,
+  }));
+
+export const marshalTemporaryCredentialsSchema: z.ZodType = z
+  .object({
+    credentials: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('awsTempCredentials'),
+          awsTempCredentials: z.lazy(
+            () => marshalTemporaryAwsCredentialsSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('azureUserDelegationSas'),
+          azureUserDelegationSas: z.lazy(
+            () => marshalAzureUserDelegationSasSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('gcpOauthToken'),
+          gcpOauthToken: z.lazy(() => marshalGcpOauthTokenSchema),
+        }),
+        z.object({
+          $case: z.literal('azureAad'),
+          azureAad: z.lazy(() => marshalAzureActiveDirectoryTokenSchema),
+        }),
+        z.object({
+          $case: z.literal('r2TempCredentials'),
+          r2TempCredentials: z.lazy(() => marshalR2CredentialsSchema),
+        }),
+      ])
+      .optional(),
+    expirationTime: z.bigint().optional(),
+    url: z.string().optional(),
+  })
+  .transform(d => ({
+    ...(d.credentials?.$case === 'awsTempCredentials' && {
+      aws_temp_credentials: d.credentials.awsTempCredentials,
+    }),
+    ...(d.credentials?.$case === 'azureUserDelegationSas' && {
+      azure_user_delegation_sas: d.credentials.azureUserDelegationSas,
+    }),
+    ...(d.credentials?.$case === 'gcpOauthToken' && {
+      gcp_oauth_token: d.credentials.gcpOauthToken,
+    }),
+    ...(d.credentials?.$case === 'azureAad' && {
+      azure_aad: d.credentials.azureAad,
+    }),
+    ...(d.credentials?.$case === 'r2TempCredentials' && {
+      r2_temp_credentials: d.credentials.r2TempCredentials,
+    }),
+    expiration_time: d.expirationTime,
+    url: d.url,
+  }));
 
 export const marshalUpdateAccountsStorageCredentialSchema: z.ZodType = z
   .object({
@@ -3054,6 +5551,32 @@ export const marshalValidateCredentialRequestSchema: z.ZodType = z
     read_only: d.readOnly,
   }));
 
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalValidateCredentialRequest_ValidationResultSchema: z.ZodType =
+  z
+    .object({
+      result: z.string().optional(),
+      message: z.string().optional(),
+    })
+    .transform(d => ({
+      result: d.result,
+      message: d.message,
+    }));
+
+export const marshalValidateCredentialResponseSchema: z.ZodType = z
+  .object({
+    results: z
+      .array(
+        z.lazy(() => marshalValidateCredentialRequest_ValidationResultSchema)
+      )
+      .optional(),
+    isDir: z.boolean().optional(),
+  })
+  .transform(d => ({
+    results: d.results,
+    isDir: d.isDir,
+  }));
+
 export const marshalValidateStorageCredentialRequestSchema: z.ZodType = z
   .object({
     credential: z
@@ -3115,3 +5638,863 @@ export const marshalValidateStorageCredentialRequestSchema: z.ZodType = z
     url: d.url,
     read_only: d.readOnly,
   }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalValidateStorageCredentialRequest_ValidationResultSchema: z.ZodType =
+  z
+    .object({
+      operation: z.string().optional(),
+      result: z.string().optional(),
+      message: z.string().optional(),
+    })
+    .transform(d => ({
+      operation: d.operation,
+      result: d.result,
+      message: d.message,
+    }));
+
+export const marshalValidateStorageCredentialResponseSchema: z.ZodType = z
+  .object({
+    isDir: z.boolean().optional(),
+    results: z
+      .array(
+        z.lazy(
+          () => marshalValidateStorageCredentialRequest_ValidationResultSchema
+        )
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    isDir: d.isDir,
+    results: d.results,
+  }));
+
+/** Converts AccountsCreateStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsCreateStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsCreateStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsCreateStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsCreateStorageCredentialRequest =>
+    unmarshalAccountsCreateStorageCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AccountsCreateStorageCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsCreateStorageCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsCreateStorageCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsCreateStorageCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsCreateStorageCredentialResponse =>
+    unmarshalAccountsCreateStorageCredentialResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AccountsDeleteStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsDeleteStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsDeleteStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsDeleteStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsDeleteStorageCredentialRequest =>
+    unmarshalAccountsDeleteStorageCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AccountsDeleteStorageCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsDeleteStorageCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsDeleteStorageCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsDeleteStorageCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsDeleteStorageCredentialResponse =>
+    unmarshalAccountsDeleteStorageCredentialResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AccountsGetStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsGetStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsGetStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsGetStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsGetStorageCredentialRequest =>
+    unmarshalAccountsGetStorageCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts AccountsGetStorageCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsGetStorageCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsGetStorageCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsGetStorageCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsGetStorageCredentialResponse =>
+    unmarshalAccountsGetStorageCredentialResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts AccountsListStorageCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsListStorageCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsListStorageCredentialsRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsListStorageCredentialsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsListStorageCredentialsRequest =>
+    unmarshalAccountsListStorageCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts AccountsListStorageCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsListStorageCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsListStorageCredentialsResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsListStorageCredentialsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsListStorageCredentialsResponse =>
+    unmarshalAccountsListStorageCredentialsResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AccountsUpdateStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsUpdateStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsUpdateStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalAccountsUpdateStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsUpdateStorageCredentialRequest =>
+    unmarshalAccountsUpdateStorageCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AccountsUpdateStorageCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AccountsUpdateStorageCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AccountsUpdateStorageCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalAccountsUpdateStorageCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AccountsUpdateStorageCredentialResponse =>
+    unmarshalAccountsUpdateStorageCredentialResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts AwsCredentials messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AwsCredentials = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AwsCredentials): string =>
+    jsonBigint.stringify(marshalAwsCredentialsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AwsCredentials =>
+    unmarshalAwsCredentialsSchema.parse(parseJson(json)),
+};
+
+/** Converts AwsCredentials_StsRole messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AwsCredentials_StsRole = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AwsCredentials_StsRole): string =>
+    jsonBigint.stringify(marshalAwsCredentials_StsRoleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AwsCredentials_StsRole =>
+    unmarshalAwsCredentials_StsRoleSchema.parse(parseJson(json)),
+};
+
+/** Converts AwsIamRole messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AwsIamRole = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AwsIamRole): string =>
+    jsonBigint.stringify(marshalAwsIamRoleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AwsIamRole =>
+    unmarshalAwsIamRoleSchema.parse(parseJson(json)),
+};
+
+/** Converts AzureActiveDirectoryToken messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureActiveDirectoryToken = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureActiveDirectoryToken): string =>
+    jsonBigint.stringify(marshalAzureActiveDirectoryTokenSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureActiveDirectoryToken =>
+    unmarshalAzureActiveDirectoryTokenSchema.parse(parseJson(json)),
+};
+
+/** Converts AzureManagedIdentity messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureManagedIdentity = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureManagedIdentity): string =>
+    jsonBigint.stringify(marshalAzureManagedIdentitySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureManagedIdentity =>
+    unmarshalAzureManagedIdentitySchema.parse(parseJson(json)),
+};
+
+/** Converts AzureServicePrincipal messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureServicePrincipal = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureServicePrincipal): string =>
+    jsonBigint.stringify(marshalAzureServicePrincipalSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureServicePrincipal =>
+    unmarshalAzureServicePrincipalSchema.parse(parseJson(json)),
+};
+
+/** Converts AzureUserDelegationSas messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AzureUserDelegationSas = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AzureUserDelegationSas): string =>
+    jsonBigint.stringify(marshalAzureUserDelegationSasSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AzureUserDelegationSas =>
+    unmarshalAzureUserDelegationSasSchema.parse(parseJson(json)),
+};
+
+/** Converts CloudflareApiToken messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CloudflareApiToken = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CloudflareApiToken): string =>
+    jsonBigint.stringify(marshalCloudflareApiTokenSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CloudflareApiToken =>
+    unmarshalCloudflareApiTokenSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateAccountsStorageCredential messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateAccountsStorageCredential = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateAccountsStorageCredential): string =>
+    jsonBigint.stringify(
+      marshalCreateAccountsStorageCredentialSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateAccountsStorageCredential =>
+    unmarshalCreateAccountsStorageCredentialSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCredentialAwsCredentials messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCredentialAwsCredentials = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCredentialAwsCredentials): string =>
+    jsonBigint.stringify(
+      marshalCreateCredentialAwsCredentialsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCredentialAwsCredentials =>
+    unmarshalCreateCredentialAwsCredentialsSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCredentialRequest): string =>
+    jsonBigint.stringify(marshalCreateCredentialRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCredentialRequest =>
+    unmarshalCreateCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCredentialsRequest): string =>
+    jsonBigint.stringify(marshalCreateCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCredentialsRequest =>
+    unmarshalCreateCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateStorageCredentialRequest =>
+    unmarshalCreateStorageCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CredentialInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CredentialInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CredentialInfo): string =>
+    jsonBigint.stringify(marshalCredentialInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CredentialInfo =>
+    unmarshalCredentialInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts Credentials messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Credentials = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Credentials): string =>
+    jsonBigint.stringify(marshalCredentialsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Credentials =>
+    unmarshalCredentialsSchema.parse(parseJson(json)),
+};
+
+/** Converts DatabricksGcpServiceAccount messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatabricksGcpServiceAccount = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatabricksGcpServiceAccount): string =>
+    jsonBigint.stringify(
+      marshalDatabricksGcpServiceAccountSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatabricksGcpServiceAccount =>
+    unmarshalDatabricksGcpServiceAccountSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCredentialRequest): string =>
+    jsonBigint.stringify(marshalDeleteCredentialRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCredentialRequest =>
+    unmarshalDeleteCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCredentialResponse): string =>
+    jsonBigint.stringify(marshalDeleteCredentialResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCredentialResponse =>
+    unmarshalDeleteCredentialResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCredentialsRequest): string =>
+    jsonBigint.stringify(marshalDeleteCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCredentialsRequest =>
+    unmarshalDeleteCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteStorageCredentialRequest =>
+    unmarshalDeleteStorageCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteStorageCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteStorageCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteStorageCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteStorageCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteStorageCredentialResponse =>
+    unmarshalDeleteStorageCredentialResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpOauthToken messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpOauthToken = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpOauthToken): string =>
+    jsonBigint.stringify(marshalGcpOauthTokenSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpOauthToken =>
+    unmarshalGcpOauthTokenSchema.parse(parseJson(json)),
+};
+
+/** Converts GcpServiceAccountKey messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GcpServiceAccountKey = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GcpServiceAccountKey): string =>
+    jsonBigint.stringify(marshalGcpServiceAccountKeySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GcpServiceAccountKey =>
+    unmarshalGcpServiceAccountKeySchema.parse(parseJson(json)),
+};
+
+/** Converts GenerateTemporaryPathCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryPathCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateTemporaryPathCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryPathCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateTemporaryPathCredentialRequest =>
+    unmarshalGenerateTemporaryPathCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryPathCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryPathCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateTemporaryPathCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryPathCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateTemporaryPathCredentialResponse =>
+    unmarshalGenerateTemporaryPathCredentialResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryServiceCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryServiceCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateTemporaryServiceCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryServiceCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateTemporaryServiceCredentialRequest =>
+    unmarshalGenerateTemporaryServiceCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryServiceCredentialRequest_AzureOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryServiceCredentialRequest_AzureOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: GenerateTemporaryServiceCredentialRequest_AzureOptions
+  ): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryServiceCredentialRequest_AzureOptionsSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): GenerateTemporaryServiceCredentialRequest_AzureOptions =>
+    unmarshalGenerateTemporaryServiceCredentialRequest_AzureOptionsSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryServiceCredentialRequest_GcpOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryServiceCredentialRequest_GcpOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: GenerateTemporaryServiceCredentialRequest_GcpOptions
+  ): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryServiceCredentialRequest_GcpOptionsSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): GenerateTemporaryServiceCredentialRequest_GcpOptions =>
+    unmarshalGenerateTemporaryServiceCredentialRequest_GcpOptionsSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryTableCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryTableCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateTemporaryTableCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryTableCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateTemporaryTableCredentialRequest =>
+    unmarshalGenerateTemporaryTableCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryTableCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryTableCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateTemporaryTableCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryTableCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateTemporaryTableCredentialResponse =>
+    unmarshalGenerateTemporaryTableCredentialResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryVolumeCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryVolumeCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateTemporaryVolumeCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryVolumeCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateTemporaryVolumeCredentialRequest =>
+    unmarshalGenerateTemporaryVolumeCredentialRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GenerateTemporaryVolumeCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GenerateTemporaryVolumeCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GenerateTemporaryVolumeCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalGenerateTemporaryVolumeCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GenerateTemporaryVolumeCredentialResponse =>
+    unmarshalGenerateTemporaryVolumeCredentialResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts GetCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCredentialRequest): string =>
+    jsonBigint.stringify(marshalGetCredentialRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCredentialRequest =>
+    unmarshalGetCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetCredentialsRequest): string =>
+    jsonBigint.stringify(marshalGetCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetCredentialsRequest =>
+    unmarshalGetCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalGetStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetStorageCredentialRequest =>
+    unmarshalGetStorageCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCredentialsPublicRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCredentialsPublicRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCredentialsPublicRequest): string =>
+    jsonBigint.stringify(
+      marshalListCredentialsPublicRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCredentialsPublicRequest =>
+    unmarshalListCredentialsPublicRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCredentialsRequest): string =>
+    jsonBigint.stringify(marshalListCredentialsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCredentialsRequest =>
+    unmarshalListCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCredentialsRequest_Response messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCredentialsRequest_Response = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCredentialsRequest_Response): string =>
+    jsonBigint.stringify(
+      marshalListCredentialsRequest_ResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCredentialsRequest_Response =>
+    unmarshalListCredentialsRequest_ResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListCredentialsResponse): string =>
+    jsonBigint.stringify(marshalListCredentialsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListCredentialsResponse =>
+    unmarshalListCredentialsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListStorageCredentialsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListStorageCredentialsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListStorageCredentialsRequest): string =>
+    jsonBigint.stringify(
+      marshalListStorageCredentialsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListStorageCredentialsRequest =>
+    unmarshalListStorageCredentialsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListStorageCredentialsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListStorageCredentialsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListStorageCredentialsResponse): string =>
+    jsonBigint.stringify(
+      marshalListStorageCredentialsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListStorageCredentialsResponse =>
+    unmarshalListStorageCredentialsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts R2Credentials messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const R2Credentials = {
+  /** Returns the JSON of the message. */
+  toJson: (message: R2Credentials): string =>
+    jsonBigint.stringify(marshalR2CredentialsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): R2Credentials =>
+    unmarshalR2CredentialsSchema.parse(parseJson(json)),
+};
+
+/** Converts StorageCredentialInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StorageCredentialInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StorageCredentialInfo): string =>
+    jsonBigint.stringify(marshalStorageCredentialInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StorageCredentialInfo =>
+    unmarshalStorageCredentialInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts TemporaryAwsCredentials messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TemporaryAwsCredentials = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TemporaryAwsCredentials): string =>
+    jsonBigint.stringify(marshalTemporaryAwsCredentialsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TemporaryAwsCredentials =>
+    unmarshalTemporaryAwsCredentialsSchema.parse(parseJson(json)),
+};
+
+/** Converts TemporaryCredentials messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TemporaryCredentials = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TemporaryCredentials): string =>
+    jsonBigint.stringify(marshalTemporaryCredentialsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TemporaryCredentials =>
+    unmarshalTemporaryCredentialsSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateAccountsStorageCredential messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateAccountsStorageCredential = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateAccountsStorageCredential): string =>
+    jsonBigint.stringify(
+      marshalUpdateAccountsStorageCredentialSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateAccountsStorageCredential =>
+    unmarshalUpdateAccountsStorageCredentialSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCredentialRequest): string =>
+    jsonBigint.stringify(marshalUpdateCredentialRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCredentialRequest =>
+    unmarshalUpdateCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateStorageCredentialRequest =>
+    unmarshalUpdateStorageCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ValidateCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ValidateCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ValidateCredentialRequest): string =>
+    jsonBigint.stringify(marshalValidateCredentialRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ValidateCredentialRequest =>
+    unmarshalValidateCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ValidateCredentialRequest_ValidationResult messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ValidateCredentialRequest_ValidationResult = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ValidateCredentialRequest_ValidationResult): string =>
+    jsonBigint.stringify(
+      marshalValidateCredentialRequest_ValidationResultSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ValidateCredentialRequest_ValidationResult =>
+    unmarshalValidateCredentialRequest_ValidationResultSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ValidateCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ValidateCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ValidateCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalValidateCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ValidateCredentialResponse =>
+    unmarshalValidateCredentialResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ValidateStorageCredentialRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ValidateStorageCredentialRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ValidateStorageCredentialRequest): string =>
+    jsonBigint.stringify(
+      marshalValidateStorageCredentialRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ValidateStorageCredentialRequest =>
+    unmarshalValidateStorageCredentialRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ValidateStorageCredentialRequest_ValidationResult messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ValidateStorageCredentialRequest_ValidationResult = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ValidateStorageCredentialRequest_ValidationResult
+  ): string =>
+    jsonBigint.stringify(
+      marshalValidateStorageCredentialRequest_ValidationResultSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ValidateStorageCredentialRequest_ValidationResult =>
+    unmarshalValidateStorageCredentialRequest_ValidationResultSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ValidateStorageCredentialResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ValidateStorageCredentialResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ValidateStorageCredentialResponse): string =>
+    jsonBigint.stringify(
+      marshalValidateStorageCredentialResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ValidateStorageCredentialResponse =>
+    unmarshalValidateStorageCredentialResponseSchema.parse(parseJson(json)),
+};
