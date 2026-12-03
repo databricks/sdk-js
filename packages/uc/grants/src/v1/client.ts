@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -59,6 +60,7 @@ export class GrantsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -83,8 +85,11 @@ export class GrantsClient {
     req: GetEffectivePermissionsRequest,
     options?: CallOptions
   ): Promise<GetEffectivePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/effective-permissions/${req.securableType ?? ''}/${req.securableFullName ?? ''}`;
+    if (req.securableType === undefined) {
+      throw new Error('path parameter "securable_type" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/effective-permissions/${encodePathVariable(req.securableType)}/${encodePathVariable(req.securableFullName ?? '')}`;
     const params = new URLSearchParams();
     if (req.principal !== undefined) {
       params.append('principal', req.principal);
@@ -95,6 +100,7 @@ export class GrantsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetEffectivePermissionsResponse | undefined;
@@ -114,7 +120,7 @@ export class GrantsClient {
         unmarshalGetEffectivePermissionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -133,8 +139,11 @@ export class GrantsClient {
     req: GetPermissionsRequest,
     options?: CallOptions
   ): Promise<GetPermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/permissions/${req.securableType ?? ''}/${req.securableFullName ?? ''}`;
+    if (req.securableType === undefined) {
+      throw new Error('path parameter "securable_type" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/permissions/${encodePathVariable(req.securableType)}/${encodePathVariable(req.securableFullName ?? '')}`;
     const params = new URLSearchParams();
     if (req.principal !== undefined) {
       params.append('principal', req.principal);
@@ -145,6 +154,7 @@ export class GrantsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetPermissionsResponse | undefined;
@@ -161,7 +171,7 @@ export class GrantsClient {
       });
       resp = parseResponse(respBody, unmarshalGetPermissionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -176,8 +186,14 @@ export class GrantsClient {
     req: ListEffectivePrivilegeAssignmentsRequest,
     options?: CallOptions
   ): Promise<ListEffectivePrivilegeAssignmentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/effective-privilege-assignments/${req.securableType ?? ''}/${req.fullName ?? ''}`;
+    if (req.securableType === undefined) {
+      throw new Error('path parameter "securable_type" is required');
+    }
+    if (req.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/effective-privilege-assignments/${encodePathVariable(req.securableType)}/${encodePathVariable(req.fullName)}`;
     const params = new URLSearchParams();
     if (req.principal !== undefined) {
       params.append('principal', req.principal);
@@ -188,6 +204,7 @@ export class GrantsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListEffectivePrivilegeAssignmentsResponse | undefined;
@@ -207,7 +224,7 @@ export class GrantsClient {
         unmarshalListEffectivePrivilegeAssignmentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -242,8 +259,14 @@ export class GrantsClient {
     req: ListPrivilegeAssignmentsRequest,
     options?: CallOptions
   ): Promise<ListPrivilegeAssignmentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/privilege-assignments/${req.securableType ?? ''}/${req.fullName ?? ''}`;
+    if (req.securableType === undefined) {
+      throw new Error('path parameter "securable_type" is required');
+    }
+    if (req.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/privilege-assignments/${encodePathVariable(req.securableType)}/${encodePathVariable(req.fullName)}`;
     const params = new URLSearchParams();
     if (req.principal !== undefined) {
       params.append('principal', req.principal);
@@ -254,6 +277,7 @@ export class GrantsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPrivilegeAssignmentsResponse | undefined;
@@ -273,7 +297,7 @@ export class GrantsClient {
         unmarshalListPrivilegeAssignmentsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -302,8 +326,11 @@ export class GrantsClient {
     req: UpdatePermissionsRequest,
     options?: CallOptions
   ): Promise<UpdatePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/permissions/${req.securableType ?? ''}/${req.securableFullName ?? ''}`;
+    if (req.securableType === undefined) {
+      throw new Error('path parameter "securable_type" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/permissions/${encodePathVariable(req.securableType)}/${encodePathVariable(req.securableFullName ?? '')}`;
     const body = marshalRequest(req, marshalUpdatePermissionsRequestSchema);
     let resp: UpdatePermissionsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -319,7 +346,7 @@ export class GrantsClient {
       });
       resp = parseResponse(respBody, unmarshalUpdatePermissionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * Availability type used for all subsequent nodes past the `first_on_demand` ones.
@@ -798,10 +841,118 @@ export interface PendingInstanceError {
   message?: string | undefined;
 }
 
+export const unmarshalCreateInstancePoolRequestSchema: z.ZodType<CreateInstancePoolRequest> =
+  z
+    .object({
+      instance_pool_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_idle_instances: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_capacity: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_attributes: z
+        .lazy(() => unmarshalInstancePoolAwsAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      idle_instance_autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      disk_spec: z
+        .lazy(() => unmarshalDiskSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      preloaded_docker_images: z
+        .array(z.lazy(() => unmarshalDockerImageSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      preloaded_spark_versions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_attributes: z
+        .lazy(() => unmarshalInstancePoolAzureAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_attributes: z
+        .lazy(() => unmarshalInstancePoolGcpAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instancePoolName: d.instance_pool_name,
+      minIdleInstances: d.min_idle_instances,
+      maxCapacity: d.max_capacity,
+      awsAttributes: d.aws_attributes,
+      nodeTypeId: d.node_type_id,
+      customTags: d.custom_tags,
+      idleInstanceAutoterminationMinutes:
+        d.idle_instance_autotermination_minutes,
+      enableElasticDisk: d.enable_elastic_disk,
+      diskSpec: d.disk_spec,
+      preloadedDockerImages: d.preloaded_docker_images,
+      preloadedSparkVersions: d.preloaded_spark_versions,
+      azureAttributes: d.azure_attributes,
+      gcpAttributes: d.gcp_attributes,
+      nodeTypeFlexibility: d.node_type_flexibility,
+      remoteDiskThroughput: d.remote_disk_throughput,
+      totalInitialRemoteDiskSize: d.total_initial_remote_disk_size,
+    }));
+
 export const unmarshalCreateInstancePoolResponseSchema: z.ZodType<CreateInstancePoolResponse> =
   z
     .object({
-      instance_pool_id: z.string().optional(),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instancePoolId: d.instance_pool_id,
+    }));
+
+export const unmarshalDeleteInstancePoolRequestSchema: z.ZodType<DeleteInstancePoolRequest> =
+  z
+    .object({
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       instancePoolId: d.instance_pool_id,
@@ -816,10 +967,26 @@ export const unmarshalDiskSpecSchema: z.ZodType<DiskSpec> = z
       .lazy(() => unmarshalDiskTypeSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    disk_count: z.number().optional(),
-    disk_size: z.number().optional(),
-    disk_iops: z.number().optional(),
-    disk_throughput: z.number().optional(),
+    disk_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disk_size: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disk_iops: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    disk_throughput: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     diskType: d.disk_type,
@@ -831,8 +998,14 @@ export const unmarshalDiskSpecSchema: z.ZodType<DiskSpec> = z
 
 export const unmarshalDiskTypeSchema: z.ZodType<DiskType> = z
   .object({
-    ebs_volume_type: z.string().optional(),
-    azure_disk_volume_type: z.string().optional(),
+    ebs_volume_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    azure_disk_volume_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -854,8 +1027,14 @@ export const unmarshalDiskTypeSchema: z.ZodType<DiskType> = z
 
 export const unmarshalDockerBasicAuthSchema: z.ZodType<DockerBasicAuth> = z
   .object({
-    username: z.string().optional(),
-    password: z.string().optional(),
+    username: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    password: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     username: d.username,
@@ -864,8 +1043,14 @@ export const unmarshalDockerBasicAuthSchema: z.ZodType<DockerBasicAuth> = z
 
 export const unmarshalDockerImageSchema: z.ZodType<DockerImage> = z
   .object({
-    url: z.string().optional(),
-    basic_auth: z.lazy(() => unmarshalDockerBasicAuthSchema).optional(),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    basic_auth: z
+      .lazy(() => unmarshalDockerBasicAuthSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     url: d.url,
@@ -875,42 +1060,60 @@ export const unmarshalDockerImageSchema: z.ZodType<DockerImage> = z
         : undefined,
   }));
 
-export const unmarshalEditInstancePoolResponseSchema: z.ZodType<EditInstancePoolResponse> =
-  z.object({});
-
-export const unmarshalGetInstancePoolResponseSchema: z.ZodType<GetInstancePoolResponse> =
+export const unmarshalEditInstancePoolRequestSchema: z.ZodType<EditInstancePoolRequest> =
   z
     .object({
-      stats: z
-        .lazy(() => unmarshalInstancePoolStatsSchema)
+      instance_pool_id: z
+        .string()
         .nullish()
         .transform(v => v ?? undefined),
-      status: z
-        .lazy(() => unmarshalInstancePoolStatusSchema)
+      instance_pool_name: z
+        .string()
         .nullish()
         .transform(v => v ?? undefined),
-      instance_pool_id: z.string().optional(),
-      default_tags: z.record(z.string(), z.string()).optional(),
-      state: z.string().optional(),
-      instance_pool_name: z.string().optional(),
-      min_idle_instances: z.number().optional(),
-      max_capacity: z.number().optional(),
+      min_idle_instances: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_capacity: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_attributes: z
         .lazy(() => unmarshalInstancePoolAwsAttributesSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      node_type_id: z.string().optional(),
-      custom_tags: z.record(z.string(), z.string()).optional(),
-      idle_instance_autotermination_minutes: z.number().optional(),
-      enable_elastic_disk: z.boolean().optional(),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      idle_instance_autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       disk_spec: z
         .lazy(() => unmarshalDiskSpecSchema)
         .nullish()
         .transform(v => v ?? undefined),
       preloaded_docker_images: z
         .array(z.lazy(() => unmarshalDockerImageSchema))
-        .optional(),
-      preloaded_spark_versions: z.array(z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      preloaded_spark_versions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_attributes: z
         .lazy(() => unmarshalInstancePoolAzureAttributesSchema)
         .nullish()
@@ -923,8 +1126,145 @@ export const unmarshalGetInstancePoolResponseSchema: z.ZodType<GetInstancePoolRe
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      remote_disk_throughput: z.number().optional(),
-      total_initial_remote_disk_size: z.number().optional(),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instancePoolId: d.instance_pool_id,
+      instancePoolName: d.instance_pool_name,
+      minIdleInstances: d.min_idle_instances,
+      maxCapacity: d.max_capacity,
+      awsAttributes: d.aws_attributes,
+      nodeTypeId: d.node_type_id,
+      customTags: d.custom_tags,
+      idleInstanceAutoterminationMinutes:
+        d.idle_instance_autotermination_minutes,
+      enableElasticDisk: d.enable_elastic_disk,
+      diskSpec: d.disk_spec,
+      preloadedDockerImages: d.preloaded_docker_images,
+      preloadedSparkVersions: d.preloaded_spark_versions,
+      azureAttributes: d.azure_attributes,
+      gcpAttributes: d.gcp_attributes,
+      nodeTypeFlexibility: d.node_type_flexibility,
+      remoteDiskThroughput: d.remote_disk_throughput,
+      totalInitialRemoteDiskSize: d.total_initial_remote_disk_size,
+    }));
+
+export const unmarshalEditInstancePoolResponseSchema: z.ZodType<EditInstancePoolResponse> =
+  z.object({});
+
+export const unmarshalGetInstancePoolRequestSchema: z.ZodType<GetInstancePoolRequest> =
+  z
+    .object({
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      instancePoolId: d.instance_pool_id,
+    }));
+
+export const unmarshalGetInstancePoolResponseSchema: z.ZodType<GetInstancePoolResponse> =
+  z
+    .object({
+      stats: z
+        .lazy(() => unmarshalInstancePoolStatsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .lazy(() => unmarshalInstancePoolStatusSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_pool_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_idle_instances: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_capacity: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_attributes: z
+        .lazy(() => unmarshalInstancePoolAwsAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      idle_instance_autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      disk_spec: z
+        .lazy(() => unmarshalDiskSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      preloaded_docker_images: z
+        .array(z.lazy(() => unmarshalDockerImageSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      preloaded_spark_versions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      azure_attributes: z
+        .lazy(() => unmarshalInstancePoolAzureAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      gcp_attributes: z
+        .lazy(() => unmarshalInstancePoolGcpAttributesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      node_type_flexibility: z
+        .lazy(() => unmarshalNodeTypeFlexibilitySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       stats: d.stats,
@@ -962,28 +1302,65 @@ export const unmarshalInstancePoolAndStatsSchema: z.ZodType<InstancePoolAndStats
         .lazy(() => unmarshalInstancePoolStatusSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      instance_pool_id: z.string().optional(),
-      default_tags: z.record(z.string(), z.string()).optional(),
-      state: z.string().optional(),
-      instance_pool_name: z.string().optional(),
-      min_idle_instances: z.number().optional(),
-      max_capacity: z.number().optional(),
+      instance_pool_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      default_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_pool_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      min_idle_instances: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_capacity: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
       aws_attributes: z
         .lazy(() => unmarshalInstancePoolAwsAttributesSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      node_type_id: z.string().optional(),
-      custom_tags: z.record(z.string(), z.string()).optional(),
-      idle_instance_autotermination_minutes: z.number().optional(),
-      enable_elastic_disk: z.boolean().optional(),
+      node_type_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_tags: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      idle_instance_autotermination_minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      enable_elastic_disk: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       disk_spec: z
         .lazy(() => unmarshalDiskSpecSchema)
         .nullish()
         .transform(v => v ?? undefined),
       preloaded_docker_images: z
         .array(z.lazy(() => unmarshalDockerImageSchema))
-        .optional(),
-      preloaded_spark_versions: z.array(z.string()).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      preloaded_spark_versions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
       azure_attributes: z
         .lazy(() => unmarshalInstancePoolAzureAttributesSchema)
         .nullish()
@@ -996,8 +1373,16 @@ export const unmarshalInstancePoolAndStatsSchema: z.ZodType<InstancePoolAndStats
         .lazy(() => unmarshalNodeTypeFlexibilitySchema)
         .nullish()
         .transform(v => v ?? undefined),
-      remote_disk_throughput: z.number().optional(),
-      total_initial_remote_disk_size: z.number().optional(),
+      remote_disk_throughput: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      total_initial_remote_disk_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       stats: d.stats,
@@ -1027,10 +1412,23 @@ export const unmarshalInstancePoolAndStatsSchema: z.ZodType<InstancePoolAndStats
 export const unmarshalInstancePoolAwsAttributesSchema: z.ZodType<InstancePoolAwsAttributes> =
   z
     .object({
-      availability: z.string().optional(),
-      zone_id: z.string().optional(),
-      spot_bid_price_percent: z.number().optional(),
-      instance_profile_arn: z.string().optional(),
+      availability: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      zone_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spot_bid_price_percent: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      instance_profile_arn: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       availability: d.availability,
@@ -1042,9 +1440,19 @@ export const unmarshalInstancePoolAwsAttributesSchema: z.ZodType<InstancePoolAws
 export const unmarshalInstancePoolAzureAttributesSchema: z.ZodType<InstancePoolAzureAttributes> =
   z
     .object({
-      availability: z.string().optional(),
-      spot_bid_max_price: z.number().optional(),
-      capacity_reservation_group: z.string().optional(),
+      availability: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      spot_bid_max_price: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      capacity_reservation_group: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       availability: d.availability,
@@ -1055,9 +1463,19 @@ export const unmarshalInstancePoolAzureAttributesSchema: z.ZodType<InstancePoolA
 export const unmarshalInstancePoolGcpAttributesSchema: z.ZodType<InstancePoolGcpAttributes> =
   z
     .object({
-      gcp_availability: z.string().optional(),
-      local_ssd_count: z.number().optional(),
-      zone_id: z.string().optional(),
+      gcp_availability: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      local_ssd_count: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      zone_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       gcpAvailability: d.gcp_availability,
@@ -1067,10 +1485,26 @@ export const unmarshalInstancePoolGcpAttributesSchema: z.ZodType<InstancePoolGcp
 
 export const unmarshalInstancePoolStatsSchema: z.ZodType<InstancePoolStats> = z
   .object({
-    used_count: z.number().optional(),
-    idle_count: z.number().optional(),
-    pending_used_count: z.number().optional(),
-    pending_idle_count: z.number().optional(),
+    used_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    idle_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pending_used_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    pending_idle_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     usedCount: d.used_count,
@@ -1084,18 +1518,23 @@ export const unmarshalInstancePoolStatusSchema: z.ZodType<InstancePoolStatus> =
     .object({
       pending_instance_errors: z
         .array(z.lazy(() => unmarshalPendingInstanceErrorSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pendingInstanceErrors: d.pending_instance_errors,
     }));
+
+export const unmarshalListInstancePoolsRequestSchema: z.ZodType<ListInstancePoolsRequest> =
+  z.object({});
 
 export const unmarshalListInstancePoolsResponseSchema: z.ZodType<ListInstancePoolsResponse> =
   z
     .object({
       instance_pools: z
         .array(z.lazy(() => unmarshalInstancePoolAndStatsSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       instancePools: d.instance_pools,
@@ -1104,8 +1543,14 @@ export const unmarshalListInstancePoolsResponseSchema: z.ZodType<ListInstancePoo
 export const unmarshalNodeTypeFlexibilitySchema: z.ZodType<NodeTypeFlexibility> =
   z
     .object({
-      alternate_node_type_ids: z.array(z.string()).optional(),
-      aws_context_id: z.string().optional(),
+      alternate_node_type_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      aws_context_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       alternateNodeTypeIds: d.alternate_node_type_ids,
@@ -1115,8 +1560,14 @@ export const unmarshalNodeTypeFlexibilitySchema: z.ZodType<NodeTypeFlexibility> 
 export const unmarshalPendingInstanceErrorSchema: z.ZodType<PendingInstanceError> =
   z
     .object({
-      instance_id: z.string().optional(),
-      message: z.string().optional(),
+      instance_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       instanceId: d.instance_id,
@@ -1126,14 +1577,14 @@ export const unmarshalPendingInstanceErrorSchema: z.ZodType<PendingInstanceError
 export const marshalCreateInstancePoolRequestSchema: z.ZodType = z
   .object({
     instancePoolName: z.string().optional(),
-    minIdleInstances: z.number().optional(),
-    maxCapacity: z.number().optional(),
+    minIdleInstances: z.number().int().optional(),
+    maxCapacity: z.number().int().optional(),
     awsAttributes: z
       .lazy(() => marshalInstancePoolAwsAttributesSchema)
       .optional(),
     nodeTypeId: z.string().optional(),
     customTags: z.record(z.string(), z.string()).optional(),
-    idleInstanceAutoterminationMinutes: z.number().optional(),
+    idleInstanceAutoterminationMinutes: z.number().int().optional(),
     enableElasticDisk: z.boolean().optional(),
     diskSpec: z.lazy(() => marshalDiskSpecSchema).optional(),
     preloadedDockerImages: z
@@ -1149,8 +1600,8 @@ export const marshalCreateInstancePoolRequestSchema: z.ZodType = z
     nodeTypeFlexibility: z
       .lazy(() => marshalNodeTypeFlexibilitySchema)
       .optional(),
-    remoteDiskThroughput: z.number().optional(),
-    totalInitialRemoteDiskSize: z.number().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
   })
   .transform(d => ({
     instance_pool_name: d.instancePoolName,
@@ -1171,6 +1622,14 @@ export const marshalCreateInstancePoolRequestSchema: z.ZodType = z
     total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
   }));
 
+export const marshalCreateInstancePoolResponseSchema: z.ZodType = z
+  .object({
+    instancePoolId: z.string().optional(),
+  })
+  .transform(d => ({
+    instance_pool_id: d.instancePoolId,
+  }));
+
 export const marshalDeleteInstancePoolRequestSchema: z.ZodType = z
   .object({
     instancePoolId: z.string().optional(),
@@ -1179,13 +1638,15 @@ export const marshalDeleteInstancePoolRequestSchema: z.ZodType = z
     instance_pool_id: d.instancePoolId,
   }));
 
+export const marshalDeleteInstancePoolResponseSchema: z.ZodType = z.object({});
+
 export const marshalDiskSpecSchema: z.ZodType = z
   .object({
     diskType: z.lazy(() => marshalDiskTypeSchema).optional(),
-    diskCount: z.number().optional(),
-    diskSize: z.number().optional(),
-    diskIops: z.number().optional(),
-    diskThroughput: z.number().optional(),
+    diskCount: z.number().int().optional(),
+    diskSize: z.number().int().optional(),
+    diskIops: z.number().int().optional(),
+    diskThroughput: z.number().int().optional(),
   })
   .transform(d => ({
     disk_type: d.diskType,
@@ -1252,14 +1713,14 @@ export const marshalEditInstancePoolRequestSchema: z.ZodType = z
   .object({
     instancePoolId: z.string().optional(),
     instancePoolName: z.string().optional(),
-    minIdleInstances: z.number().optional(),
-    maxCapacity: z.number().optional(),
+    minIdleInstances: z.number().int().optional(),
+    maxCapacity: z.number().int().optional(),
     awsAttributes: z
       .lazy(() => marshalInstancePoolAwsAttributesSchema)
       .optional(),
     nodeTypeId: z.string().optional(),
     customTags: z.record(z.string(), z.string()).optional(),
-    idleInstanceAutoterminationMinutes: z.number().optional(),
+    idleInstanceAutoterminationMinutes: z.number().int().optional(),
     enableElasticDisk: z.boolean().optional(),
     diskSpec: z.lazy(() => marshalDiskSpecSchema).optional(),
     preloadedDockerImages: z
@@ -1275,11 +1736,137 @@ export const marshalEditInstancePoolRequestSchema: z.ZodType = z
     nodeTypeFlexibility: z
       .lazy(() => marshalNodeTypeFlexibilitySchema)
       .optional(),
-    remoteDiskThroughput: z.number().optional(),
-    totalInitialRemoteDiskSize: z.number().optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
   })
   .transform(d => ({
     instance_pool_id: d.instancePoolId,
+    instance_pool_name: d.instancePoolName,
+    min_idle_instances: d.minIdleInstances,
+    max_capacity: d.maxCapacity,
+    aws_attributes: d.awsAttributes,
+    node_type_id: d.nodeTypeId,
+    custom_tags: d.customTags,
+    idle_instance_autotermination_minutes: d.idleInstanceAutoterminationMinutes,
+    enable_elastic_disk: d.enableElasticDisk,
+    disk_spec: d.diskSpec,
+    preloaded_docker_images: d.preloadedDockerImages,
+    preloaded_spark_versions: d.preloadedSparkVersions,
+    azure_attributes: d.azureAttributes,
+    gcp_attributes: d.gcpAttributes,
+    node_type_flexibility: d.nodeTypeFlexibility,
+    remote_disk_throughput: d.remoteDiskThroughput,
+    total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
+  }));
+
+export const marshalEditInstancePoolResponseSchema: z.ZodType = z.object({});
+
+export const marshalGetInstancePoolRequestSchema: z.ZodType = z
+  .object({
+    instancePoolId: z.string().optional(),
+  })
+  .transform(d => ({
+    instance_pool_id: d.instancePoolId,
+  }));
+
+export const marshalGetInstancePoolResponseSchema: z.ZodType = z
+  .object({
+    stats: z.lazy(() => marshalInstancePoolStatsSchema).optional(),
+    status: z.lazy(() => marshalInstancePoolStatusSchema).optional(),
+    instancePoolId: z.string().optional(),
+    defaultTags: z.record(z.string(), z.string()).optional(),
+    state: z.string().optional(),
+    instancePoolName: z.string().optional(),
+    minIdleInstances: z.number().int().optional(),
+    maxCapacity: z.number().int().optional(),
+    awsAttributes: z
+      .lazy(() => marshalInstancePoolAwsAttributesSchema)
+      .optional(),
+    nodeTypeId: z.string().optional(),
+    customTags: z.record(z.string(), z.string()).optional(),
+    idleInstanceAutoterminationMinutes: z.number().int().optional(),
+    enableElasticDisk: z.boolean().optional(),
+    diskSpec: z.lazy(() => marshalDiskSpecSchema).optional(),
+    preloadedDockerImages: z
+      .array(z.lazy(() => marshalDockerImageSchema))
+      .optional(),
+    preloadedSparkVersions: z.array(z.string()).optional(),
+    azureAttributes: z
+      .lazy(() => marshalInstancePoolAzureAttributesSchema)
+      .optional(),
+    gcpAttributes: z
+      .lazy(() => marshalInstancePoolGcpAttributesSchema)
+      .optional(),
+    nodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    stats: d.stats,
+    status: d.status,
+    instance_pool_id: d.instancePoolId,
+    default_tags: d.defaultTags,
+    state: d.state,
+    instance_pool_name: d.instancePoolName,
+    min_idle_instances: d.minIdleInstances,
+    max_capacity: d.maxCapacity,
+    aws_attributes: d.awsAttributes,
+    node_type_id: d.nodeTypeId,
+    custom_tags: d.customTags,
+    idle_instance_autotermination_minutes: d.idleInstanceAutoterminationMinutes,
+    enable_elastic_disk: d.enableElasticDisk,
+    disk_spec: d.diskSpec,
+    preloaded_docker_images: d.preloadedDockerImages,
+    preloaded_spark_versions: d.preloadedSparkVersions,
+    azure_attributes: d.azureAttributes,
+    gcp_attributes: d.gcpAttributes,
+    node_type_flexibility: d.nodeTypeFlexibility,
+    remote_disk_throughput: d.remoteDiskThroughput,
+    total_initial_remote_disk_size: d.totalInitialRemoteDiskSize,
+  }));
+
+export const marshalInstancePoolAndStatsSchema: z.ZodType = z
+  .object({
+    stats: z.lazy(() => marshalInstancePoolStatsSchema).optional(),
+    status: z.lazy(() => marshalInstancePoolStatusSchema).optional(),
+    instancePoolId: z.string().optional(),
+    defaultTags: z.record(z.string(), z.string()).optional(),
+    state: z.string().optional(),
+    instancePoolName: z.string().optional(),
+    minIdleInstances: z.number().int().optional(),
+    maxCapacity: z.number().int().optional(),
+    awsAttributes: z
+      .lazy(() => marshalInstancePoolAwsAttributesSchema)
+      .optional(),
+    nodeTypeId: z.string().optional(),
+    customTags: z.record(z.string(), z.string()).optional(),
+    idleInstanceAutoterminationMinutes: z.number().int().optional(),
+    enableElasticDisk: z.boolean().optional(),
+    diskSpec: z.lazy(() => marshalDiskSpecSchema).optional(),
+    preloadedDockerImages: z
+      .array(z.lazy(() => marshalDockerImageSchema))
+      .optional(),
+    preloadedSparkVersions: z.array(z.string()).optional(),
+    azureAttributes: z
+      .lazy(() => marshalInstancePoolAzureAttributesSchema)
+      .optional(),
+    gcpAttributes: z
+      .lazy(() => marshalInstancePoolGcpAttributesSchema)
+      .optional(),
+    nodeTypeFlexibility: z
+      .lazy(() => marshalNodeTypeFlexibilitySchema)
+      .optional(),
+    remoteDiskThroughput: z.number().int().optional(),
+    totalInitialRemoteDiskSize: z.number().int().optional(),
+  })
+  .transform(d => ({
+    stats: d.stats,
+    status: d.status,
+    instance_pool_id: d.instancePoolId,
+    default_tags: d.defaultTags,
+    state: d.state,
     instance_pool_name: d.instancePoolName,
     min_idle_instances: d.minIdleInstances,
     max_capacity: d.maxCapacity,
@@ -1302,7 +1889,7 @@ export const marshalInstancePoolAwsAttributesSchema: z.ZodType = z
   .object({
     availability: z.string().optional(),
     zoneId: z.string().optional(),
-    spotBidPricePercent: z.number().optional(),
+    spotBidPricePercent: z.number().int().optional(),
     instanceProfileArn: z.string().optional(),
   })
   .transform(d => ({
@@ -1327,13 +1914,49 @@ export const marshalInstancePoolAzureAttributesSchema: z.ZodType = z
 export const marshalInstancePoolGcpAttributesSchema: z.ZodType = z
   .object({
     gcpAvailability: z.string().optional(),
-    localSsdCount: z.number().optional(),
+    localSsdCount: z.number().int().optional(),
     zoneId: z.string().optional(),
   })
   .transform(d => ({
     gcp_availability: d.gcpAvailability,
     local_ssd_count: d.localSsdCount,
     zone_id: d.zoneId,
+  }));
+
+export const marshalInstancePoolStatsSchema: z.ZodType = z
+  .object({
+    usedCount: z.number().int().optional(),
+    idleCount: z.number().int().optional(),
+    pendingUsedCount: z.number().int().optional(),
+    pendingIdleCount: z.number().int().optional(),
+  })
+  .transform(d => ({
+    used_count: d.usedCount,
+    idle_count: d.idleCount,
+    pending_used_count: d.pendingUsedCount,
+    pending_idle_count: d.pendingIdleCount,
+  }));
+
+export const marshalInstancePoolStatusSchema: z.ZodType = z
+  .object({
+    pendingInstanceErrors: z
+      .array(z.lazy(() => marshalPendingInstanceErrorSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    pending_instance_errors: d.pendingInstanceErrors,
+  }));
+
+export const marshalListInstancePoolsRequestSchema: z.ZodType = z.object({});
+
+export const marshalListInstancePoolsResponseSchema: z.ZodType = z
+  .object({
+    instancePools: z
+      .array(z.lazy(() => marshalInstancePoolAndStatsSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    instance_pools: d.instancePools,
   }));
 
 export const marshalNodeTypeFlexibilitySchema: z.ZodType = z
@@ -1345,3 +1968,261 @@ export const marshalNodeTypeFlexibilitySchema: z.ZodType = z
     alternate_node_type_ids: d.alternateNodeTypeIds,
     aws_context_id: d.awsContextId,
   }));
+
+export const marshalPendingInstanceErrorSchema: z.ZodType = z
+  .object({
+    instanceId: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .transform(d => ({
+    instance_id: d.instanceId,
+    message: d.message,
+  }));
+
+/** Converts CreateInstancePoolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateInstancePoolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateInstancePoolRequest): string =>
+    jsonBigint.stringify(marshalCreateInstancePoolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateInstancePoolRequest =>
+    unmarshalCreateInstancePoolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateInstancePoolResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateInstancePoolResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateInstancePoolResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateInstancePoolResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateInstancePoolResponse =>
+    unmarshalCreateInstancePoolResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteInstancePoolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteInstancePoolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteInstancePoolRequest): string =>
+    jsonBigint.stringify(marshalDeleteInstancePoolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteInstancePoolRequest =>
+    unmarshalDeleteInstancePoolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteInstancePoolResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteInstancePoolResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteInstancePoolResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteInstancePoolResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteInstancePoolResponse =>
+    unmarshalDeleteInstancePoolResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DiskSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DiskSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DiskSpec): string =>
+    jsonBigint.stringify(marshalDiskSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DiskSpec =>
+    unmarshalDiskSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts DiskType messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DiskType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DiskType): string =>
+    jsonBigint.stringify(marshalDiskTypeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DiskType =>
+    unmarshalDiskTypeSchema.parse(parseJson(json)),
+};
+
+/** Converts DockerBasicAuth messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DockerBasicAuth = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DockerBasicAuth): string =>
+    jsonBigint.stringify(marshalDockerBasicAuthSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DockerBasicAuth =>
+    unmarshalDockerBasicAuthSchema.parse(parseJson(json)),
+};
+
+/** Converts DockerImage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DockerImage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DockerImage): string =>
+    jsonBigint.stringify(marshalDockerImageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DockerImage =>
+    unmarshalDockerImageSchema.parse(parseJson(json)),
+};
+
+/** Converts EditInstancePoolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditInstancePoolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditInstancePoolRequest): string =>
+    jsonBigint.stringify(marshalEditInstancePoolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EditInstancePoolRequest =>
+    unmarshalEditInstancePoolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts EditInstancePoolResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EditInstancePoolResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EditInstancePoolResponse): string =>
+    jsonBigint.stringify(marshalEditInstancePoolResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EditInstancePoolResponse =>
+    unmarshalEditInstancePoolResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetInstancePoolRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetInstancePoolRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetInstancePoolRequest): string =>
+    jsonBigint.stringify(marshalGetInstancePoolRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetInstancePoolRequest =>
+    unmarshalGetInstancePoolRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetInstancePoolResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetInstancePoolResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetInstancePoolResponse): string =>
+    jsonBigint.stringify(marshalGetInstancePoolResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetInstancePoolResponse =>
+    unmarshalGetInstancePoolResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts InstancePoolAndStats messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstancePoolAndStats = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstancePoolAndStats): string =>
+    jsonBigint.stringify(marshalInstancePoolAndStatsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InstancePoolAndStats =>
+    unmarshalInstancePoolAndStatsSchema.parse(parseJson(json)),
+};
+
+/** Converts InstancePoolAwsAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstancePoolAwsAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstancePoolAwsAttributes): string =>
+    jsonBigint.stringify(marshalInstancePoolAwsAttributesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InstancePoolAwsAttributes =>
+    unmarshalInstancePoolAwsAttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts InstancePoolAzureAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstancePoolAzureAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstancePoolAzureAttributes): string =>
+    jsonBigint.stringify(
+      marshalInstancePoolAzureAttributesSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InstancePoolAzureAttributes =>
+    unmarshalInstancePoolAzureAttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts InstancePoolGcpAttributes messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstancePoolGcpAttributes = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstancePoolGcpAttributes): string =>
+    jsonBigint.stringify(marshalInstancePoolGcpAttributesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InstancePoolGcpAttributes =>
+    unmarshalInstancePoolGcpAttributesSchema.parse(parseJson(json)),
+};
+
+/** Converts InstancePoolStats messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstancePoolStats = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstancePoolStats): string =>
+    jsonBigint.stringify(marshalInstancePoolStatsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InstancePoolStats =>
+    unmarshalInstancePoolStatsSchema.parse(parseJson(json)),
+};
+
+/** Converts InstancePoolStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const InstancePoolStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: InstancePoolStatus): string =>
+    jsonBigint.stringify(marshalInstancePoolStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): InstancePoolStatus =>
+    unmarshalInstancePoolStatusSchema.parse(parseJson(json)),
+};
+
+/** Converts ListInstancePoolsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListInstancePoolsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListInstancePoolsRequest): string =>
+    jsonBigint.stringify(marshalListInstancePoolsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListInstancePoolsRequest =>
+    unmarshalListInstancePoolsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListInstancePoolsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListInstancePoolsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListInstancePoolsResponse): string =>
+    jsonBigint.stringify(marshalListInstancePoolsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListInstancePoolsResponse =>
+    unmarshalListInstancePoolsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts NodeTypeFlexibility messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NodeTypeFlexibility = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NodeTypeFlexibility): string =>
+    jsonBigint.stringify(marshalNodeTypeFlexibilitySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NodeTypeFlexibility =>
+    unmarshalNodeTypeFlexibilitySchema.parse(parseJson(json)),
+};
+
+/** Converts PendingInstanceError messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PendingInstanceError = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PendingInstanceError): string =>
+    jsonBigint.stringify(marshalPendingInstanceErrorSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PendingInstanceError =>
+    unmarshalPendingInstanceErrorSchema.parse(parseJson(json)),
+};

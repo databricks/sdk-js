@@ -6,7 +6,7 @@
 
 export {TagAssignmentsClient} from './client';
 
-export type {
+export {
   CreateTagAssignmentRequest,
   DeleteTagAssignmentRequest,
   GetTagAssignmentRequest,

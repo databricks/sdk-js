@@ -6,9 +6,8 @@
 
 export {SchemasClient} from './client';
 
-export {CatalogType} from './model';
-
-export type {
+export {
+  CatalogType,
   CreateSchemaRequest,
   DeleteSchemaRequest,
   DeleteSchemaResponse,

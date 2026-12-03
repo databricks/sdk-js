@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -54,6 +55,7 @@ export class FunctionsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -79,7 +81,7 @@ export class FunctionsClient {
     req: CreateFunctionRequest,
     options?: CallOptions
   ): Promise<FunctionInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/functions`;
     const body = marshalRequest(req, marshalCreateFunctionRequestSchema);
     let resp: FunctionInfo | undefined;
@@ -96,7 +98,7 @@ export class FunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalFunctionInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -114,12 +116,16 @@ export class FunctionsClient {
     req: DeleteFunctionRequest,
     options?: CallOptions
   ): Promise<DeleteFunctionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/functions/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/functions/${encodePathVariable(req.fullNameArg)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteFunctionResponse | undefined;
@@ -136,7 +142,7 @@ export class FunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteFunctionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -155,12 +161,16 @@ export class FunctionsClient {
     req: GetFunctionRequest,
     options?: CallOptions
   ): Promise<FunctionInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/functions/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/functions/${encodePathVariable(req.fullNameArg)}`;
     const params = new URLSearchParams();
     if (req.includeBrowse !== undefined) {
       params.append('include_browse', String(req.includeBrowse));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: FunctionInfo | undefined;
@@ -177,7 +187,7 @@ export class FunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalFunctionInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -199,7 +209,7 @@ export class FunctionsClient {
     req: ListFunctionsRequest,
     options?: CallOptions
   ): Promise<ListFunctionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/functions`;
     const params = new URLSearchParams();
     if (req.catalogName !== undefined) {
@@ -217,6 +227,7 @@ export class FunctionsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListFunctionsResponse | undefined;
@@ -233,7 +244,7 @@ export class FunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalListFunctionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -269,8 +280,11 @@ export class FunctionsClient {
     req: UpdateFunctionRequest,
     options?: CallOptions
   ): Promise<FunctionInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/functions/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/functions/${encodePathVariable(req.fullNameArg)}`;
     const body = marshalRequest(req, marshalUpdateFunctionRequestSchema);
     let resp: FunctionInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -286,7 +300,7 @@ export class FunctionsClient {
       });
       resp = parseResponse(respBody, unmarshalFunctionInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

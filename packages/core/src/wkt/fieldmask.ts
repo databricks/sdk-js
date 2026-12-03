@@ -61,7 +61,7 @@ export class FieldMask<T = unknown> {
   }
 
   /**
-   * Build a FieldMask from typescript field name paths against the target message's schema. Validates every path by walking each segment through the schema and throws Error when any segment fails.
+   * Build a FieldMask from typescript field name paths against the target message's schema. Validates every path by walking each segment through the schema and throws Error when any segment fails. The path `*` replaces the whole message, so it subsumes every other valid path.
    *
    * Reserved for generated per-message factories; user code should call the factory (e.g. `alertFieldMask(...)`), which supplies the schema before delegating here.
    *
@@ -71,13 +71,13 @@ export class FieldMask<T = unknown> {
     const normalized = normalize(paths);
     const wire: string[] = [];
     for (const p of normalized) {
-      const w = walkFieldMaskPath(schema, p);
+      const w = p === '*' ? p : walkFieldMaskPath(schema, p);
       if (w === undefined) {
         throw new Error(`Unknown field path "${p}"`);
       }
       wire.push(w);
     }
-    return new FieldMask<T>(wire);
+    return new FieldMask<T>(wire.includes('*') ? ['*'] : wire);
   }
 
   /**

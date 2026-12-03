@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * An action that a user (with sufficient permissions) could take on an activity or comment.
@@ -1182,21 +1225,47 @@ export interface UpdateRegistryWebhookResponse {
 export const unmarshalActivitySchema: z.ZodType<Activity> = z
   .object({
     creation_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    user_id: z.string().optional(),
-    activity_type: z.string().optional(),
-    comment: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    activity_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    from_stage: z.string().optional(),
-    to_stage: z.string().optional(),
-    system_comment: z.string().optional(),
-    available_actions: z.array(z.string()).optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    from_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    to_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    system_comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    available_actions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     creationTimestamp: d.creation_timestamp,
@@ -1210,6 +1279,38 @@ export const unmarshalActivitySchema: z.ZodType<Activity> = z
     availableActions: d.available_actions,
     id: d.id,
   }));
+
+export const unmarshalApproveTransitionRequestSchema: z.ZodType<ApproveTransitionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      archive_existing_versions: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      stage: d.stage,
+      archiveExistingVersions: d.archive_existing_versions,
+      comment: d.comment,
+    }));
 
 export const unmarshalApproveTransitionResponseSchema: z.ZodType<ApproveTransitionResponse> =
   z
@@ -1226,21 +1327,47 @@ export const unmarshalApproveTransitionResponseSchema: z.ZodType<ApproveTransiti
 export const unmarshalCommentObjectSchema: z.ZodType<CommentObject> = z
   .object({
     creation_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    user_id: z.string().optional(),
-    activity_type: z.string().optional(),
-    comment: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    activity_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    from_stage: z.string().optional(),
-    to_stage: z.string().optional(),
-    system_comment: z.string().optional(),
-    available_actions: z.array(z.string()).optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    from_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    to_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    system_comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    available_actions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     creationTimestamp: d.creation_timestamp,
@@ -1255,6 +1382,28 @@ export const unmarshalCommentObjectSchema: z.ZodType<CommentObject> = z
     id: d.id,
   }));
 
+export const unmarshalCreateCommentRequestSchema: z.ZodType<CreateCommentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      comment: d.comment,
+    }));
+
 export const unmarshalCreateCommentResponseSchema: z.ZodType<CreateCommentResponse> =
   z
     .object({
@@ -1265,6 +1414,43 @@ export const unmarshalCreateCommentResponseSchema: z.ZodType<CreateCommentRespon
     })
     .transform(d => ({
       comment: d.comment,
+    }));
+
+export const unmarshalCreateModelVersionRequestSchema: z.ZodType<CreateModelVersionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalModelVersionTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_link: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      source: d.source,
+      runId: d.run_id,
+      tags: d.tags,
+      runLink: d.run_link,
+      description: d.description,
     }));
 
 export const unmarshalCreateModelVersionResponseSchema: z.ZodType<CreateModelVersionResponse> =
@@ -1279,6 +1465,28 @@ export const unmarshalCreateModelVersionResponseSchema: z.ZodType<CreateModelVer
       modelVersion: d.model_version,
     }));
 
+export const unmarshalCreateRegisteredModelRequestSchema: z.ZodType<CreateRegisteredModelRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalRegisteredModelTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      tags: d.tags,
+      description: d.description,
+    }));
+
 export const unmarshalCreateRegisteredModelResponseSchema: z.ZodType<CreateRegisteredModelResponse> =
   z
     .object({
@@ -1289,6 +1497,43 @@ export const unmarshalCreateRegisteredModelResponseSchema: z.ZodType<CreateRegis
     })
     .transform(d => ({
       registeredModel: d.registered_model,
+    }));
+
+export const unmarshalCreateRegistryWebhookRequestSchema: z.ZodType<CreateRegistryWebhookRequest> =
+  z
+    .object({
+      model_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      events: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      http_url_spec: z
+        .lazy(() => unmarshalHttpUrlSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      job_spec: z
+        .lazy(() => unmarshalJobSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelName: d.model_name,
+      events: d.events,
+      description: d.description,
+      status: d.status,
+      httpUrlSpec: d.http_url_spec,
+      jobSpec: d.job_spec,
     }));
 
 export const unmarshalCreateRegistryWebhookResponseSchema: z.ZodType<CreateRegistryWebhookResponse> =
@@ -1303,6 +1548,33 @@ export const unmarshalCreateRegistryWebhookResponseSchema: z.ZodType<CreateRegis
       webhook: d.webhook,
     }));
 
+export const unmarshalCreateTransitionRequestSchema: z.ZodType<CreateTransitionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      stage: d.stage,
+      comment: d.comment,
+    }));
+
 export const unmarshalCreateTransitionResponseSchema: z.ZodType<CreateTransitionResponse> =
   z
     .object({
@@ -1315,23 +1587,147 @@ export const unmarshalCreateTransitionResponseSchema: z.ZodType<CreateTransition
       request: d.request,
     }));
 
+export const unmarshalDeleteCommentRequestSchema: z.ZodType<DeleteCommentRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
 export const unmarshalDeleteCommentResponseSchema: z.ZodType<DeleteCommentResponse> =
   z.object({});
+
+export const unmarshalDeleteModelVersionRequestSchema: z.ZodType<DeleteModelVersionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+    }));
 
 export const unmarshalDeleteModelVersionResponseSchema: z.ZodType<DeleteModelVersionResponse> =
   z.object({});
 
+export const unmarshalDeleteModelVersionTagRequestSchema: z.ZodType<DeleteModelVersionTagRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      key: d.key,
+    }));
+
 export const unmarshalDeleteModelVersionTagResponseSchema: z.ZodType<DeleteModelVersionTagResponse> =
   z.object({});
+
+export const unmarshalDeleteRegisteredModelRequestSchema: z.ZodType<DeleteRegisteredModelRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
 
 export const unmarshalDeleteRegisteredModelResponseSchema: z.ZodType<DeleteRegisteredModelResponse> =
   z.object({});
 
+export const unmarshalDeleteRegisteredModelTagRequestSchema: z.ZodType<DeleteRegisteredModelTagRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      key: d.key,
+    }));
+
 export const unmarshalDeleteRegisteredModelTagResponseSchema: z.ZodType<DeleteRegisteredModelTagResponse> =
   z.object({});
 
+export const unmarshalDeleteRegistryWebhookRequestSchema: z.ZodType<DeleteRegistryWebhookRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+    }));
+
 export const unmarshalDeleteRegistryWebhookResponseSchema: z.ZodType<DeleteRegistryWebhookResponse> =
   z.object({});
+
+export const unmarshalDeleteTransitionRequestSchema: z.ZodType<DeleteTransitionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      creator: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      stage: d.stage,
+      creator: d.creator,
+      comment: d.comment,
+    }));
 
 export const unmarshalDeleteTransitionResponseSchema: z.ZodType<DeleteTransitionResponse> =
   z
@@ -1347,7 +1743,10 @@ export const unmarshalDeleteTransitionResponseSchema: z.ZodType<DeleteTransition
 
 export const unmarshalFeatureListSchema: z.ZodType<FeatureList> = z
   .object({
-    features: z.array(z.lazy(() => unmarshalLinkedFeatureSchema)).optional(),
+    features: z
+      .array(z.lazy(() => unmarshalLinkedFeatureSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     features: d.features,
@@ -1358,19 +1757,57 @@ export const unmarshalGetLatestVersionsResponseSchema: z.ZodType<GetLatestVersio
     .object({
       model_versions: z
         .array(z.lazy(() => unmarshalModelVersionSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       modelVersions: d.model_versions,
     }));
 
+export const unmarshalGetModelVersionDownloadUriRequestSchema: z.ZodType<GetModelVersionDownloadUriRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+    }));
+
 export const unmarshalGetModelVersionDownloadUriResponseSchema: z.ZodType<GetModelVersionDownloadUriResponse> =
   z
     .object({
-      artifact_uri: z.string().optional(),
+      artifact_uri: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       artifactUri: d.artifact_uri,
+    }));
+
+export const unmarshalGetModelVersionRequestSchema: z.ZodType<GetModelVersionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
     }));
 
 export const unmarshalGetModelVersionResponseSchema: z.ZodType<GetModelVersionResponse> =
@@ -1383,6 +1820,18 @@ export const unmarshalGetModelVersionResponseSchema: z.ZodType<GetModelVersionRe
     })
     .transform(d => ({
       modelVersion: d.model_version,
+    }));
+
+export const unmarshalGetRegisteredModelDatabricksRequestSchema: z.ZodType<GetRegisteredModelDatabricksRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
     }));
 
 export const unmarshalGetRegisteredModelDatabricksResponseSchema: z.ZodType<GetRegisteredModelDatabricksResponse> =
@@ -1399,10 +1848,22 @@ export const unmarshalGetRegisteredModelDatabricksResponseSchema: z.ZodType<GetR
 
 export const unmarshalHttpUrlSpecSchema: z.ZodType<HttpUrlSpec> = z
   .object({
-    url: z.string().optional(),
-    enable_ssl_verification: z.boolean().optional(),
-    secret: z.string().optional(),
-    authorization: z.string().optional(),
+    url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    enable_ssl_verification: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    secret: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    authorization: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     url: d.url,
@@ -1413,9 +1874,18 @@ export const unmarshalHttpUrlSpecSchema: z.ZodType<HttpUrlSpec> = z
 
 export const unmarshalJobSpecSchema: z.ZodType<JobSpec> = z
   .object({
-    job_id: z.string().optional(),
-    workspace_url: z.string().optional(),
-    access_token: z.string().optional(),
+    job_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    workspace_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    access_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     jobId: d.job_id,
@@ -1425,9 +1895,18 @@ export const unmarshalJobSpecSchema: z.ZodType<JobSpec> = z
 
 export const unmarshalLinkedFeatureSchema: z.ZodType<LinkedFeature> = z
   .object({
-    feature_table_name: z.string().optional(),
-    feature_name: z.string().optional(),
-    feature_table_id: z.string().optional(),
+    feature_table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    feature_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    feature_table_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     featureTableName: d.feature_table_name,
@@ -1435,17 +1914,84 @@ export const unmarshalLinkedFeatureSchema: z.ZodType<LinkedFeature> = z
     featureTableId: d.feature_table_id,
   }));
 
+export const unmarshalListLatestVersionsRequestSchema: z.ZodType<ListLatestVersionsRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stages: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      stages: d.stages,
+    }));
+
+export const unmarshalListRegisteredModelsRequestSchema: z.ZodType<ListRegisteredModelsRequest> =
+  z
+    .object({
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListRegisteredModelsResponseSchema: z.ZodType<ListRegisteredModelsResponse> =
   z
     .object({
       registered_models: z
         .array(z.lazy(() => unmarshalRegisteredModelSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       registeredModels: d.registered_models,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListRegistryWebhooksRequestSchema: z.ZodType<ListRegistryWebhooksRequest> =
+  z
+    .object({
+      model_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      events: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      modelName: d.model_name,
+      events: d.events,
+      pageToken: d.page_token,
+      maxResults: d.max_results,
     }));
 
 export const unmarshalListRegistryWebhooksResponseSchema: z.ZodType<ListRegistryWebhooksResponse> =
@@ -1453,18 +1999,42 @@ export const unmarshalListRegistryWebhooksResponseSchema: z.ZodType<ListRegistry
     .object({
       webhooks: z
         .array(z.lazy(() => unmarshalRegistryWebhookSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       webhooks: d.webhooks,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListTransitionRequestSchema: z.ZodType<ListTransitionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+    }));
+
 export const unmarshalListTransitionResponseSchema: z.ZodType<ListTransitionResponse> =
   z
     .object({
-      requests: z.array(z.lazy(() => unmarshalActivitySchema)).optional(),
+      requests: z
+        .array(z.lazy(() => unmarshalActivitySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       requests: d.requests,
@@ -1472,25 +2042,60 @@ export const unmarshalListTransitionResponseSchema: z.ZodType<ListTransitionResp
 
 export const unmarshalModelVersionSchema: z.ZodType<ModelVersion> = z
   .object({
-    name: z.string().optional(),
-    version: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    version: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    user_id: z.string().optional(),
-    current_stage: z.string().optional(),
-    description: z.string().optional(),
-    source: z.string().optional(),
-    run_id: z.string().optional(),
-    status: z.string().optional(),
-    status_message: z.string().optional(),
-    tags: z.array(z.lazy(() => unmarshalModelVersionTagSchema)).optional(),
-    run_link: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    current_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalModelVersionTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    run_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1511,28 +2116,72 @@ export const unmarshalModelVersionSchema: z.ZodType<ModelVersion> = z
 export const unmarshalModelVersionDatabricksSchema: z.ZodType<ModelVersionDatabricks> =
   z
     .object({
-      name: z.string().optional(),
-      version: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       creation_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       last_updated_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      user_id: z.string().optional(),
-      current_stage: z.string().optional(),
-      description: z.string().optional(),
-      source: z.string().optional(),
-      run_id: z.string().optional(),
-      status: z.string().optional(),
-      status_message: z.string().optional(),
-      open_requests: z.array(z.lazy(() => unmarshalActivitySchema)).optional(),
-      permission_level: z.string().optional(),
-      tags: z.array(z.lazy(() => unmarshalModelVersionTagSchema)).optional(),
-      run_link: z.string().optional(),
-      email_subscription_status: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      current_stage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      source: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status_message: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      open_requests: z
+        .array(z.lazy(() => unmarshalActivitySchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalModelVersionTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      run_link: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      email_subscription_status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       feature_list: z
         .lazy(() => unmarshalFeatureListSchema)
         .nullish()
@@ -1560,8 +2209,14 @@ export const unmarshalModelVersionDatabricksSchema: z.ZodType<ModelVersionDatabr
 
 export const unmarshalModelVersionTagSchema: z.ZodType<ModelVersionTag> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
@@ -1570,21 +2225,36 @@ export const unmarshalModelVersionTagSchema: z.ZodType<ModelVersionTag> = z
 
 export const unmarshalRegisteredModelSchema: z.ZodType<RegisteredModel> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    user_id: z.string().optional(),
-    description: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     latest_versions: z
       .array(z.lazy(() => unmarshalModelVersionSchema))
-      .optional(),
-    tags: z.array(z.lazy(() => unmarshalRegisteredModelTagSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalRegisteredModelTagSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1599,23 +2269,44 @@ export const unmarshalRegisteredModelSchema: z.ZodType<RegisteredModel> = z
 export const unmarshalRegisteredModelDatabricksSchema: z.ZodType<RegisteredModelDatabricks> =
   z
     .object({
-      name: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       creation_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       last_updated_timestamp: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      user_id: z.string().optional(),
-      description: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       latest_versions: z
         .array(z.lazy(() => unmarshalModelVersionSchema))
-        .optional(),
-      id: z.string().optional(),
-      permission_level: z.string().optional(),
-      tags: z.array(z.lazy(() => unmarshalRegisteredModelTagSchema)).optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      permission_level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tags: z
+        .array(z.lazy(() => unmarshalRegisteredModelTagSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1632,8 +2323,14 @@ export const unmarshalRegisteredModelDatabricksSchema: z.ZodType<RegisteredModel
 export const unmarshalRegisteredModelTagSchema: z.ZodType<RegisteredModelTag> =
   z
     .object({
-      key: z.string().optional(),
-      value: z.string().optional(),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       key: d.key,
@@ -1642,18 +2339,32 @@ export const unmarshalRegisteredModelTagSchema: z.ZodType<RegisteredModelTag> =
 
 export const unmarshalRegistryWebhookSchema: z.ZodType<RegistryWebhook> = z
   .object({
-    id: z.string().optional(),
-    events: z.array(z.string()).optional(),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    events: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
     creation_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    description: z.string().optional(),
-    status: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     http_url_spec: z
       .lazy(() => unmarshalHttpUrlSpecSchema)
       .nullish()
@@ -1662,7 +2373,10 @@ export const unmarshalRegistryWebhookSchema: z.ZodType<RegistryWebhook> = z
       .lazy(() => unmarshalJobSpecSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    model_name: z.string().optional(),
+    model_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     id: d.id,
@@ -1676,6 +2390,33 @@ export const unmarshalRegistryWebhookSchema: z.ZodType<RegistryWebhook> = z
     modelName: d.model_name,
   }));
 
+export const unmarshalRejectTransitionRequestSchema: z.ZodType<RejectTransitionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      stage: d.stage,
+      comment: d.comment,
+    }));
+
 export const unmarshalRejectTransitionResponseSchema: z.ZodType<RejectTransitionResponse> =
   z
     .object({
@@ -1686,6 +2427,23 @@ export const unmarshalRejectTransitionResponseSchema: z.ZodType<RejectTransition
     })
     .transform(d => ({
       activity: d.activity,
+    }));
+
+export const unmarshalRenameRegisteredModelRequestSchema: z.ZodType<RenameRegisteredModelRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      newName: d.new_name,
     }));
 
 export const unmarshalRenameRegisteredModelResponseSchema: z.ZodType<RenameRegisteredModelResponse> =
@@ -1700,17 +2458,77 @@ export const unmarshalRenameRegisteredModelResponseSchema: z.ZodType<RenameRegis
       registeredModel: d.registered_model,
     }));
 
+export const unmarshalSearchModelVersionsRequestSchema: z.ZodType<SearchModelVersionsRequest> =
+  z
+    .object({
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      filter: d.filter,
+      maxResults: d.max_results,
+      orderBy: d.order_by,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalSearchModelVersionsResponseSchema: z.ZodType<SearchModelVersionsResponse> =
   z
     .object({
       model_versions: z
         .array(z.lazy(() => unmarshalModelVersionSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       modelVersions: d.model_versions,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalSearchRegisteredModelsRequestSchema: z.ZodType<SearchRegisteredModelsRequest> =
+  z
+    .object({
+      filter: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      order_by: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      filter: d.filter,
+      maxResults: d.max_results,
+      orderBy: d.order_by,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalSearchRegisteredModelsResponseSchema: z.ZodType<SearchRegisteredModelsResponse> =
@@ -1718,29 +2536,138 @@ export const unmarshalSearchRegisteredModelsResponseSchema: z.ZodType<SearchRegi
     .object({
       registered_models: z
         .array(z.lazy(() => unmarshalRegisteredModelSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       registeredModels: d.registered_models,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalSetModelVersionTagRequestSchema: z.ZodType<SetModelVersionTagRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      key: d.key,
+      value: d.value,
+    }));
+
 export const unmarshalSetModelVersionTagResponseSchema: z.ZodType<SetModelVersionTagResponse> =
   z.object({});
+
+export const unmarshalSetRegisteredModelTagRequestSchema: z.ZodType<SetRegisteredModelTagRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      key: d.key,
+      value: d.value,
+    }));
 
 export const unmarshalSetRegisteredModelTagResponseSchema: z.ZodType<SetRegisteredModelTagResponse> =
   z.object({});
 
+export const unmarshalTestRegistryWebhookRequestSchema: z.ZodType<TestRegistryWebhookRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      event: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      event: d.event,
+    }));
+
 export const unmarshalTestRegistryWebhookResponseSchema: z.ZodType<TestRegistryWebhookResponse> =
   z
     .object({
-      status_code: z.number().optional(),
-      body: z.string().optional(),
+      status_code: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      body: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       statusCode: d.status_code,
       body: d.body,
+    }));
+
+export const unmarshalTransitionModelVersionStageDatabricksRequestSchema: z.ZodType<TransitionModelVersionStageDatabricksRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      stage: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      archive_existing_versions: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      stage: d.stage,
+      archiveExistingVersions: d.archive_existing_versions,
+      comment: d.comment,
     }));
 
 export const unmarshalTransitionModelVersionStageDatabricksResponseSchema: z.ZodType<TransitionModelVersionStageDatabricksResponse> =
@@ -1758,21 +2685,47 @@ export const unmarshalTransitionModelVersionStageDatabricksResponseSchema: z.Zod
 export const unmarshalTransitionRequestSchema: z.ZodType<TransitionRequest> = z
   .object({
     creation_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    user_id: z.string().optional(),
-    activity_type: z.string().optional(),
-    comment: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    activity_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     last_updated_timestamp: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    from_stage: z.string().optional(),
-    to_stage: z.string().optional(),
-    system_comment: z.string().optional(),
-    available_actions: z.array(z.string()).optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    from_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    to_stage: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    system_comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    available_actions: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     creationTimestamp: d.creation_timestamp,
@@ -1787,6 +2740,23 @@ export const unmarshalTransitionRequestSchema: z.ZodType<TransitionRequest> = z
     id: d.id,
   }));
 
+export const unmarshalUpdateCommentRequestSchema: z.ZodType<UpdateCommentRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      comment: d.comment,
+    }));
+
 export const unmarshalUpdateCommentResponseSchema: z.ZodType<UpdateCommentResponse> =
   z
     .object({
@@ -1797,6 +2767,28 @@ export const unmarshalUpdateCommentResponseSchema: z.ZodType<UpdateCommentRespon
     })
     .transform(d => ({
       comment: d.comment,
+    }));
+
+export const unmarshalUpdateModelVersionRequestSchema: z.ZodType<UpdateModelVersionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      version: d.version,
+      description: d.description,
     }));
 
 export const unmarshalUpdateModelVersionResponseSchema: z.ZodType<UpdateModelVersionResponse> =
@@ -1811,6 +2803,23 @@ export const unmarshalUpdateModelVersionResponseSchema: z.ZodType<UpdateModelVer
       modelVersion: d.model_version,
     }));
 
+export const unmarshalUpdateRegisteredModelRequestSchema: z.ZodType<UpdateRegisteredModelRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      description: d.description,
+    }));
+
 export const unmarshalUpdateRegisteredModelResponseSchema: z.ZodType<UpdateRegisteredModelResponse> =
   z
     .object({
@@ -1821,6 +2830,43 @@ export const unmarshalUpdateRegisteredModelResponseSchema: z.ZodType<UpdateRegis
     })
     .transform(d => ({
       registeredModel: d.registered_model,
+    }));
+
+export const unmarshalUpdateRegistryWebhookRequestSchema: z.ZodType<UpdateRegistryWebhookRequest> =
+  z
+    .object({
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      events: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      http_url_spec: z
+        .lazy(() => unmarshalHttpUrlSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      job_spec: z
+        .lazy(() => unmarshalJobSpecSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      id: d.id,
+      events: d.events,
+      description: d.description,
+      status: d.status,
+      httpUrlSpec: d.http_url_spec,
+      jobSpec: d.job_spec,
     }));
 
 export const unmarshalUpdateRegistryWebhookResponseSchema: z.ZodType<UpdateRegistryWebhookResponse> =
@@ -1834,6 +2880,32 @@ export const unmarshalUpdateRegistryWebhookResponseSchema: z.ZodType<UpdateRegis
     .transform(d => ({
       webhook: d.webhook,
     }));
+
+export const marshalActivitySchema: z.ZodType = z
+  .object({
+    creationTimestamp: z.bigint().optional(),
+    userId: z.string().optional(),
+    activityType: z.string().optional(),
+    comment: z.string().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    fromStage: z.string().optional(),
+    toStage: z.string().optional(),
+    systemComment: z.string().optional(),
+    availableActions: z.array(z.string()).optional(),
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    creation_timestamp: d.creationTimestamp,
+    user_id: d.userId,
+    activity_type: d.activityType,
+    comment: d.comment,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    from_stage: d.fromStage,
+    to_stage: d.toStage,
+    system_comment: d.systemComment,
+    available_actions: d.availableActions,
+    id: d.id,
+  }));
 
 export const marshalApproveTransitionRequestSchema: z.ZodType = z
   .object({
@@ -1851,6 +2923,40 @@ export const marshalApproveTransitionRequestSchema: z.ZodType = z
     comment: d.comment,
   }));
 
+export const marshalApproveTransitionResponseSchema: z.ZodType = z
+  .object({
+    activity: z.lazy(() => marshalActivitySchema).optional(),
+  })
+  .transform(d => ({
+    activity: d.activity,
+  }));
+
+export const marshalCommentObjectSchema: z.ZodType = z
+  .object({
+    creationTimestamp: z.bigint().optional(),
+    userId: z.string().optional(),
+    activityType: z.string().optional(),
+    comment: z.string().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    fromStage: z.string().optional(),
+    toStage: z.string().optional(),
+    systemComment: z.string().optional(),
+    availableActions: z.array(z.string()).optional(),
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    creation_timestamp: d.creationTimestamp,
+    user_id: d.userId,
+    activity_type: d.activityType,
+    comment: d.comment,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    from_stage: d.fromStage,
+    to_stage: d.toStage,
+    system_comment: d.systemComment,
+    available_actions: d.availableActions,
+    id: d.id,
+  }));
+
 export const marshalCreateCommentRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1860,6 +2966,14 @@ export const marshalCreateCommentRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     version: d.version,
+    comment: d.comment,
+  }));
+
+export const marshalCreateCommentResponseSchema: z.ZodType = z
+  .object({
+    comment: z.lazy(() => marshalCommentObjectSchema).optional(),
+  })
+  .transform(d => ({
     comment: d.comment,
   }));
 
@@ -1881,6 +2995,14 @@ export const marshalCreateModelVersionRequestSchema: z.ZodType = z
     description: d.description,
   }));
 
+export const marshalCreateModelVersionResponseSchema: z.ZodType = z
+  .object({
+    modelVersion: z.lazy(() => marshalModelVersionSchema).optional(),
+  })
+  .transform(d => ({
+    model_version: d.modelVersion,
+  }));
+
 export const marshalCreateRegisteredModelRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1891,6 +3013,14 @@ export const marshalCreateRegisteredModelRequestSchema: z.ZodType = z
     name: d.name,
     tags: d.tags,
     description: d.description,
+  }));
+
+export const marshalCreateRegisteredModelResponseSchema: z.ZodType = z
+  .object({
+    registeredModel: z.lazy(() => marshalRegisteredModelSchema).optional(),
+  })
+  .transform(d => ({
+    registered_model: d.registeredModel,
   }));
 
 export const marshalCreateRegistryWebhookRequestSchema: z.ZodType = z
@@ -1911,6 +3041,14 @@ export const marshalCreateRegistryWebhookRequestSchema: z.ZodType = z
     job_spec: d.jobSpec,
   }));
 
+export const marshalCreateRegistryWebhookResponseSchema: z.ZodType = z
+  .object({
+    webhook: z.lazy(() => marshalRegistryWebhookSchema).optional(),
+  })
+  .transform(d => ({
+    webhook: d.webhook,
+  }));
+
 export const marshalCreateTransitionRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1923,6 +3061,183 @@ export const marshalCreateTransitionRequestSchema: z.ZodType = z
     version: d.version,
     stage: d.stage,
     comment: d.comment,
+  }));
+
+export const marshalCreateTransitionResponseSchema: z.ZodType = z
+  .object({
+    request: z.lazy(() => marshalTransitionRequestSchema).optional(),
+  })
+  .transform(d => ({
+    request: d.request,
+  }));
+
+export const marshalDeleteCommentRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalDeleteCommentResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteModelVersionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+  }));
+
+export const marshalDeleteModelVersionResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteModelVersionTagRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+    key: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+    key: d.key,
+  }));
+
+export const marshalDeleteModelVersionTagResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalDeleteRegisteredModelRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteRegisteredModelResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalDeleteRegisteredModelTagRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    key: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    key: d.key,
+  }));
+
+export const marshalDeleteRegisteredModelTagResponseSchema: z.ZodType =
+  z.object({});
+
+export const marshalDeleteRegistryWebhookRequestSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+  }));
+
+export const marshalDeleteRegistryWebhookResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalDeleteTransitionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+    stage: z.string().optional(),
+    creator: z.string().optional(),
+    comment: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+    stage: d.stage,
+    creator: d.creator,
+    comment: d.comment,
+  }));
+
+export const marshalDeleteTransitionResponseSchema: z.ZodType = z
+  .object({
+    activity: z.lazy(() => marshalActivitySchema).optional(),
+  })
+  .transform(d => ({
+    activity: d.activity,
+  }));
+
+export const marshalFeatureListSchema: z.ZodType = z
+  .object({
+    features: z.array(z.lazy(() => marshalLinkedFeatureSchema)).optional(),
+  })
+  .transform(d => ({
+    features: d.features,
+  }));
+
+export const marshalGetLatestVersionsResponseSchema: z.ZodType = z
+  .object({
+    modelVersions: z.array(z.lazy(() => marshalModelVersionSchema)).optional(),
+  })
+  .transform(d => ({
+    model_versions: d.modelVersions,
+  }));
+
+export const marshalGetModelVersionDownloadUriRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+  }));
+
+export const marshalGetModelVersionDownloadUriResponseSchema: z.ZodType = z
+  .object({
+    artifactUri: z.string().optional(),
+  })
+  .transform(d => ({
+    artifact_uri: d.artifactUri,
+  }));
+
+export const marshalGetModelVersionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+  }));
+
+export const marshalGetModelVersionResponseSchema: z.ZodType = z
+  .object({
+    modelVersion: z.lazy(() => marshalModelVersionSchema).optional(),
+  })
+  .transform(d => ({
+    model_version: d.modelVersion,
+  }));
+
+export const marshalGetRegisteredModelDatabricksRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetRegisteredModelDatabricksResponseSchema: z.ZodType = z
+  .object({
+    registeredModelDatabricks: z
+      .lazy(() => marshalRegisteredModelDatabricksSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    registered_model_databricks: d.registeredModelDatabricks,
   }));
 
 export const marshalHttpUrlSpecSchema: z.ZodType = z
@@ -1951,6 +3266,18 @@ export const marshalJobSpecSchema: z.ZodType = z
     access_token: d.accessToken,
   }));
 
+export const marshalLinkedFeatureSchema: z.ZodType = z
+  .object({
+    featureTableName: z.string().optional(),
+    featureName: z.string().optional(),
+    featureTableId: z.string().optional(),
+  })
+  .transform(d => ({
+    feature_table_name: d.featureTableName,
+    feature_name: d.featureName,
+    feature_table_id: d.featureTableId,
+  }));
+
 export const marshalListLatestVersionsRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1959,6 +3286,142 @@ export const marshalListLatestVersionsRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     stages: d.stages,
+  }));
+
+export const marshalListRegisteredModelsRequestSchema: z.ZodType = z
+  .object({
+    maxResults: z.bigint().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListRegisteredModelsResponseSchema: z.ZodType = z
+  .object({
+    registeredModels: z
+      .array(z.lazy(() => marshalRegisteredModelSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    registered_models: d.registeredModels,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListRegistryWebhooksRequestSchema: z.ZodType = z
+  .object({
+    modelName: z.string().optional(),
+    events: z.array(z.string()).optional(),
+    pageToken: z.string().optional(),
+    maxResults: z.bigint().optional(),
+  })
+  .transform(d => ({
+    model_name: d.modelName,
+    events: d.events,
+    page_token: d.pageToken,
+    max_results: d.maxResults,
+  }));
+
+export const marshalListRegistryWebhooksResponseSchema: z.ZodType = z
+  .object({
+    webhooks: z.array(z.lazy(() => marshalRegistryWebhookSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    webhooks: d.webhooks,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListTransitionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+  }));
+
+export const marshalListTransitionResponseSchema: z.ZodType = z
+  .object({
+    requests: z.array(z.lazy(() => marshalActivitySchema)).optional(),
+  })
+  .transform(d => ({
+    requests: d.requests,
+  }));
+
+export const marshalModelVersionSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+    creationTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    userId: z.string().optional(),
+    currentStage: z.string().optional(),
+    description: z.string().optional(),
+    source: z.string().optional(),
+    runId: z.string().optional(),
+    status: z.string().optional(),
+    statusMessage: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalModelVersionTagSchema)).optional(),
+    runLink: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+    creation_timestamp: d.creationTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    user_id: d.userId,
+    current_stage: d.currentStage,
+    description: d.description,
+    source: d.source,
+    run_id: d.runId,
+    status: d.status,
+    status_message: d.statusMessage,
+    tags: d.tags,
+    run_link: d.runLink,
+  }));
+
+export const marshalModelVersionDatabricksSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    version: z.string().optional(),
+    creationTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    userId: z.string().optional(),
+    currentStage: z.string().optional(),
+    description: z.string().optional(),
+    source: z.string().optional(),
+    runId: z.string().optional(),
+    status: z.string().optional(),
+    statusMessage: z.string().optional(),
+    openRequests: z.array(z.lazy(() => marshalActivitySchema)).optional(),
+    permissionLevel: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalModelVersionTagSchema)).optional(),
+    runLink: z.string().optional(),
+    emailSubscriptionStatus: z.string().optional(),
+    featureList: z.lazy(() => marshalFeatureListSchema).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    version: d.version,
+    creation_timestamp: d.creationTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    user_id: d.userId,
+    current_stage: d.currentStage,
+    description: d.description,
+    source: d.source,
+    run_id: d.runId,
+    status: d.status,
+    status_message: d.statusMessage,
+    open_requests: d.openRequests,
+    permission_level: d.permissionLevel,
+    tags: d.tags,
+    run_link: d.runLink,
+    email_subscription_status: d.emailSubscriptionStatus,
+    feature_list: d.featureList,
   }));
 
 export const marshalModelVersionTagSchema: z.ZodType = z
@@ -1971,6 +3434,50 @@ export const marshalModelVersionTagSchema: z.ZodType = z
     value: d.value,
   }));
 
+export const marshalRegisteredModelSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    creationTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    userId: z.string().optional(),
+    description: z.string().optional(),
+    latestVersions: z.array(z.lazy(() => marshalModelVersionSchema)).optional(),
+    tags: z.array(z.lazy(() => marshalRegisteredModelTagSchema)).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    creation_timestamp: d.creationTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    user_id: d.userId,
+    description: d.description,
+    latest_versions: d.latestVersions,
+    tags: d.tags,
+  }));
+
+export const marshalRegisteredModelDatabricksSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    creationTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    userId: z.string().optional(),
+    description: z.string().optional(),
+    latestVersions: z.array(z.lazy(() => marshalModelVersionSchema)).optional(),
+    id: z.string().optional(),
+    permissionLevel: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalRegisteredModelTagSchema)).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    creation_timestamp: d.creationTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    user_id: d.userId,
+    description: d.description,
+    latest_versions: d.latestVersions,
+    id: d.id,
+    permission_level: d.permissionLevel,
+    tags: d.tags,
+  }));
+
 export const marshalRegisteredModelTagSchema: z.ZodType = z
   .object({
     key: z.string().optional(),
@@ -1979,6 +3486,30 @@ export const marshalRegisteredModelTagSchema: z.ZodType = z
   .transform(d => ({
     key: d.key,
     value: d.value,
+  }));
+
+export const marshalRegistryWebhookSchema: z.ZodType = z
+  .object({
+    id: z.string().optional(),
+    events: z.array(z.string()).optional(),
+    creationTimestamp: z.bigint().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    description: z.string().optional(),
+    status: z.string().optional(),
+    httpUrlSpec: z.lazy(() => marshalHttpUrlSpecSchema).optional(),
+    jobSpec: z.lazy(() => marshalJobSpecSchema).optional(),
+    modelName: z.string().optional(),
+  })
+  .transform(d => ({
+    id: d.id,
+    events: d.events,
+    creation_timestamp: d.creationTimestamp,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    description: d.description,
+    status: d.status,
+    http_url_spec: d.httpUrlSpec,
+    job_spec: d.jobSpec,
+    model_name: d.modelName,
   }));
 
 export const marshalRejectTransitionRequestSchema: z.ZodType = z
@@ -1995,6 +3526,14 @@ export const marshalRejectTransitionRequestSchema: z.ZodType = z
     comment: d.comment,
   }));
 
+export const marshalRejectTransitionResponseSchema: z.ZodType = z
+  .object({
+    activity: z.lazy(() => marshalActivitySchema).optional(),
+  })
+  .transform(d => ({
+    activity: d.activity,
+  }));
+
 export const marshalRenameRegisteredModelRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2003,6 +3542,64 @@ export const marshalRenameRegisteredModelRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     new_name: d.newName,
+  }));
+
+export const marshalRenameRegisteredModelResponseSchema: z.ZodType = z
+  .object({
+    registeredModel: z.lazy(() => marshalRegisteredModelSchema).optional(),
+  })
+  .transform(d => ({
+    registered_model: d.registeredModel,
+  }));
+
+export const marshalSearchModelVersionsRequestSchema: z.ZodType = z
+  .object({
+    filter: z.string().optional(),
+    maxResults: z.bigint().optional(),
+    orderBy: z.array(z.string()).optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    filter: d.filter,
+    max_results: d.maxResults,
+    order_by: d.orderBy,
+    page_token: d.pageToken,
+  }));
+
+export const marshalSearchModelVersionsResponseSchema: z.ZodType = z
+  .object({
+    modelVersions: z.array(z.lazy(() => marshalModelVersionSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    model_versions: d.modelVersions,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalSearchRegisteredModelsRequestSchema: z.ZodType = z
+  .object({
+    filter: z.string().optional(),
+    maxResults: z.bigint().optional(),
+    orderBy: z.array(z.string()).optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    filter: d.filter,
+    max_results: d.maxResults,
+    order_by: d.orderBy,
+    page_token: d.pageToken,
+  }));
+
+export const marshalSearchRegisteredModelsResponseSchema: z.ZodType = z
+  .object({
+    registeredModels: z
+      .array(z.lazy(() => marshalRegisteredModelSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    registered_models: d.registeredModels,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalSetModelVersionTagRequestSchema: z.ZodType = z
@@ -2019,6 +3616,8 @@ export const marshalSetModelVersionTagRequestSchema: z.ZodType = z
     value: d.value,
   }));
 
+export const marshalSetModelVersionTagResponseSchema: z.ZodType = z.object({});
+
 export const marshalSetRegisteredModelTagRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2031,6 +3630,10 @@ export const marshalSetRegisteredModelTagRequestSchema: z.ZodType = z
     value: d.value,
   }));
 
+export const marshalSetRegisteredModelTagResponseSchema: z.ZodType = z.object(
+  {}
+);
+
 export const marshalTestRegistryWebhookRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2039,6 +3642,16 @@ export const marshalTestRegistryWebhookRequestSchema: z.ZodType = z
   .transform(d => ({
     id: d.id,
     event: d.event,
+  }));
+
+export const marshalTestRegistryWebhookResponseSchema: z.ZodType = z
+  .object({
+    statusCode: z.number().int().optional(),
+    body: z.string().optional(),
+  })
+  .transform(d => ({
+    status_code: d.statusCode,
+    body: d.body,
   }));
 
 export const marshalTransitionModelVersionStageDatabricksRequestSchema: z.ZodType =
@@ -2058,6 +3671,43 @@ export const marshalTransitionModelVersionStageDatabricksRequestSchema: z.ZodTyp
       comment: d.comment,
     }));
 
+export const marshalTransitionModelVersionStageDatabricksResponseSchema: z.ZodType =
+  z
+    .object({
+      modelVersionDatabricks: z
+        .lazy(() => marshalModelVersionDatabricksSchema)
+        .optional(),
+    })
+    .transform(d => ({
+      model_version_databricks: d.modelVersionDatabricks,
+    }));
+
+export const marshalTransitionRequestSchema: z.ZodType = z
+  .object({
+    creationTimestamp: z.bigint().optional(),
+    userId: z.string().optional(),
+    activityType: z.string().optional(),
+    comment: z.string().optional(),
+    lastUpdatedTimestamp: z.bigint().optional(),
+    fromStage: z.string().optional(),
+    toStage: z.string().optional(),
+    systemComment: z.string().optional(),
+    availableActions: z.array(z.string()).optional(),
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    creation_timestamp: d.creationTimestamp,
+    user_id: d.userId,
+    activity_type: d.activityType,
+    comment: d.comment,
+    last_updated_timestamp: d.lastUpdatedTimestamp,
+    from_stage: d.fromStage,
+    to_stage: d.toStage,
+    system_comment: d.systemComment,
+    available_actions: d.availableActions,
+    id: d.id,
+  }));
+
 export const marshalUpdateCommentRequestSchema: z.ZodType = z
   .object({
     id: z.string().optional(),
@@ -2065,6 +3715,14 @@ export const marshalUpdateCommentRequestSchema: z.ZodType = z
   })
   .transform(d => ({
     id: d.id,
+    comment: d.comment,
+  }));
+
+export const marshalUpdateCommentResponseSchema: z.ZodType = z
+  .object({
+    comment: z.lazy(() => marshalCommentObjectSchema).optional(),
+  })
+  .transform(d => ({
     comment: d.comment,
   }));
 
@@ -2080,6 +3738,14 @@ export const marshalUpdateModelVersionRequestSchema: z.ZodType = z
     description: d.description,
   }));
 
+export const marshalUpdateModelVersionResponseSchema: z.ZodType = z
+  .object({
+    modelVersion: z.lazy(() => marshalModelVersionSchema).optional(),
+  })
+  .transform(d => ({
+    model_version: d.modelVersion,
+  }));
+
 export const marshalUpdateRegisteredModelRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2088,6 +3754,14 @@ export const marshalUpdateRegisteredModelRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     description: d.description,
+  }));
+
+export const marshalUpdateRegisteredModelResponseSchema: z.ZodType = z
+  .object({
+    registeredModel: z.lazy(() => marshalRegisteredModelSchema).optional(),
+  })
+  .transform(d => ({
+    registered_model: d.registeredModel,
   }));
 
 export const marshalUpdateRegistryWebhookRequestSchema: z.ZodType = z
@@ -2107,3 +3781,953 @@ export const marshalUpdateRegistryWebhookRequestSchema: z.ZodType = z
     http_url_spec: d.httpUrlSpec,
     job_spec: d.jobSpec,
   }));
+
+export const marshalUpdateRegistryWebhookResponseSchema: z.ZodType = z
+  .object({
+    webhook: z.lazy(() => marshalRegistryWebhookSchema).optional(),
+  })
+  .transform(d => ({
+    webhook: d.webhook,
+  }));
+
+/** Converts Activity messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Activity = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Activity): string =>
+    jsonBigint.stringify(marshalActivitySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Activity =>
+    unmarshalActivitySchema.parse(parseJson(json)),
+};
+
+/** Converts ApproveTransitionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApproveTransitionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApproveTransitionRequest): string =>
+    jsonBigint.stringify(marshalApproveTransitionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ApproveTransitionRequest =>
+    unmarshalApproveTransitionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ApproveTransitionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ApproveTransitionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ApproveTransitionResponse): string =>
+    jsonBigint.stringify(marshalApproveTransitionResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ApproveTransitionResponse =>
+    unmarshalApproveTransitionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CommentObject messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CommentObject = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CommentObject): string =>
+    jsonBigint.stringify(marshalCommentObjectSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CommentObject =>
+    unmarshalCommentObjectSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCommentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCommentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCommentRequest): string =>
+    jsonBigint.stringify(marshalCreateCommentRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCommentRequest =>
+    unmarshalCreateCommentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateCommentResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateCommentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateCommentResponse): string =>
+    jsonBigint.stringify(marshalCreateCommentResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateCommentResponse =>
+    unmarshalCreateCommentResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateModelVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateModelVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateModelVersionRequest): string =>
+    jsonBigint.stringify(marshalCreateModelVersionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateModelVersionRequest =>
+    unmarshalCreateModelVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateModelVersionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateModelVersionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateModelVersionResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateModelVersionResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateModelVersionResponse =>
+    unmarshalCreateModelVersionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateRegisteredModelRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRegisteredModelRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateRegisteredModelRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateRegisteredModelRequest =>
+    unmarshalCreateRegisteredModelRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateRegisteredModelResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRegisteredModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRegisteredModelResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateRegisteredModelResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateRegisteredModelResponse =>
+    unmarshalCreateRegisteredModelResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateRegistryWebhookRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRegistryWebhookRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRegistryWebhookRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateRegistryWebhookRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateRegistryWebhookRequest =>
+    unmarshalCreateRegistryWebhookRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateRegistryWebhookResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRegistryWebhookResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRegistryWebhookResponse): string =>
+    jsonBigint.stringify(
+      marshalCreateRegistryWebhookResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateRegistryWebhookResponse =>
+    unmarshalCreateRegistryWebhookResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateTransitionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateTransitionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateTransitionRequest): string =>
+    jsonBigint.stringify(marshalCreateTransitionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateTransitionRequest =>
+    unmarshalCreateTransitionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateTransitionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateTransitionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateTransitionResponse): string =>
+    jsonBigint.stringify(marshalCreateTransitionResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateTransitionResponse =>
+    unmarshalCreateTransitionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCommentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCommentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCommentRequest): string =>
+    jsonBigint.stringify(marshalDeleteCommentRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCommentRequest =>
+    unmarshalDeleteCommentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteCommentResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteCommentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteCommentResponse): string =>
+    jsonBigint.stringify(marshalDeleteCommentResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteCommentResponse =>
+    unmarshalDeleteCommentResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteModelVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelVersionRequest): string =>
+    jsonBigint.stringify(marshalDeleteModelVersionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteModelVersionRequest =>
+    unmarshalDeleteModelVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteModelVersionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelVersionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelVersionResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteModelVersionResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteModelVersionResponse =>
+    unmarshalDeleteModelVersionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteModelVersionTagRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelVersionTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelVersionTagRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteModelVersionTagRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteModelVersionTagRequest =>
+    unmarshalDeleteModelVersionTagRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteModelVersionTagResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteModelVersionTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteModelVersionTagResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteModelVersionTagResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteModelVersionTagResponse =>
+    unmarshalDeleteModelVersionTagResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRegisteredModelRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRegisteredModelRequest =>
+    unmarshalDeleteRegisteredModelRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRegisteredModelResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRegisteredModelResponse =>
+    unmarshalDeleteRegisteredModelResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRegisteredModelTagRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelTagRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelTagRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRegisteredModelTagRequest =>
+    unmarshalDeleteRegisteredModelTagRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRegisteredModelTagResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegisteredModelTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegisteredModelTagResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegisteredModelTagResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRegisteredModelTagResponse =>
+    unmarshalDeleteRegisteredModelTagResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRegistryWebhookRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegistryWebhookRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegistryWebhookRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegistryWebhookRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRegistryWebhookRequest =>
+    unmarshalDeleteRegistryWebhookRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRegistryWebhookResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRegistryWebhookResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRegistryWebhookResponse): string =>
+    jsonBigint.stringify(
+      marshalDeleteRegistryWebhookResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRegistryWebhookResponse =>
+    unmarshalDeleteRegistryWebhookResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteTransitionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTransitionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTransitionRequest): string =>
+    jsonBigint.stringify(marshalDeleteTransitionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteTransitionRequest =>
+    unmarshalDeleteTransitionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteTransitionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteTransitionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteTransitionResponse): string =>
+    jsonBigint.stringify(marshalDeleteTransitionResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteTransitionResponse =>
+    unmarshalDeleteTransitionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts FeatureList messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FeatureList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FeatureList): string =>
+    jsonBigint.stringify(marshalFeatureListSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FeatureList =>
+    unmarshalFeatureListSchema.parse(parseJson(json)),
+};
+
+/** Converts GetLatestVersionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetLatestVersionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetLatestVersionsResponse): string =>
+    jsonBigint.stringify(marshalGetLatestVersionsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetLatestVersionsResponse =>
+    unmarshalGetLatestVersionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetModelVersionDownloadUriRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelVersionDownloadUriRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelVersionDownloadUriRequest): string =>
+    jsonBigint.stringify(
+      marshalGetModelVersionDownloadUriRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetModelVersionDownloadUriRequest =>
+    unmarshalGetModelVersionDownloadUriRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetModelVersionDownloadUriResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelVersionDownloadUriResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelVersionDownloadUriResponse): string =>
+    jsonBigint.stringify(
+      marshalGetModelVersionDownloadUriResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetModelVersionDownloadUriResponse =>
+    unmarshalGetModelVersionDownloadUriResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetModelVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelVersionRequest): string =>
+    jsonBigint.stringify(marshalGetModelVersionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetModelVersionRequest =>
+    unmarshalGetModelVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetModelVersionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetModelVersionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetModelVersionResponse): string =>
+    jsonBigint.stringify(marshalGetModelVersionResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetModelVersionResponse =>
+    unmarshalGetModelVersionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRegisteredModelDatabricksRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRegisteredModelDatabricksRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRegisteredModelDatabricksRequest): string =>
+    jsonBigint.stringify(
+      marshalGetRegisteredModelDatabricksRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRegisteredModelDatabricksRequest =>
+    unmarshalGetRegisteredModelDatabricksRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRegisteredModelDatabricksResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRegisteredModelDatabricksResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRegisteredModelDatabricksResponse): string =>
+    jsonBigint.stringify(
+      marshalGetRegisteredModelDatabricksResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRegisteredModelDatabricksResponse =>
+    unmarshalGetRegisteredModelDatabricksResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts HttpUrlSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const HttpUrlSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: HttpUrlSpec): string =>
+    jsonBigint.stringify(marshalHttpUrlSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): HttpUrlSpec =>
+    unmarshalHttpUrlSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts JobSpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const JobSpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: JobSpec): string =>
+    jsonBigint.stringify(marshalJobSpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): JobSpec =>
+    unmarshalJobSpecSchema.parse(parseJson(json)),
+};
+
+/** Converts LinkedFeature messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const LinkedFeature = {
+  /** Returns the JSON of the message. */
+  toJson: (message: LinkedFeature): string =>
+    jsonBigint.stringify(marshalLinkedFeatureSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): LinkedFeature =>
+    unmarshalLinkedFeatureSchema.parse(parseJson(json)),
+};
+
+/** Converts ListLatestVersionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListLatestVersionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListLatestVersionsRequest): string =>
+    jsonBigint.stringify(marshalListLatestVersionsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListLatestVersionsRequest =>
+    unmarshalListLatestVersionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRegisteredModelsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRegisteredModelsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRegisteredModelsRequest): string =>
+    jsonBigint.stringify(
+      marshalListRegisteredModelsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRegisteredModelsRequest =>
+    unmarshalListRegisteredModelsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRegisteredModelsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRegisteredModelsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRegisteredModelsResponse): string =>
+    jsonBigint.stringify(
+      marshalListRegisteredModelsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRegisteredModelsResponse =>
+    unmarshalListRegisteredModelsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRegistryWebhooksRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRegistryWebhooksRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRegistryWebhooksRequest): string =>
+    jsonBigint.stringify(
+      marshalListRegistryWebhooksRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRegistryWebhooksRequest =>
+    unmarshalListRegistryWebhooksRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRegistryWebhooksResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRegistryWebhooksResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRegistryWebhooksResponse): string =>
+    jsonBigint.stringify(
+      marshalListRegistryWebhooksResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRegistryWebhooksResponse =>
+    unmarshalListRegistryWebhooksResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListTransitionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTransitionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTransitionRequest): string =>
+    jsonBigint.stringify(marshalListTransitionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListTransitionRequest =>
+    unmarshalListTransitionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListTransitionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListTransitionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListTransitionResponse): string =>
+    jsonBigint.stringify(marshalListTransitionResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListTransitionResponse =>
+    unmarshalListTransitionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelVersion messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelVersion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelVersion): string =>
+    jsonBigint.stringify(marshalModelVersionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelVersion =>
+    unmarshalModelVersionSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelVersionDatabricks messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelVersionDatabricks = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelVersionDatabricks): string =>
+    jsonBigint.stringify(marshalModelVersionDatabricksSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelVersionDatabricks =>
+    unmarshalModelVersionDatabricksSchema.parse(parseJson(json)),
+};
+
+/** Converts ModelVersionTag messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ModelVersionTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ModelVersionTag): string =>
+    jsonBigint.stringify(marshalModelVersionTagSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ModelVersionTag =>
+    unmarshalModelVersionTagSchema.parse(parseJson(json)),
+};
+
+/** Converts RegisteredModel messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegisteredModel = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegisteredModel): string =>
+    jsonBigint.stringify(marshalRegisteredModelSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RegisteredModel =>
+    unmarshalRegisteredModelSchema.parse(parseJson(json)),
+};
+
+/** Converts RegisteredModelDatabricks messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegisteredModelDatabricks = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegisteredModelDatabricks): string =>
+    jsonBigint.stringify(marshalRegisteredModelDatabricksSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RegisteredModelDatabricks =>
+    unmarshalRegisteredModelDatabricksSchema.parse(parseJson(json)),
+};
+
+/** Converts RegisteredModelTag messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegisteredModelTag = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegisteredModelTag): string =>
+    jsonBigint.stringify(marshalRegisteredModelTagSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RegisteredModelTag =>
+    unmarshalRegisteredModelTagSchema.parse(parseJson(json)),
+};
+
+/** Converts RegistryWebhook messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegistryWebhook = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegistryWebhook): string =>
+    jsonBigint.stringify(marshalRegistryWebhookSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RegistryWebhook =>
+    unmarshalRegistryWebhookSchema.parse(parseJson(json)),
+};
+
+/** Converts RejectTransitionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RejectTransitionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RejectTransitionRequest): string =>
+    jsonBigint.stringify(marshalRejectTransitionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RejectTransitionRequest =>
+    unmarshalRejectTransitionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RejectTransitionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RejectTransitionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RejectTransitionResponse): string =>
+    jsonBigint.stringify(marshalRejectTransitionResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RejectTransitionResponse =>
+    unmarshalRejectTransitionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts RenameRegisteredModelRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RenameRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RenameRegisteredModelRequest): string =>
+    jsonBigint.stringify(
+      marshalRenameRegisteredModelRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RenameRegisteredModelRequest =>
+    unmarshalRenameRegisteredModelRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RenameRegisteredModelResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RenameRegisteredModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RenameRegisteredModelResponse): string =>
+    jsonBigint.stringify(
+      marshalRenameRegisteredModelResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RenameRegisteredModelResponse =>
+    unmarshalRenameRegisteredModelResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SearchModelVersionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchModelVersionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchModelVersionsRequest): string =>
+    jsonBigint.stringify(
+      marshalSearchModelVersionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SearchModelVersionsRequest =>
+    unmarshalSearchModelVersionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts SearchModelVersionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchModelVersionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchModelVersionsResponse): string =>
+    jsonBigint.stringify(
+      marshalSearchModelVersionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SearchModelVersionsResponse =>
+    unmarshalSearchModelVersionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SearchRegisteredModelsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchRegisteredModelsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchRegisteredModelsRequest): string =>
+    jsonBigint.stringify(
+      marshalSearchRegisteredModelsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SearchRegisteredModelsRequest =>
+    unmarshalSearchRegisteredModelsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts SearchRegisteredModelsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SearchRegisteredModelsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SearchRegisteredModelsResponse): string =>
+    jsonBigint.stringify(
+      marshalSearchRegisteredModelsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SearchRegisteredModelsResponse =>
+    unmarshalSearchRegisteredModelsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SetModelVersionTagRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetModelVersionTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetModelVersionTagRequest): string =>
+    jsonBigint.stringify(marshalSetModelVersionTagRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SetModelVersionTagRequest =>
+    unmarshalSetModelVersionTagRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts SetModelVersionTagResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetModelVersionTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetModelVersionTagResponse): string =>
+    jsonBigint.stringify(
+      marshalSetModelVersionTagResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SetModelVersionTagResponse =>
+    unmarshalSetModelVersionTagResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SetRegisteredModelTagRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetRegisteredModelTagRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetRegisteredModelTagRequest): string =>
+    jsonBigint.stringify(
+      marshalSetRegisteredModelTagRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SetRegisteredModelTagRequest =>
+    unmarshalSetRegisteredModelTagRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts SetRegisteredModelTagResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SetRegisteredModelTagResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SetRegisteredModelTagResponse): string =>
+    jsonBigint.stringify(
+      marshalSetRegisteredModelTagResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SetRegisteredModelTagResponse =>
+    unmarshalSetRegisteredModelTagResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts TestRegistryWebhookRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TestRegistryWebhookRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TestRegistryWebhookRequest): string =>
+    jsonBigint.stringify(
+      marshalTestRegistryWebhookRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TestRegistryWebhookRequest =>
+    unmarshalTestRegistryWebhookRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts TestRegistryWebhookResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TestRegistryWebhookResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TestRegistryWebhookResponse): string =>
+    jsonBigint.stringify(
+      marshalTestRegistryWebhookResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TestRegistryWebhookResponse =>
+    unmarshalTestRegistryWebhookResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts TransitionModelVersionStageDatabricksRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TransitionModelVersionStageDatabricksRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TransitionModelVersionStageDatabricksRequest): string =>
+    jsonBigint.stringify(
+      marshalTransitionModelVersionStageDatabricksRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TransitionModelVersionStageDatabricksRequest =>
+    unmarshalTransitionModelVersionStageDatabricksRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts TransitionModelVersionStageDatabricksResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TransitionModelVersionStageDatabricksResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TransitionModelVersionStageDatabricksResponse): string =>
+    jsonBigint.stringify(
+      marshalTransitionModelVersionStageDatabricksResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TransitionModelVersionStageDatabricksResponse =>
+    unmarshalTransitionModelVersionStageDatabricksResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts TransitionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TransitionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TransitionRequest): string =>
+    jsonBigint.stringify(marshalTransitionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TransitionRequest =>
+    unmarshalTransitionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCommentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCommentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCommentRequest): string =>
+    jsonBigint.stringify(marshalUpdateCommentRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCommentRequest =>
+    unmarshalUpdateCommentRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateCommentResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateCommentResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateCommentResponse): string =>
+    jsonBigint.stringify(marshalUpdateCommentResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateCommentResponse =>
+    unmarshalUpdateCommentResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateModelVersionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateModelVersionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateModelVersionRequest): string =>
+    jsonBigint.stringify(marshalUpdateModelVersionRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateModelVersionRequest =>
+    unmarshalUpdateModelVersionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateModelVersionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateModelVersionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateModelVersionResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateModelVersionResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateModelVersionResponse =>
+    unmarshalUpdateModelVersionResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRegisteredModelRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRegisteredModelRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRegisteredModelRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateRegisteredModelRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRegisteredModelRequest =>
+    unmarshalUpdateRegisteredModelRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRegisteredModelResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRegisteredModelResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRegisteredModelResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateRegisteredModelResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRegisteredModelResponse =>
+    unmarshalUpdateRegisteredModelResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRegistryWebhookRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRegistryWebhookRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRegistryWebhookRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateRegistryWebhookRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRegistryWebhookRequest =>
+    unmarshalUpdateRegistryWebhookRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRegistryWebhookResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRegistryWebhookResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRegistryWebhookResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateRegistryWebhookResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRegistryWebhookResponse =>
+    unmarshalUpdateRegistryWebhookResponseSchema.parse(parseJson(json)),
+};

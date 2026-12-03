@@ -16,7 +16,9 @@ export interface Options {
    * Timeout duration in milliseconds. If the signal already has a deadline,
    * that deadline is updated to the minimum of the signal's deadline and the
    * timeout. The timeout covers the whole operation execution; it is not a
-   * timeout for each intermediary call.
+   * timeout for each intermediary call. A timeout of 0 sets no deadline, and a
+   * negative timeout sets one that has already passed, so the operation gets a
+   * signal that is already aborted with a TimeoutError.
    */
   timeout?: number | undefined;
 }

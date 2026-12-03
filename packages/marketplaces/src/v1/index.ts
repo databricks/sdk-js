@@ -24,9 +24,6 @@ export {
   MarketplaceFileType,
   PersonalizationRequestStatus,
   Visibility,
-} from './model';
-
-export type {
   AddExchangeForListingRequest,
   AddExchangeForListingResponse,
   BatchGetListingsRequest,

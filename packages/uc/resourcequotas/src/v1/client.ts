@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   parseResponse,
@@ -47,6 +48,7 @@ export class ResourceQuotasClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -68,8 +70,17 @@ export class ResourceQuotasClient {
     req: GetQuotaRequest,
     options?: CallOptions
   ): Promise<GetQuotaResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/resource-quotas/${req.parentSecurableType ?? ''}/${req.parentFullName ?? ''}/${req.quotaName ?? ''}`;
+    if (req.parentSecurableType === undefined) {
+      throw new Error('path parameter "parent_securable_type" is required');
+    }
+    if (req.parentFullName === undefined) {
+      throw new Error('path parameter "parent_full_name" is required');
+    }
+    if (req.quotaName === undefined) {
+      throw new Error('path parameter "quota_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/resource-quotas/${encodePathVariable(req.parentSecurableType)}/${encodePathVariable(req.parentFullName)}/${encodePathVariable(req.quotaName)}`;
     let resp: GetQuotaResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -84,7 +95,7 @@ export class ResourceQuotasClient {
       });
       resp = parseResponse(respBody, unmarshalGetQuotaResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -102,7 +113,7 @@ export class ResourceQuotasClient {
     req: ListQuotasRequest,
     options?: CallOptions
   ): Promise<ListQuotasResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/resource-quotas/all-resource-quotas`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
@@ -111,6 +122,7 @@ export class ResourceQuotasClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListQuotasResponse | undefined;
@@ -127,7 +139,7 @@ export class ResourceQuotasClient {
       });
       resp = parseResponse(respBody, unmarshalListQuotasResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

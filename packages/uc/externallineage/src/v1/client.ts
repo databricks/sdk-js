@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -55,6 +55,7 @@ export class ExternalLineageClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -72,12 +73,15 @@ export class ExternalLineageClient {
     req: CreateExternalLineageRelationshipRequest,
     options?: CallOptions
   ): Promise<ExternalLineageRelationship> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lineage-tracking/external-lineage`;
-    const body = marshalRequest(
-      req.externalLineageRelationship,
-      marshalCreateRequestExternalLineageSchema
-    );
+    const body =
+      req.externalLineageRelationship === undefined
+        ? 'null'
+        : marshalRequest(
+            req.externalLineageRelationship,
+            marshalCreateRequestExternalLineageSchema
+          );
     let resp: ExternalLineageRelationship | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -95,7 +99,7 @@ export class ExternalLineageClient {
         unmarshalExternalLineageRelationshipSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -107,7 +111,7 @@ export class ExternalLineageClient {
     req: DeleteExternalLineageRelationshipRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lineage-tracking/external-lineage`;
     const params = new URLSearchParams();
     if (req.externalLineageRelationship !== undefined) {
@@ -119,6 +123,7 @@ export class ExternalLineageClient {
         params
       );
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -133,7 +138,7 @@ export class ExternalLineageClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Lists external lineage relationships of a <Databricks> object or external metadata given a supplied direction. */
@@ -141,7 +146,7 @@ export class ExternalLineageClient {
     req: ListExternalLineageRelationshipsRequest,
     options?: CallOptions
   ): Promise<ListExternalLineageRelationshipsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lineage-tracking/external-lineage`;
     const params = new URLSearchParams();
     if (req.objectInfo !== undefined) {
@@ -160,6 +165,7 @@ export class ExternalLineageClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListExternalLineageRelationshipsResponse | undefined;
@@ -179,7 +185,7 @@ export class ExternalLineageClient {
         unmarshalListExternalLineageRelationshipsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -211,18 +217,22 @@ export class ExternalLineageClient {
     req: UpdateExternalLineageRelationshipRequest,
     options?: CallOptions
   ): Promise<ExternalLineageRelationship> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lineage-tracking/external-lineage`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.externalLineageRelationship,
-      marshalUpdateRequestExternalLineageSchema
-    );
+    const body =
+      req.externalLineageRelationship === undefined
+        ? 'null'
+        : marshalRequest(
+            req.externalLineageRelationship,
+            marshalUpdateRequestExternalLineageSchema
+          );
     let resp: ExternalLineageRelationship | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -246,7 +256,7 @@ export class ExternalLineageClient {
         unmarshalExternalLineageRelationshipSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

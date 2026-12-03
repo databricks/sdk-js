@@ -1,7 +1,50 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
 import {Temporal} from '@js-temporal/polyfill';
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * UC supported column types
@@ -173,6 +216,10 @@ export interface CreateProviderRequest {
 export interface CreateRecipientRequest {
   /** Name of Recipient. */
   name?: string | undefined;
+  /**
+   * Authentication type that the recipient uses to access shared data. The type is set when the
+   * recipient is created and cannot be changed afterwards.
+   */
   authenticationType?: DeltaSharingAuthenticationType | undefined;
   /** The one-time sharing code provided by the data recipient. This field is only present when the __authentication_type__ is **DATABRICKS**. */
   sharingCode?: string | undefined;
@@ -182,11 +229,17 @@ export interface CreateRecipientRequest {
    * The identifier is of format __cloud__:__region__:__metastore-uuid__.
    */
   dataRecipientGlobalMetastoreId?: string | undefined;
-  /** Username of the recipient owner. */
+  /** Username of the recipient owner. When omitted on create, the caller becomes the owner. */
   owner?: string | undefined;
   /** Description about the recipient. */
   comment?: string | undefined;
-  /** IP Access List */
+  /**
+   * IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication type
+   * can access shared data. For a **TOKEN** recipient, the list also restricts where the token can be
+   * activated. Access is allowed from any IP address when the list is not set. On update, the provided list
+   * replaces the existing one, and an empty list removes the restriction. The list cannot be set
+   * when the __authentication_type__ is **DATABRICKS**.
+   */
   ipAccessList?: IpAccessList | undefined;
   /**
    * Recipient properties as map of string key-value pairs.
@@ -207,7 +260,10 @@ export interface CreateRecipientRequest {
   createdAt?: bigint | undefined;
   /** Username of recipient creator. */
   createdBy?: string | undefined;
-  /** This field is only present when the __authentication_type__ is **TOKEN**. */
+  /**
+   * Bearer tokens issued to the recipient. This field is only present when the
+   * __authentication_type__ is **TOKEN**.
+   */
   tokens?: RecipientTokenInfo[] | undefined;
   /** Time at which the recipient was updated, in epoch milliseconds. */
   updatedAt?: bigint | undefined;
@@ -228,7 +284,7 @@ export interface CreateRecipientRequest {
    * This field is only present when the __authentication_type__ is **DATABRICKS**.
    */
   metastoreId?: string | undefined;
-  /** [Create,Update:IGN] common - id of the recipient */
+  /** Unique identifier of the recipient. */
   id?: string | undefined;
 }
 
@@ -583,6 +639,7 @@ export interface ListRecipientSharePermissionsRequest {
 
 export interface ListRecipientsRequest {
   /**
+   * Global Unity Catalog metastore ID of a **DATABRICKS** recipient to filter by.
    * If not provided, all recipients will be returned.
    * If no recipients exist with this ID, no results will be returned.
    */
@@ -807,9 +864,21 @@ export interface ProviderShare {
   name?: string | undefined;
 }
 
+/**
+ * A recipient is the party that a provider shares data with through Delta Sharing. A recipient with
+ * the **DATABRICKS** authentication type is identified by the global metastore ID of its Unity Catalog
+ * metastore (Databricks-to-Databricks sharing). A recipient with the **TOKEN** authentication type
+ * receives an activation link to download a credential file with a bearer token (open sharing). A
+ * recipient with the **OIDC_FEDERATION** authentication type authenticates with short-lived OIDC tokens
+ * from its own identity provider, validated by the recipient's federation policies (open sharing).
+ */
 export interface RecipientInfo {
   /** Name of Recipient. */
   name?: string | undefined;
+  /**
+   * Authentication type that the recipient uses to access shared data. The type is set when the
+   * recipient is created and cannot be changed afterwards.
+   */
   authenticationType?: DeltaSharingAuthenticationType | undefined;
   /** The one-time sharing code provided by the data recipient. This field is only present when the __authentication_type__ is **DATABRICKS**. */
   sharingCode?: string | undefined;
@@ -819,11 +888,17 @@ export interface RecipientInfo {
    * The identifier is of format __cloud__:__region__:__metastore-uuid__.
    */
   dataRecipientGlobalMetastoreId?: string | undefined;
-  /** Username of the recipient owner. */
+  /** Username of the recipient owner. When omitted on create, the caller becomes the owner. */
   owner?: string | undefined;
   /** Description about the recipient. */
   comment?: string | undefined;
-  /** IP Access List */
+  /**
+   * IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication type
+   * can access shared data. For a **TOKEN** recipient, the list also restricts where the token can be
+   * activated. Access is allowed from any IP address when the list is not set. On update, the provided list
+   * replaces the existing one, and an empty list removes the restriction. The list cannot be set
+   * when the __authentication_type__ is **DATABRICKS**.
+   */
   ipAccessList?: IpAccessList | undefined;
   /**
    * Recipient properties as map of string key-value pairs.
@@ -844,7 +919,10 @@ export interface RecipientInfo {
   createdAt?: bigint | undefined;
   /** Username of recipient creator. */
   createdBy?: string | undefined;
-  /** This field is only present when the __authentication_type__ is **TOKEN**. */
+  /**
+   * Bearer tokens issued to the recipient. This field is only present when the
+   * __authentication_type__ is **TOKEN**.
+   */
   tokens?: RecipientTokenInfo[] | undefined;
   /** Time at which the recipient was updated, in epoch milliseconds. */
   updatedAt?: bigint | undefined;
@@ -865,7 +943,7 @@ export interface RecipientInfo {
    * This field is only present when the __authentication_type__ is **DATABRICKS**.
    */
   metastoreId?: string | undefined;
-  /** [Create,Update:IGN] common - id of the recipient */
+  /** Unique identifier of the recipient. */
   id?: string | undefined;
 }
 
@@ -922,9 +1000,9 @@ export interface RotateRecipientTokenRequest {
   /** The name of the Recipient. */
   name?: string | undefined;
   /**
-   * The expiration time of the bearer token in ISO 8601 format. This will set the expiration_time
-   * of existing token only to a smaller timestamp, it cannot extend the expiration_time. Use 0 to
-   * expire the existing token immediately, negative number will return an error.
+   * Number of seconds from now after which the existing bearer token expires. The rotation can only
+   * move the expiration_time of the existing token earlier, and a value that would extend it returns
+   * an error. Use 0 to expire the existing token immediately. A negative number returns an error.
    */
   existingTokenExpireInSeconds?: bigint | undefined;
 }
@@ -1201,6 +1279,10 @@ export interface UpdateRecipientRequest {
   newName?: string | undefined;
   /** Name of Recipient. */
   name?: string | undefined;
+  /**
+   * Authentication type that the recipient uses to access shared data. The type is set when the
+   * recipient is created and cannot be changed afterwards.
+   */
   authenticationType?: DeltaSharingAuthenticationType | undefined;
   /** The one-time sharing code provided by the data recipient. This field is only present when the __authentication_type__ is **DATABRICKS**. */
   sharingCode?: string | undefined;
@@ -1210,11 +1292,17 @@ export interface UpdateRecipientRequest {
    * The identifier is of format __cloud__:__region__:__metastore-uuid__.
    */
   dataRecipientGlobalMetastoreId?: string | undefined;
-  /** Username of the recipient owner. */
+  /** Username of the recipient owner. When omitted on create, the caller becomes the owner. */
   owner?: string | undefined;
   /** Description about the recipient. */
   comment?: string | undefined;
-  /** IP Access List */
+  /**
+   * IP addresses from which a recipient with the **TOKEN** or **OIDC_FEDERATION** authentication type
+   * can access shared data. For a **TOKEN** recipient, the list also restricts where the token can be
+   * activated. Access is allowed from any IP address when the list is not set. On update, the provided list
+   * replaces the existing one, and an empty list removes the restriction. The list cannot be set
+   * when the __authentication_type__ is **DATABRICKS**.
+   */
   ipAccessList?: IpAccessList | undefined;
   /**
    * Recipient properties as map of string key-value pairs.
@@ -1235,7 +1323,10 @@ export interface UpdateRecipientRequest {
   createdAt?: bigint | undefined;
   /** Username of recipient creator. */
   createdBy?: string | undefined;
-  /** This field is only present when the __authentication_type__ is **TOKEN**. */
+  /**
+   * Bearer tokens issued to the recipient. This field is only present when the
+   * __authentication_type__ is **TOKEN**.
+   */
   tokens?: RecipientTokenInfo[] | undefined;
   /** Time at which the recipient was updated, in epoch milliseconds. */
   updatedAt?: bigint | undefined;
@@ -1256,7 +1347,7 @@ export interface UpdateRecipientRequest {
    * This field is only present when the __authentication_type__ is **DATABRICKS**.
    */
   metastoreId?: string | undefined;
-  /** [Create,Update:IGN] common - id of the recipient */
+  /** Unique identifier of the recipient. */
   id?: string | undefined;
 }
 
@@ -1340,19 +1431,343 @@ export interface Volume {
   tags?: TagKeyValue[] | undefined;
 }
 
+export const unmarshalCreateFederationPolicyRequestSchema: z.ZodType<CreateFederationPolicyRequest> =
+  z
+    .object({
+      recipient_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      policy: z
+        .lazy(() => unmarshalFederationPolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      recipientName: d.recipient_name,
+      policy: d.policy,
+    }));
+
+export const unmarshalCreateProviderRequestSchema: z.ZodType<CreateProviderRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      authentication_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_profile_str: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_profile: z
+        .lazy(() => unmarshalRecipientProfileSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_provider_global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      authenticationType: d.authentication_type,
+      recipientProfileStr: d.recipient_profile_str,
+      comment: d.comment,
+      owner: d.owner,
+      recipientProfile: d.recipient_profile,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      cloud: d.cloud,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      dataProviderGlobalMetastoreId: d.data_provider_global_metastore_id,
+    }));
+
+export const unmarshalCreateRecipientRequestSchema: z.ZodType<CreateRecipientRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      authentication_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sharing_code: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_recipient_global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_access_list: z
+        .lazy(() => unmarshalIpAccessListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties_kvpairs: z
+        .lazy(() => unmarshalPropertiesKvPairsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      expiration_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      activation_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      activated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tokens: z
+        .array(z.lazy(() => unmarshalRecipientTokenInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      authenticationType: d.authentication_type,
+      sharingCode: d.sharing_code,
+      dataRecipientGlobalMetastoreId: d.data_recipient_global_metastore_id,
+      owner: d.owner,
+      comment: d.comment,
+      ipAccessList: d.ip_access_list,
+      propertiesKvpairs: d.properties_kvpairs,
+      expirationTime: d.expiration_time,
+      activationUrl: d.activation_url,
+      activated: d.activated,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      tokens: d.tokens,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      cloud: d.cloud,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      id: d.id,
+    }));
+
+export const unmarshalCreateShareRequestSchema: z.ZodType<CreateShareRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      objects: z
+        .array(z.lazy(() => unmarshalSharedDataObjectSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      owner: d.owner,
+      comment: d.comment,
+      storageRoot: d.storage_root,
+      objects: d.objects,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageLocation: d.storage_location,
+    }));
+
+export const unmarshalDeleteFederationPolicyRequestSchema: z.ZodType<DeleteFederationPolicyRequest> =
+  z
+    .object({
+      recipient_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      recipientName: d.recipient_name,
+      name: d.name,
+    }));
+
+export const unmarshalDeleteProviderRequestSchema: z.ZodType<DeleteProviderRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+    }));
+
 export const unmarshalDeleteProviderResponseSchema: z.ZodType<DeleteProviderResponse> =
   z.object({});
 
+export const unmarshalDeleteRecipientRequestSchema: z.ZodType<DeleteRecipientRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalDeleteRecipientResponseSchema: z.ZodType<DeleteRecipientResponse> =
   z.object({});
+
+export const unmarshalDeleteShareRequestSchema: z.ZodType<DeleteShareRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
 
 export const unmarshalDeleteShareResponseSchema: z.ZodType<DeleteShareResponse> =
   z.object({});
 
 export const unmarshalDependencySchema: z.ZodType<Dependency> = z
   .object({
-    table: z.lazy(() => unmarshalTableDependencySchema).optional(),
-    function: z.lazy(() => unmarshalFunctionDependencySchema).optional(),
+    table: z
+      .lazy(() => unmarshalTableDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    function: z
+      .lazy(() => unmarshalFunctionDependencySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(d => [d.table, d.function].filter(v => v !== undefined).length <= 1, {
     message: 'Dependency.Value: multiple oneof members set',
@@ -1368,7 +1783,10 @@ export const unmarshalDependencySchema: z.ZodType<Dependency> = z
 
 export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
   .object({
-    dependencies: z.array(z.lazy(() => unmarshalDependencySchema)).optional(),
+    dependencies: z
+      .array(z.lazy(() => unmarshalDependencySchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     dependencies: d.dependencies,
@@ -1376,18 +1794,32 @@ export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
 
 export const unmarshalFederationPolicySchema: z.ZodType<FederationPolicy> = z
   .object({
-    name: z.string().optional(),
-    oidc_policy: z.lazy(() => unmarshalOidcFederationPolicySchema).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    oidc_policy: z
+      .lazy(() => unmarshalOidcFederationPolicySchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     create_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    comment: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     update_time: z
       .string()
       .transform(s => Temporal.Instant.from(s))
-      .optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1403,21 +1835,58 @@ export const unmarshalFederationPolicySchema: z.ZodType<FederationPolicy> = z
 
 export const unmarshalFunctionSchema: z.ZodType<Function> = z
   .object({
-    name: z.string().optional(),
-    schema: z.string().optional(),
-    share: z.string().optional(),
-    share_id: z.string().optional(),
-    id: z.string().optional(),
-    storage_location: z.string().optional(),
-    comment: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     aliases: z
       .array(z.lazy(() => unmarshalRegisteredModelAliasSchema))
-      .optional(),
-    tags: z.array(z.lazy(() => unmarshalTagKeyValueSchema)).optional(),
-    securable_kind: z.string().optional(),
-    full_data_type: z.string().optional(),
-    data_type: z.string().optional(),
-    routine_definition: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalTagKeyValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    securable_kind: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    full_data_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    routine_definition: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     input_params: z
       .lazy(() => unmarshalFunctionParameterInfosSchema)
       .nullish()
@@ -1426,7 +1895,10 @@ export const unmarshalFunctionSchema: z.ZodType<Function> = z
       .lazy(() => unmarshalDependencyListSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    properties: z.string().optional(),
+    properties: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1450,8 +1922,14 @@ export const unmarshalFunctionSchema: z.ZodType<Function> = z
 export const unmarshalFunctionDependencySchema: z.ZodType<FunctionDependency> =
   z
     .object({
-      schema_name: z.string().optional(),
-      function_name: z.string().optional(),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      function_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       schemaName: d.schema_name,
@@ -1461,18 +1939,57 @@ export const unmarshalFunctionDependencySchema: z.ZodType<FunctionDependency> =
 export const unmarshalFunctionParameterInfoSchema: z.ZodType<FunctionParameterInfo> =
   z
     .object({
-      name: z.string().optional(),
-      type_text: z.string().optional(),
-      type_json: z.string().optional(),
-      type_name: z.string().optional(),
-      type_precision: z.number().optional(),
-      type_scale: z.number().optional(),
-      type_interval_type: z.string().optional(),
-      position: z.number().optional(),
-      parameter_mode: z.string().optional(),
-      parameter_type: z.string().optional(),
-      parameter_default: z.string().optional(),
-      comment: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_text: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_json: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_precision: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_scale: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      type_interval_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      position: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameter_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameter_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parameter_default: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1494,22 +2011,80 @@ export const unmarshalFunctionParameterInfosSchema: z.ZodType<FunctionParameterI
     .object({
       parameters: z
         .array(z.lazy(() => unmarshalFunctionParameterInfoSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       parameters: d.parameters,
     }));
 
+export const unmarshalGetActivationUrlInfoRequestSchema: z.ZodType<GetActivationUrlInfoRequest> =
+  z
+    .object({
+      activation_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      activationUrl: d.activation_url,
+    }));
+
 export const unmarshalGetActivationUrlInfoResponseSchema: z.ZodType<GetActivationUrlInfoResponse> =
   z.object({});
+
+export const unmarshalGetFederationPolicyRequestSchema: z.ZodType<GetFederationPolicyRequest> =
+  z
+    .object({
+      recipient_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      recipientName: d.recipient_name,
+      name: d.name,
+    }));
+
+export const unmarshalGetProviderRequestSchema: z.ZodType<GetProviderRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+    }));
+
+export const unmarshalGetRecipientRequestSchema: z.ZodType<GetRecipientRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
 
 export const unmarshalGetRecipientSharePermissionsResponseSchema: z.ZodType<GetRecipientSharePermissionsResponse> =
   z
     .object({
       permissions_out: z
         .array(z.lazy(() => unmarshalShareToPrivilegeAssignmentSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       permissionsOut: d.permissions_out,
@@ -1519,45 +2094,157 @@ export const unmarshalGetRecipientSharePermissionsResponseSchema: z.ZodType<GetR
 export const unmarshalGetSharePermissionsResponseSchema: z.ZodType<GetSharePermissionsResponse> =
   z
     .object({
-      next_page_token: z.string().optional(),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       privilege_assignments: z
         .array(z.lazy(() => unmarshalPrivilegeAssignmentSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       nextPageToken: d.next_page_token,
       privilegeAssignments: d.privilege_assignments,
     }));
 
+export const unmarshalGetShareRequestSchema: z.ZodType<GetShareRequest> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    include_shared_data: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+    includeSharedData: d.include_shared_data,
+  }));
+
 export const unmarshalIpAccessListSchema: z.ZodType<IpAccessList> = z
   .object({
-    allowed_ip_addresses: z.array(z.string()).optional(),
+    allowed_ip_addresses: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     allowedIpAddresses: d.allowed_ip_addresses,
   }));
+
+export const unmarshalListFederationPoliciesRequestSchema: z.ZodType<ListFederationPoliciesRequest> =
+  z
+    .object({
+      recipient_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      recipientName: d.recipient_name,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
 
 export const unmarshalListFederationPoliciesResponseSchema: z.ZodType<ListFederationPoliciesResponse> =
   z
     .object({
       policies: z
         .array(z.lazy(() => unmarshalFederationPolicySchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       policies: d.policies,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListProviderShareAssetsRequestSchema: z.ZodType<ListProviderShareAssetsRequest> =
+  z
+    .object({
+      provider_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      share_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      function_max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      volume_max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebook_max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      skill_max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      providerNameArg: d.provider_name_arg,
+      shareNameArg: d.share_name_arg,
+      tableMaxResults: d.table_max_results,
+      functionMaxResults: d.function_max_results,
+      volumeMaxResults: d.volume_max_results,
+      notebookMaxResults: d.notebook_max_results,
+      skillMaxResults: d.skill_max_results,
+    }));
+
 export const unmarshalListProviderShareAssetsResponseSchema: z.ZodType<ListProviderShareAssetsResponse> =
   z
     .object({
-      tables: z.array(z.lazy(() => unmarshalTableSchema)).optional(),
-      functions: z.array(z.lazy(() => unmarshalFunctionSchema)).optional(),
-      notebooks: z.array(z.lazy(() => unmarshalNotebookFileSchema)).optional(),
-      volumes: z.array(z.lazy(() => unmarshalVolumeSchema)).optional(),
-      skills: z.array(z.lazy(() => unmarshalSkillSchema)).optional(),
+      tables: z
+        .array(z.lazy(() => unmarshalTableSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      functions: z
+        .array(z.lazy(() => unmarshalFunctionSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      notebooks: z
+        .array(z.lazy(() => unmarshalNotebookFileSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      volumes: z
+        .array(z.lazy(() => unmarshalVolumeSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      skills: z
+        .array(z.lazy(() => unmarshalSkillSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
       share: z
         .lazy(() => unmarshalShareSchema)
         .nullish()
@@ -1572,26 +2259,130 @@ export const unmarshalListProviderShareAssetsResponseSchema: z.ZodType<ListProvi
       share: d.share,
     }));
 
+export const unmarshalListProviderSharesRequestSchema: z.ZodType<ListProviderSharesRequest> =
+  z
+    .object({
+      provider_name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      providerNameArg: d.provider_name_arg,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListProviderSharesResponseSchema: z.ZodType<ListProviderSharesResponse> =
   z
     .object({
-      shares: z.array(z.lazy(() => unmarshalProviderShareSchema)).optional(),
-      next_page_token: z.string().optional(),
+      shares: z
+        .array(z.lazy(() => unmarshalProviderShareSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       shares: d.shares,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListProvidersRequestSchema: z.ZodType<ListProvidersRequest> =
+  z
+    .object({
+      data_provider_global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dataProviderGlobalMetastoreId: d.data_provider_global_metastore_id,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
 export const unmarshalListProvidersResponseSchema: z.ZodType<ListProvidersResponse> =
   z
     .object({
-      providers: z.array(z.lazy(() => unmarshalProviderInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      providers: z
+        .array(z.lazy(() => unmarshalProviderInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       providers: d.providers,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListRecipientSharePermissionsRequestSchema: z.ZodType<ListRecipientSharePermissionsRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListRecipientsRequestSchema: z.ZodType<ListRecipientsRequest> =
+  z
+    .object({
+      data_recipient_global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dataRecipientGlobalMetastoreId: d.data_recipient_global_metastore_id,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListRecipientsResponseSchema: z.ZodType<ListRecipientsResponse> =
@@ -1599,19 +2390,69 @@ export const unmarshalListRecipientsResponseSchema: z.ZodType<ListRecipientsResp
     .object({
       recipients: z
         .array(z.lazy(() => unmarshalRecipientInfoSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       recipients: d.recipients,
       nextPageToken: d.next_page_token,
     }));
 
+export const unmarshalListSharePermissionsRequestSchema: z.ZodType<ListSharePermissionsRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      max_results: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      maxResults: d.max_results,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListSharesRequestSchema: z.ZodType<ListSharesRequest> = z
+  .object({
+    max_results: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    page_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    maxResults: d.max_results,
+    pageToken: d.page_token,
+  }));
+
 export const unmarshalListSharesResponseSchema: z.ZodType<ListSharesResponse> =
   z
     .object({
-      shares: z.array(z.lazy(() => unmarshalShareInfoSchema)).optional(),
-      next_page_token: z.string().optional(),
+      shares: z
+        .array(z.lazy(() => unmarshalShareInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       shares: d.shares,
@@ -1620,12 +2461,30 @@ export const unmarshalListSharesResponseSchema: z.ZodType<ListSharesResponse> =
 
 export const unmarshalNotebookFileSchema: z.ZodType<NotebookFile> = z
   .object({
-    name: z.string().optional(),
-    share: z.string().optional(),
-    share_id: z.string().optional(),
-    id: z.string().optional(),
-    comment: z.string().optional(),
-    tags: z.array(z.lazy(() => unmarshalTagKeyValueSchema)).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalTagKeyValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1639,10 +2498,22 @@ export const unmarshalNotebookFileSchema: z.ZodType<NotebookFile> = z
 export const unmarshalOidcFederationPolicySchema: z.ZodType<OidcFederationPolicy> =
   z
     .object({
-      issuer: z.string().optional(),
-      subject_claim: z.string().optional(),
-      subject: z.string().optional(),
-      audiences: z.array(z.string()).optional(),
+      issuer: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      subject_claim: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      subject: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      audiences: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       issuer: d.issuer,
@@ -1650,6 +2521,9 @@ export const unmarshalOidcFederationPolicySchema: z.ZodType<OidcFederationPolicy
       subject: d.subject,
       audiences: d.audiences,
     }));
+
+export const unmarshalPartitionSpecificationSchema: z.ZodType<PartitionSpecification> =
+  z.object({});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalPartitionSpecification_PartitionSchema: z.ZodType<PartitionSpecification_Partition> =
@@ -1661,7 +2535,8 @@ export const unmarshalPartitionSpecification_PartitionSchema: z.ZodType<Partitio
             () => unmarshalPartitionSpecification_Partition_PartitionValueSchema
           )
         )
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       values: d.values,
@@ -1671,10 +2546,22 @@ export const unmarshalPartitionSpecification_PartitionSchema: z.ZodType<Partitio
 export const unmarshalPartitionSpecification_Partition_PartitionValueSchema: z.ZodType<PartitionSpecification_Partition_PartitionValue> =
   z
     .object({
-      name: z.string().optional(),
-      value: z.string().optional(),
-      recipient_property_key: z.string().optional(),
-      op: z.string().optional(),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_property_key: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      op: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1683,11 +2570,38 @@ export const unmarshalPartitionSpecification_Partition_PartitionValueSchema: z.Z
       op: d.op,
     }));
 
+export const unmarshalPermissionsChangeSchema: z.ZodType<PermissionsChange> = z
+  .object({
+    principal: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    add: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    remove: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    principal: d.principal,
+    add: d.add,
+    remove: d.remove,
+  }));
+
 export const unmarshalPrivilegeAssignmentSchema: z.ZodType<PrivilegeAssignment> =
   z
     .object({
-      principal: z.string().optional(),
-      privileges: z.array(z.string()).optional(),
+      principal: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      privileges: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       principal: d.principal,
@@ -1696,7 +2610,10 @@ export const unmarshalPrivilegeAssignmentSchema: z.ZodType<PrivilegeAssignment> 
 
 export const unmarshalPropertiesKvPairsSchema: z.ZodType<PropertiesKvPairs> = z
   .object({
-    properties: z.record(z.string(), z.string()).optional(),
+    properties: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     properties: d.properties,
@@ -1704,29 +2621,64 @@ export const unmarshalPropertiesKvPairsSchema: z.ZodType<PropertiesKvPairs> = z
 
 export const unmarshalProviderInfoSchema: z.ZodType<ProviderInfo> = z
   .object({
-    name: z.string().optional(),
-    authentication_type: z.string().optional(),
-    recipient_profile_str: z.string().optional(),
-    comment: z.string().optional(),
-    owner: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    authentication_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    recipient_profile_str: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     recipient_profile: z
       .lazy(() => unmarshalRecipientProfileSchema)
       .nullish()
       .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    cloud: z.string().optional(),
-    region: z.string().optional(),
-    metastore_id: z.string().optional(),
-    data_provider_global_metastore_id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cloud: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_provider_global_metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1747,7 +2699,10 @@ export const unmarshalProviderInfoSchema: z.ZodType<ProviderInfo> = z
 
 export const unmarshalProviderShareSchema: z.ZodType<ProviderShare> = z
   .object({
-    name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1755,12 +2710,30 @@ export const unmarshalProviderShareSchema: z.ZodType<ProviderShare> = z
 
 export const unmarshalRecipientInfoSchema: z.ZodType<RecipientInfo> = z
   .object({
-    name: z.string().optional(),
-    authentication_type: z.string().optional(),
-    sharing_code: z.string().optional(),
-    data_recipient_global_metastore_id: z.string().optional(),
-    owner: z.string().optional(),
-    comment: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    authentication_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    sharing_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_recipient_global_metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     ip_access_list: z
       .lazy(() => unmarshalIpAccessListSchema)
       .nullish()
@@ -1770,26 +2743,56 @@ export const unmarshalRecipientInfoSchema: z.ZodType<RecipientInfo> = z
       .nullish()
       .transform(v => v ?? undefined),
     expiration_time: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    activation_url: z.string().optional(),
-    activated: z.boolean().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    activation_url: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    activated: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
-    tokens: z.array(z.lazy(() => unmarshalRecipientTokenInfoSchema)).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tokens: z
+      .array(z.lazy(() => unmarshalRecipientTokenInfoSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    cloud: z.string().optional(),
-    region: z.string().optional(),
-    metastore_id: z.string().optional(),
-    id: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cloud: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    region: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    metastore_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1816,9 +2819,19 @@ export const unmarshalRecipientInfoSchema: z.ZodType<RecipientInfo> = z
 
 export const unmarshalRecipientProfileSchema: z.ZodType<RecipientProfile> = z
   .object({
-    share_credentials_version: z.number().optional(),
-    endpoint: z.string().optional(),
-    bearer_token: z.string().optional(),
+    share_credentials_version: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    endpoint: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    bearer_token: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     shareCredentialsVersion: d.share_credentials_version,
@@ -1829,22 +2842,37 @@ export const unmarshalRecipientProfileSchema: z.ZodType<RecipientProfile> = z
 export const unmarshalRecipientTokenInfoSchema: z.ZodType<RecipientTokenInfo> =
   z
     .object({
-      id: z.string().optional(),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       created_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      created_by: z.string().optional(),
-      activation_url: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      activation_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       expiration_time: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
       updated_at: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
-      updated_by: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -1859,24 +2887,53 @@ export const unmarshalRecipientTokenInfoSchema: z.ZodType<RecipientTokenInfo> =
 export const unmarshalRegisteredModelAliasSchema: z.ZodType<RegisteredModelAlias> =
   z
     .object({
-      alias_name: z.string().optional(),
+      alias_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       version_num: z
-        .union([z.number(), z.bigint(), z.string()])
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
         .transform(v => BigInt(v))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       aliasName: d.alias_name,
       versionNum: d.version_num,
     }));
 
+export const unmarshalRetrieveTokenRequestSchema: z.ZodType<RetrieveTokenRequest> =
+  z
+    .object({
+      activation_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      activationUrl: d.activation_url,
+    }));
+
 export const unmarshalRetrieveTokenResponseSchema: z.ZodType<RetrieveTokenResponse> =
   z
     .object({
-      shareCredentialsVersion: z.number().optional(),
-      bearerToken: z.string().optional(),
-      endpoint: z.string().optional(),
-      expirationTime: z.string().optional(),
+      shareCredentialsVersion: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      bearerToken: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      endpoint: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      expirationTime: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       shareCredentialsVersion: d.shareCredentialsVersion,
@@ -1885,10 +2942,34 @@ export const unmarshalRetrieveTokenResponseSchema: z.ZodType<RetrieveTokenRespon
       expirationTime: d.expirationTime,
     }));
 
+export const unmarshalRotateRecipientTokenRequestSchema: z.ZodType<RotateRecipientTokenRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      existing_token_expire_in_seconds: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      existingTokenExpireInSeconds: d.existing_token_expire_in_seconds,
+    }));
+
 export const unmarshalShareSchema: z.ZodType<Share> = z
   .object({
-    name: z.string().optional(),
-    id: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1897,22 +2978,48 @@ export const unmarshalShareSchema: z.ZodType<Share> = z
 
 export const unmarshalShareInfoSchema: z.ZodType<ShareInfo> = z
   .object({
-    name: z.string().optional(),
-    owner: z.string().optional(),
-    comment: z.string().optional(),
-    storage_root: z.string().optional(),
-    objects: z.array(z.lazy(() => unmarshalSharedDataObjectSchema)).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    owner: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_root: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    objects: z
+      .array(z.lazy(() => unmarshalSharedDataObjectSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     created_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    created_by: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    created_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     updated_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    updated_by: z.string().optional(),
-    storage_location: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    updated_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    storage_location: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1930,10 +3037,14 @@ export const unmarshalShareInfoSchema: z.ZodType<ShareInfo> = z
 export const unmarshalShareToPrivilegeAssignmentSchema: z.ZodType<ShareToPrivilegeAssignment> =
   z
     .object({
-      share_name: z.string().optional(),
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       privilege_assignments: z
         .array(z.lazy(() => unmarshalPrivilegeAssignmentSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       shareName: d.share_name,
@@ -1942,27 +3053,60 @@ export const unmarshalShareToPrivilegeAssignmentSchema: z.ZodType<ShareToPrivile
 
 export const unmarshalSharedDataObjectSchema: z.ZodType<SharedDataObject> = z
   .object({
-    name: z.string().optional(),
-    data_object_type: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    data_object_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     added_at: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    added_by: z.string().optional(),
-    comment: z.string().optional(),
-    shared_as: z.string().optional(),
-    cdf_enabled: z.boolean().optional(),
-    history_data_sharing_status: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    added_by: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    shared_as: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    cdf_enabled: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    history_data_sharing_status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     start_version: z
-      .union([z.number(), z.bigint(), z.string()])
+      .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
       .transform(v => BigInt(v))
-      .optional(),
-    status: z.string().optional(),
-    content: z.string().optional(),
-    string_shared_as: z.string().optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    status: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    content: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    string_shared_as: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
     partitions: z
       .array(z.lazy(() => unmarshalPartitionSpecification_PartitionSchema))
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1980,16 +3124,48 @@ export const unmarshalSharedDataObjectSchema: z.ZodType<SharedDataObject> = z
     partitions: d.partitions,
   }));
 
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSharedDataObject_HistoryDataSharingStatusSchema: z.ZodType<SharedDataObject_HistoryDataSharingStatus> =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSharedDataObject_StatusSchema: z.ZodType<SharedDataObject_Status> =
+  z.object({});
+
 export const unmarshalSkillSchema: z.ZodType<Skill> = z
   .object({
-    name: z.string().optional(),
-    id: z.string().optional(),
-    schema: z.string().optional(),
-    share: z.string().optional(),
-    share_id: z.string().optional(),
-    comment: z.string().optional(),
-    description: z.string().optional(),
-    bundle_name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    bundle_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2004,15 +3180,42 @@ export const unmarshalSkillSchema: z.ZodType<Skill> = z
 
 export const unmarshalTableSchema: z.ZodType<Table> = z
   .object({
-    name: z.string().optional(),
-    schema: z.string().optional(),
-    share: z.string().optional(),
-    share_id: z.string().optional(),
-    id: z.string().optional(),
-    comment: z.string().optional(),
-    tags: z.array(z.lazy(() => unmarshalTagKeyValueSchema)).optional(),
-    materialized_table_name: z.string().optional(),
-    materialization_namespace: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalTagKeyValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    materialized_table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    materialization_namespace: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2028,8 +3231,14 @@ export const unmarshalTableSchema: z.ZodType<Table> = z
 
 export const unmarshalTableDependencySchema: z.ZodType<TableDependency> = z
   .object({
-    schema_name: z.string().optional(),
-    table_name: z.string().optional(),
+    schema_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    table_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     schemaName: d.schema_name,
@@ -2038,34 +3247,387 @@ export const unmarshalTableDependencySchema: z.ZodType<TableDependency> = z
 
 export const unmarshalTagKeyValueSchema: z.ZodType<TagKeyValue> = z
   .object({
-    key: z.string().optional(),
-    value: z.string().optional(),
+    key: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     key: d.key,
     value: d.value,
   }));
 
+export const unmarshalUpdateProviderRequestSchema: z.ZodType<UpdateProviderRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      authentication_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_profile_str: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      recipient_profile: z
+        .lazy(() => unmarshalRecipientProfileSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_provider_global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      newName: d.new_name,
+      name: d.name,
+      authenticationType: d.authentication_type,
+      recipientProfileStr: d.recipient_profile_str,
+      comment: d.comment,
+      owner: d.owner,
+      recipientProfile: d.recipient_profile,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      cloud: d.cloud,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      dataProviderGlobalMetastoreId: d.data_provider_global_metastore_id,
+    }));
+
+export const unmarshalUpdateRecipientRequestSchema: z.ZodType<UpdateRecipientRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      authentication_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sharing_code: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_recipient_global_metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      ip_access_list: z
+        .lazy(() => unmarshalIpAccessListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      properties_kvpairs: z
+        .lazy(() => unmarshalPropertiesKvPairsSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      expiration_time: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      activation_url: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      activated: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      tokens: z
+        .array(z.lazy(() => unmarshalRecipientTokenInfoSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      metastore_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      newName: d.new_name,
+      name: d.name,
+      authenticationType: d.authentication_type,
+      sharingCode: d.sharing_code,
+      dataRecipientGlobalMetastoreId: d.data_recipient_global_metastore_id,
+      owner: d.owner,
+      comment: d.comment,
+      ipAccessList: d.ip_access_list,
+      propertiesKvpairs: d.properties_kvpairs,
+      expirationTime: d.expiration_time,
+      activationUrl: d.activation_url,
+      activated: d.activated,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      tokens: d.tokens,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      cloud: d.cloud,
+      region: d.region,
+      metastoreId: d.metastore_id,
+      id: d.id,
+    }));
+
+export const unmarshalUpdateSharePermissionsRequestSchema: z.ZodType<UpdateSharePermissionsRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      omit_permissions_list: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      changes: z
+        .array(z.lazy(() => unmarshalPermissionsChangeSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      omitPermissionsList: d.omit_permissions_list,
+      changes: d.changes,
+    }));
+
 export const unmarshalUpdateSharePermissionsResponseSchema: z.ZodType<UpdateSharePermissionsResponse> =
   z
     .object({
       privilege_assignments: z
         .array(z.lazy(() => unmarshalPrivilegeAssignmentSchema))
-        .optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       privilegeAssignments: d.privilege_assignments,
     }));
 
+export const unmarshalUpdateShareRequestSchema: z.ZodType<UpdateShareRequest> =
+  z
+    .object({
+      name_arg: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      new_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updates: z
+        .array(
+          z.lazy(() => unmarshalUpdateShareRequest_SharedDataObjectUpdateSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      owner: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      comment: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_root: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      objects: z
+        .array(z.lazy(() => unmarshalSharedDataObjectSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      created_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_at: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      updated_by: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_location: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      nameArg: d.name_arg,
+      newName: d.new_name,
+      updates: d.updates,
+      name: d.name,
+      owner: d.owner,
+      comment: d.comment,
+      storageRoot: d.storage_root,
+      objects: d.objects,
+      createdAt: d.created_at,
+      createdBy: d.created_by,
+      updatedAt: d.updated_at,
+      updatedBy: d.updated_by,
+      storageLocation: d.storage_location,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalUpdateShareRequest_SharedDataObjectUpdateSchema: z.ZodType<UpdateShareRequest_SharedDataObjectUpdate> =
+  z
+    .object({
+      action: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_object: z
+        .lazy(() => unmarshalSharedDataObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      action: d.action,
+      dataObject: d.data_object,
+    }));
+
 export const unmarshalVolumeSchema: z.ZodType<Volume> = z
   .object({
-    name: z.string().optional(),
-    id: z.string().optional(),
-    schema: z.string().optional(),
-    share: z.string().optional(),
-    share_id: z.string().optional(),
-    comment: z.string().optional(),
-    tags: z.array(z.lazy(() => unmarshalTagKeyValueSchema)).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    schema: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    share_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    comment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    tags: z
+      .array(z.lazy(() => unmarshalTagKeyValueSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2075,6 +3637,16 @@ export const unmarshalVolumeSchema: z.ZodType<Volume> = z
     shareId: d.share_id,
     comment: d.comment,
     tags: d.tags,
+  }));
+
+export const marshalCreateFederationPolicyRequestSchema: z.ZodType = z
+  .object({
+    recipientName: z.string().optional(),
+    policy: z.lazy(() => marshalFederationPolicySchema).optional(),
+  })
+  .transform(d => ({
+    recipient_name: d.recipientName,
+    policy: d.policy,
   }));
 
 export const marshalCreateProviderRequestSchema: z.ZodType = z
@@ -2183,6 +3755,74 @@ export const marshalCreateShareRequestSchema: z.ZodType = z
     storage_location: d.storageLocation,
   }));
 
+export const marshalDeleteFederationPolicyRequestSchema: z.ZodType = z
+  .object({
+    recipientName: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    recipient_name: d.recipientName,
+    name: d.name,
+  }));
+
+export const marshalDeleteProviderRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+  }));
+
+export const marshalDeleteProviderResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteRecipientRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteRecipientResponseSchema: z.ZodType = z.object({});
+
+export const marshalDeleteShareRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalDeleteShareResponseSchema: z.ZodType = z.object({});
+
+export const marshalDependencySchema: z.ZodType = z
+  .object({
+    value: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('table'),
+          table: z.lazy(() => marshalTableDependencySchema),
+        }),
+        z.object({
+          $case: z.literal('function'),
+          function: z.lazy(() => marshalFunctionDependencySchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.value?.$case === 'table' && {table: d.value.table}),
+    ...(d.value?.$case === 'function' && {function: d.value.function}),
+  }));
+
+export const marshalDependencyListSchema: z.ZodType = z
+  .object({
+    dependencies: z.array(z.lazy(() => marshalDependencySchema)).optional(),
+  })
+  .transform(d => ({
+    dependencies: d.dependencies,
+  }));
+
 export const marshalFederationPolicySchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2214,12 +3854,362 @@ export const marshalFederationPolicySchema: z.ZodType = z
     id: d.id,
   }));
 
+export const marshalFunctionSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    schema: z.string().optional(),
+    share: z.string().optional(),
+    shareId: z.string().optional(),
+    id: z.string().optional(),
+    storageLocation: z.string().optional(),
+    comment: z.string().optional(),
+    aliases: z
+      .array(z.lazy(() => marshalRegisteredModelAliasSchema))
+      .optional(),
+    tags: z.array(z.lazy(() => marshalTagKeyValueSchema)).optional(),
+    securableKind: z.string().optional(),
+    fullDataType: z.string().optional(),
+    dataType: z.string().optional(),
+    routineDefinition: z.string().optional(),
+    inputParams: z.lazy(() => marshalFunctionParameterInfosSchema).optional(),
+    dependencyList: z.lazy(() => marshalDependencyListSchema).optional(),
+    properties: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    schema: d.schema,
+    share: d.share,
+    share_id: d.shareId,
+    id: d.id,
+    storage_location: d.storageLocation,
+    comment: d.comment,
+    aliases: d.aliases,
+    tags: d.tags,
+    securable_kind: d.securableKind,
+    full_data_type: d.fullDataType,
+    data_type: d.dataType,
+    routine_definition: d.routineDefinition,
+    input_params: d.inputParams,
+    dependency_list: d.dependencyList,
+    properties: d.properties,
+  }));
+
+export const marshalFunctionDependencySchema: z.ZodType = z
+  .object({
+    schemaName: z.string().optional(),
+    functionName: z.string().optional(),
+  })
+  .transform(d => ({
+    schema_name: d.schemaName,
+    function_name: d.functionName,
+  }));
+
+export const marshalFunctionParameterInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    typeText: z.string().optional(),
+    typeJson: z.string().optional(),
+    typeName: z.string().optional(),
+    typePrecision: z.number().int().optional(),
+    typeScale: z.number().int().optional(),
+    typeIntervalType: z.string().optional(),
+    position: z.number().int().optional(),
+    parameterMode: z.string().optional(),
+    parameterType: z.string().optional(),
+    parameterDefault: z.string().optional(),
+    comment: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    type_text: d.typeText,
+    type_json: d.typeJson,
+    type_name: d.typeName,
+    type_precision: d.typePrecision,
+    type_scale: d.typeScale,
+    type_interval_type: d.typeIntervalType,
+    position: d.position,
+    parameter_mode: d.parameterMode,
+    parameter_type: d.parameterType,
+    parameter_default: d.parameterDefault,
+    comment: d.comment,
+  }));
+
+export const marshalFunctionParameterInfosSchema: z.ZodType = z
+  .object({
+    parameters: z
+      .array(z.lazy(() => marshalFunctionParameterInfoSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    parameters: d.parameters,
+  }));
+
+export const marshalGetActivationUrlInfoRequestSchema: z.ZodType = z
+  .object({
+    activationUrl: z.string().optional(),
+  })
+  .transform(d => ({
+    activation_url: d.activationUrl,
+  }));
+
+export const marshalGetActivationUrlInfoResponseSchema: z.ZodType = z.object(
+  {}
+);
+
+export const marshalGetFederationPolicyRequestSchema: z.ZodType = z
+  .object({
+    recipientName: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    recipient_name: d.recipientName,
+    name: d.name,
+  }));
+
+export const marshalGetProviderRequestSchema: z.ZodType = z
+  .object({
+    nameArg: z.string().optional(),
+  })
+  .transform(d => ({
+    name_arg: d.nameArg,
+  }));
+
+export const marshalGetRecipientRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetRecipientSharePermissionsResponseSchema: z.ZodType = z
+  .object({
+    permissionsOut: z
+      .array(z.lazy(() => marshalShareToPrivilegeAssignmentSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    permissions_out: d.permissionsOut,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalGetSharePermissionsResponseSchema: z.ZodType = z
+  .object({
+    nextPageToken: z.string().optional(),
+    privilegeAssignments: z
+      .array(z.lazy(() => marshalPrivilegeAssignmentSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    next_page_token: d.nextPageToken,
+    privilege_assignments: d.privilegeAssignments,
+  }));
+
+export const marshalGetShareRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    includeSharedData: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    include_shared_data: d.includeSharedData,
+  }));
+
 export const marshalIpAccessListSchema: z.ZodType = z
   .object({
     allowedIpAddresses: z.array(z.string()).optional(),
   })
   .transform(d => ({
     allowed_ip_addresses: d.allowedIpAddresses,
+  }));
+
+export const marshalListFederationPoliciesRequestSchema: z.ZodType = z
+  .object({
+    recipientName: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    recipient_name: d.recipientName,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListFederationPoliciesResponseSchema: z.ZodType = z
+  .object({
+    policies: z.array(z.lazy(() => marshalFederationPolicySchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    policies: d.policies,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListProviderShareAssetsRequestSchema: z.ZodType = z
+  .object({
+    providerNameArg: z.string().optional(),
+    shareNameArg: z.string().optional(),
+    tableMaxResults: z.number().int().optional(),
+    functionMaxResults: z.number().int().optional(),
+    volumeMaxResults: z.number().int().optional(),
+    notebookMaxResults: z.number().int().optional(),
+    skillMaxResults: z.number().int().optional(),
+  })
+  .transform(d => ({
+    provider_name_arg: d.providerNameArg,
+    share_name_arg: d.shareNameArg,
+    table_max_results: d.tableMaxResults,
+    function_max_results: d.functionMaxResults,
+    volume_max_results: d.volumeMaxResults,
+    notebook_max_results: d.notebookMaxResults,
+    skill_max_results: d.skillMaxResults,
+  }));
+
+export const marshalListProviderShareAssetsResponseSchema: z.ZodType = z
+  .object({
+    tables: z.array(z.lazy(() => marshalTableSchema)).optional(),
+    functions: z.array(z.lazy(() => marshalFunctionSchema)).optional(),
+    notebooks: z.array(z.lazy(() => marshalNotebookFileSchema)).optional(),
+    volumes: z.array(z.lazy(() => marshalVolumeSchema)).optional(),
+    skills: z.array(z.lazy(() => marshalSkillSchema)).optional(),
+    share: z.lazy(() => marshalShareSchema).optional(),
+  })
+  .transform(d => ({
+    tables: d.tables,
+    functions: d.functions,
+    notebooks: d.notebooks,
+    volumes: d.volumes,
+    skills: d.skills,
+    share: d.share,
+  }));
+
+export const marshalListProviderSharesRequestSchema: z.ZodType = z
+  .object({
+    providerNameArg: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    provider_name_arg: d.providerNameArg,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListProviderSharesResponseSchema: z.ZodType = z
+  .object({
+    shares: z.array(z.lazy(() => marshalProviderShareSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    shares: d.shares,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListProvidersRequestSchema: z.ZodType = z
+  .object({
+    dataProviderGlobalMetastoreId: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    data_provider_global_metastore_id: d.dataProviderGlobalMetastoreId,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListProvidersResponseSchema: z.ZodType = z
+  .object({
+    providers: z.array(z.lazy(() => marshalProviderInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    providers: d.providers,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListRecipientSharePermissionsRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListRecipientsRequestSchema: z.ZodType = z
+  .object({
+    dataRecipientGlobalMetastoreId: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    data_recipient_global_metastore_id: d.dataRecipientGlobalMetastoreId,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListRecipientsResponseSchema: z.ZodType = z
+  .object({
+    recipients: z.array(z.lazy(() => marshalRecipientInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    recipients: d.recipients,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListSharePermissionsRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSharesRequestSchema: z.ZodType = z
+  .object({
+    maxResults: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    max_results: d.maxResults,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListSharesResponseSchema: z.ZodType = z
+  .object({
+    shares: z.array(z.lazy(() => marshalShareInfoSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    shares: d.shares,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalNotebookFileSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    share: z.string().optional(),
+    shareId: z.string().optional(),
+    id: z.string().optional(),
+    comment: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalTagKeyValueSchema)).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    share: d.share,
+    share_id: d.shareId,
+    id: d.id,
+    comment: d.comment,
+    tags: d.tags,
   }));
 
 export const marshalOidcFederationPolicySchema: z.ZodType = z
@@ -2235,6 +4225,8 @@ export const marshalOidcFederationPolicySchema: z.ZodType = z
     subject: d.subject,
     audiences: d.audiences,
   }));
+
+export const marshalPartitionSpecificationSchema: z.ZodType = z.object({});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const marshalPartitionSpecification_PartitionSchema: z.ZodType = z
@@ -2279,6 +4271,16 @@ export const marshalPermissionsChangeSchema: z.ZodType = z
     remove: d.remove,
   }));
 
+export const marshalPrivilegeAssignmentSchema: z.ZodType = z
+  .object({
+    principal: z.string().optional(),
+    privileges: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    principal: d.principal,
+    privileges: d.privileges,
+  }));
+
 export const marshalPropertiesKvPairsSchema: z.ZodType = z
   .object({
     properties: z.record(z.string(), z.string()).optional(),
@@ -2287,9 +4289,97 @@ export const marshalPropertiesKvPairsSchema: z.ZodType = z
     properties: d.properties,
   }));
 
+export const marshalProviderInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    authenticationType: z.string().optional(),
+    recipientProfileStr: z.string().optional(),
+    comment: z.string().optional(),
+    owner: z.string().optional(),
+    recipientProfile: z.lazy(() => marshalRecipientProfileSchema).optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    cloud: z.string().optional(),
+    region: z.string().optional(),
+    metastoreId: z.string().optional(),
+    dataProviderGlobalMetastoreId: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    authentication_type: d.authenticationType,
+    recipient_profile_str: d.recipientProfileStr,
+    comment: d.comment,
+    owner: d.owner,
+    recipient_profile: d.recipientProfile,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    cloud: d.cloud,
+    region: d.region,
+    metastore_id: d.metastoreId,
+    data_provider_global_metastore_id: d.dataProviderGlobalMetastoreId,
+  }));
+
+export const marshalProviderShareSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalRecipientInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    authenticationType: z.string().optional(),
+    sharingCode: z.string().optional(),
+    dataRecipientGlobalMetastoreId: z.string().optional(),
+    owner: z.string().optional(),
+    comment: z.string().optional(),
+    ipAccessList: z.lazy(() => marshalIpAccessListSchema).optional(),
+    propertiesKvpairs: z.lazy(() => marshalPropertiesKvPairsSchema).optional(),
+    expirationTime: z.bigint().optional(),
+    activationUrl: z.string().optional(),
+    activated: z.boolean().optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    tokens: z.array(z.lazy(() => marshalRecipientTokenInfoSchema)).optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    cloud: z.string().optional(),
+    region: z.string().optional(),
+    metastoreId: z.string().optional(),
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    authentication_type: d.authenticationType,
+    sharing_code: d.sharingCode,
+    data_recipient_global_metastore_id: d.dataRecipientGlobalMetastoreId,
+    owner: d.owner,
+    comment: d.comment,
+    ip_access_list: d.ipAccessList,
+    properties_kvpairs: d.propertiesKvpairs,
+    expiration_time: d.expirationTime,
+    activation_url: d.activationUrl,
+    activated: d.activated,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    tokens: d.tokens,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    cloud: d.cloud,
+    region: d.region,
+    metastore_id: d.metastoreId,
+    id: d.id,
+  }));
+
 export const marshalRecipientProfileSchema: z.ZodType = z
   .object({
-    shareCredentialsVersion: z.number().optional(),
+    shareCredentialsVersion: z.number().int().optional(),
     endpoint: z.string().optional(),
     bearerToken: z.string().optional(),
   })
@@ -2319,6 +4409,38 @@ export const marshalRecipientTokenInfoSchema: z.ZodType = z
     updated_by: d.updatedBy,
   }));
 
+export const marshalRegisteredModelAliasSchema: z.ZodType = z
+  .object({
+    aliasName: z.string().optional(),
+    versionNum: z.bigint().optional(),
+  })
+  .transform(d => ({
+    alias_name: d.aliasName,
+    version_num: d.versionNum,
+  }));
+
+export const marshalRetrieveTokenRequestSchema: z.ZodType = z
+  .object({
+    activationUrl: z.string().optional(),
+  })
+  .transform(d => ({
+    activation_url: d.activationUrl,
+  }));
+
+export const marshalRetrieveTokenResponseSchema: z.ZodType = z
+  .object({
+    shareCredentialsVersion: z.number().int().optional(),
+    bearerToken: z.string().optional(),
+    endpoint: z.string().optional(),
+    expirationTime: z.string().optional(),
+  })
+  .transform(d => ({
+    shareCredentialsVersion: d.shareCredentialsVersion,
+    bearerToken: d.bearerToken,
+    endpoint: d.endpoint,
+    expirationTime: d.expirationTime,
+  }));
+
 export const marshalRotateRecipientTokenRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -2327,6 +4449,54 @@ export const marshalRotateRecipientTokenRequestSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     existing_token_expire_in_seconds: d.existingTokenExpireInSeconds,
+  }));
+
+export const marshalShareSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    id: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    id: d.id,
+  }));
+
+export const marshalShareInfoSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    owner: z.string().optional(),
+    comment: z.string().optional(),
+    storageRoot: z.string().optional(),
+    objects: z.array(z.lazy(() => marshalSharedDataObjectSchema)).optional(),
+    createdAt: z.bigint().optional(),
+    createdBy: z.string().optional(),
+    updatedAt: z.bigint().optional(),
+    updatedBy: z.string().optional(),
+    storageLocation: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    owner: d.owner,
+    comment: d.comment,
+    storage_root: d.storageRoot,
+    objects: d.objects,
+    created_at: d.createdAt,
+    created_by: d.createdBy,
+    updated_at: d.updatedAt,
+    updated_by: d.updatedBy,
+    storage_location: d.storageLocation,
+  }));
+
+export const marshalShareToPrivilegeAssignmentSchema: z.ZodType = z
+  .object({
+    shareName: z.string().optional(),
+    privilegeAssignments: z
+      .array(z.lazy(() => marshalPrivilegeAssignmentSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    share_name: d.shareName,
+    privilege_assignments: d.privilegeAssignments,
   }));
 
 export const marshalSharedDataObjectSchema: z.ZodType = z
@@ -2361,6 +4531,79 @@ export const marshalSharedDataObjectSchema: z.ZodType = z
     content: d.content,
     string_shared_as: d.stringSharedAs,
     partitions: d.partitions,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSharedDataObject_HistoryDataSharingStatusSchema: z.ZodType =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSharedDataObject_StatusSchema: z.ZodType = z.object({});
+
+export const marshalSkillSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    id: z.string().optional(),
+    schema: z.string().optional(),
+    share: z.string().optional(),
+    shareId: z.string().optional(),
+    comment: z.string().optional(),
+    description: z.string().optional(),
+    bundleName: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    id: d.id,
+    schema: d.schema,
+    share: d.share,
+    share_id: d.shareId,
+    comment: d.comment,
+    description: d.description,
+    bundle_name: d.bundleName,
+  }));
+
+export const marshalTableSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    schema: z.string().optional(),
+    share: z.string().optional(),
+    shareId: z.string().optional(),
+    id: z.string().optional(),
+    comment: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalTagKeyValueSchema)).optional(),
+    materializedTableName: z.string().optional(),
+    materializationNamespace: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    schema: d.schema,
+    share: d.share,
+    share_id: d.shareId,
+    id: d.id,
+    comment: d.comment,
+    tags: d.tags,
+    materialized_table_name: d.materializedTableName,
+    materialization_namespace: d.materializationNamespace,
+  }));
+
+export const marshalTableDependencySchema: z.ZodType = z
+  .object({
+    schemaName: z.string().optional(),
+    tableName: z.string().optional(),
+  })
+  .transform(d => ({
+    schema_name: d.schemaName,
+    table_name: d.tableName,
+  }));
+
+export const marshalTagKeyValueSchema: z.ZodType = z
+  .object({
+    key: z.string().optional(),
+    value: z.string().optional(),
+  })
+  .transform(d => ({
+    key: d.key,
+    value: d.value,
   }));
 
 export const marshalUpdateProviderRequestSchema: z.ZodType = z
@@ -2463,6 +4706,16 @@ export const marshalUpdateSharePermissionsRequestSchema: z.ZodType = z
     changes: d.changes,
   }));
 
+export const marshalUpdateSharePermissionsResponseSchema: z.ZodType = z
+  .object({
+    privilegeAssignments: z
+      .array(z.lazy(() => marshalPrivilegeAssignmentSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    privilege_assignments: d.privilegeAssignments,
+  }));
+
 export const marshalUpdateShareRequestSchema: z.ZodType = z
   .object({
     nameArg: z.string().optional(),
@@ -2510,3 +4763,900 @@ export const marshalUpdateShareRequest_SharedDataObjectUpdateSchema: z.ZodType =
       action: d.action,
       data_object: d.dataObject,
     }));
+
+export const marshalVolumeSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    id: z.string().optional(),
+    schema: z.string().optional(),
+    share: z.string().optional(),
+    shareId: z.string().optional(),
+    comment: z.string().optional(),
+    tags: z.array(z.lazy(() => marshalTagKeyValueSchema)).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    id: d.id,
+    schema: d.schema,
+    share: d.share,
+    share_id: d.shareId,
+    comment: d.comment,
+    tags: d.tags,
+  }));
+
+/** Converts CreateFederationPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalCreateFederationPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateFederationPolicyRequest =>
+    unmarshalCreateFederationPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateProviderRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateProviderRequest): string =>
+    jsonBigint.stringify(marshalCreateProviderRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateProviderRequest =>
+    unmarshalCreateProviderRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateRecipientRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateRecipientRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateRecipientRequest): string =>
+    jsonBigint.stringify(marshalCreateRecipientRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateRecipientRequest =>
+    unmarshalCreateRecipientRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CreateShareRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CreateShareRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CreateShareRequest): string =>
+    jsonBigint.stringify(marshalCreateShareRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CreateShareRequest =>
+    unmarshalCreateShareRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteFederationPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalDeleteFederationPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteFederationPolicyRequest =>
+    unmarshalDeleteFederationPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteProviderRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteProviderRequest): string =>
+    jsonBigint.stringify(marshalDeleteProviderRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteProviderRequest =>
+    unmarshalDeleteProviderRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteProviderResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteProviderResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteProviderResponse): string =>
+    jsonBigint.stringify(marshalDeleteProviderResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteProviderResponse =>
+    unmarshalDeleteProviderResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRecipientRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRecipientRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRecipientRequest): string =>
+    jsonBigint.stringify(marshalDeleteRecipientRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRecipientRequest =>
+    unmarshalDeleteRecipientRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteRecipientResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteRecipientResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteRecipientResponse): string =>
+    jsonBigint.stringify(marshalDeleteRecipientResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteRecipientResponse =>
+    unmarshalDeleteRecipientResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteShareRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteShareRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteShareRequest): string =>
+    jsonBigint.stringify(marshalDeleteShareRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteShareRequest =>
+    unmarshalDeleteShareRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DeleteShareResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteShareResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteShareResponse): string =>
+    jsonBigint.stringify(marshalDeleteShareResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteShareResponse =>
+    unmarshalDeleteShareResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts Dependency messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dependency): string =>
+    jsonBigint.stringify(marshalDependencySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Dependency =>
+    unmarshalDependencySchema.parse(parseJson(json)),
+};
+
+/** Converts DependencyList messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DependencyList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DependencyList): string =>
+    jsonBigint.stringify(marshalDependencyListSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DependencyList =>
+    unmarshalDependencyListSchema.parse(parseJson(json)),
+};
+
+/** Converts FederationPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FederationPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FederationPolicy): string =>
+    jsonBigint.stringify(marshalFederationPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FederationPolicy =>
+    unmarshalFederationPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts Function messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Function = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Function): string =>
+    jsonBigint.stringify(marshalFunctionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Function =>
+    unmarshalFunctionSchema.parse(parseJson(json)),
+};
+
+/** Converts FunctionDependency messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionDependency): string =>
+    jsonBigint.stringify(marshalFunctionDependencySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FunctionDependency =>
+    unmarshalFunctionDependencySchema.parse(parseJson(json)),
+};
+
+/** Converts FunctionParameterInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionParameterInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionParameterInfo): string =>
+    jsonBigint.stringify(marshalFunctionParameterInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FunctionParameterInfo =>
+    unmarshalFunctionParameterInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts FunctionParameterInfos messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FunctionParameterInfos = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FunctionParameterInfos): string =>
+    jsonBigint.stringify(marshalFunctionParameterInfosSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FunctionParameterInfos =>
+    unmarshalFunctionParameterInfosSchema.parse(parseJson(json)),
+};
+
+/** Converts GetActivationUrlInfoRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetActivationUrlInfoRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetActivationUrlInfoRequest): string =>
+    jsonBigint.stringify(
+      marshalGetActivationUrlInfoRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetActivationUrlInfoRequest =>
+    unmarshalGetActivationUrlInfoRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetActivationUrlInfoResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetActivationUrlInfoResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetActivationUrlInfoResponse): string =>
+    jsonBigint.stringify(
+      marshalGetActivationUrlInfoResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetActivationUrlInfoResponse =>
+    unmarshalGetActivationUrlInfoResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetFederationPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetFederationPolicyRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetFederationPolicyRequest): string =>
+    jsonBigint.stringify(
+      marshalGetFederationPolicyRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetFederationPolicyRequest =>
+    unmarshalGetFederationPolicyRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetProviderRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetProviderRequest): string =>
+    jsonBigint.stringify(marshalGetProviderRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetProviderRequest =>
+    unmarshalGetProviderRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRecipientRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRecipientRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRecipientRequest): string =>
+    jsonBigint.stringify(marshalGetRecipientRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRecipientRequest =>
+    unmarshalGetRecipientRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetRecipientSharePermissionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetRecipientSharePermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetRecipientSharePermissionsResponse): string =>
+    jsonBigint.stringify(
+      marshalGetRecipientSharePermissionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetRecipientSharePermissionsResponse =>
+    unmarshalGetRecipientSharePermissionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetSharePermissionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetSharePermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetSharePermissionsResponse): string =>
+    jsonBigint.stringify(
+      marshalGetSharePermissionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetSharePermissionsResponse =>
+    unmarshalGetSharePermissionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts GetShareRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetShareRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetShareRequest): string =>
+    jsonBigint.stringify(marshalGetShareRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetShareRequest =>
+    unmarshalGetShareRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts IpAccessList messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IpAccessList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IpAccessList): string =>
+    jsonBigint.stringify(marshalIpAccessListSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IpAccessList =>
+    unmarshalIpAccessListSchema.parse(parseJson(json)),
+};
+
+/** Converts ListFederationPoliciesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFederationPoliciesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFederationPoliciesRequest): string =>
+    jsonBigint.stringify(
+      marshalListFederationPoliciesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListFederationPoliciesRequest =>
+    unmarshalListFederationPoliciesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListFederationPoliciesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListFederationPoliciesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListFederationPoliciesResponse): string =>
+    jsonBigint.stringify(
+      marshalListFederationPoliciesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListFederationPoliciesResponse =>
+    unmarshalListFederationPoliciesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListProviderShareAssetsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderShareAssetsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProviderShareAssetsRequest): string =>
+    jsonBigint.stringify(
+      marshalListProviderShareAssetsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListProviderShareAssetsRequest =>
+    unmarshalListProviderShareAssetsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListProviderShareAssetsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderShareAssetsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProviderShareAssetsResponse): string =>
+    jsonBigint.stringify(
+      marshalListProviderShareAssetsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListProviderShareAssetsResponse =>
+    unmarshalListProviderShareAssetsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListProviderSharesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderSharesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProviderSharesRequest): string =>
+    jsonBigint.stringify(marshalListProviderSharesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListProviderSharesRequest =>
+    unmarshalListProviderSharesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListProviderSharesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderSharesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProviderSharesResponse): string =>
+    jsonBigint.stringify(
+      marshalListProviderSharesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListProviderSharesResponse =>
+    unmarshalListProviderSharesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListProvidersRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProvidersRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProvidersRequest): string =>
+    jsonBigint.stringify(marshalListProvidersRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListProvidersRequest =>
+    unmarshalListProvidersRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListProvidersResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProvidersResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListProvidersResponse): string =>
+    jsonBigint.stringify(marshalListProvidersResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListProvidersResponse =>
+    unmarshalListProvidersResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRecipientSharePermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRecipientSharePermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRecipientSharePermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListRecipientSharePermissionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRecipientSharePermissionsRequest =>
+    unmarshalListRecipientSharePermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRecipientsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRecipientsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRecipientsRequest): string =>
+    jsonBigint.stringify(marshalListRecipientsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRecipientsRequest =>
+    unmarshalListRecipientsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListRecipientsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListRecipientsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListRecipientsResponse): string =>
+    jsonBigint.stringify(marshalListRecipientsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListRecipientsResponse =>
+    unmarshalListRecipientsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSharePermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSharePermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSharePermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListSharePermissionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSharePermissionsRequest =>
+    unmarshalListSharePermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSharesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSharesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSharesRequest): string =>
+    jsonBigint.stringify(marshalListSharesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSharesRequest =>
+    unmarshalListSharesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListSharesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListSharesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListSharesResponse): string =>
+    jsonBigint.stringify(marshalListSharesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListSharesResponse =>
+    unmarshalListSharesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts NotebookFile messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const NotebookFile = {
+  /** Returns the JSON of the message. */
+  toJson: (message: NotebookFile): string =>
+    jsonBigint.stringify(marshalNotebookFileSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): NotebookFile =>
+    unmarshalNotebookFileSchema.parse(parseJson(json)),
+};
+
+/** Converts OidcFederationPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OidcFederationPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OidcFederationPolicy): string =>
+    jsonBigint.stringify(marshalOidcFederationPolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): OidcFederationPolicy =>
+    unmarshalOidcFederationPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts PartitionSpecification messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PartitionSpecification = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PartitionSpecification): string =>
+    jsonBigint.stringify(marshalPartitionSpecificationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PartitionSpecification =>
+    unmarshalPartitionSpecificationSchema.parse(parseJson(json)),
+};
+
+/** Converts PartitionSpecification_Partition messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PartitionSpecification_Partition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PartitionSpecification_Partition): string =>
+    jsonBigint.stringify(
+      marshalPartitionSpecification_PartitionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PartitionSpecification_Partition =>
+    unmarshalPartitionSpecification_PartitionSchema.parse(parseJson(json)),
+};
+
+/** Converts PartitionSpecification_Partition_PartitionValue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PartitionSpecification_Partition_PartitionValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PartitionSpecification_Partition_PartitionValue): string =>
+    jsonBigint.stringify(
+      marshalPartitionSpecification_Partition_PartitionValueSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PartitionSpecification_Partition_PartitionValue =>
+    unmarshalPartitionSpecification_Partition_PartitionValueSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PermissionsChange messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PermissionsChange = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PermissionsChange): string =>
+    jsonBigint.stringify(marshalPermissionsChangeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PermissionsChange =>
+    unmarshalPermissionsChangeSchema.parse(parseJson(json)),
+};
+
+/** Converts PrivilegeAssignment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PrivilegeAssignment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PrivilegeAssignment): string =>
+    jsonBigint.stringify(marshalPrivilegeAssignmentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PrivilegeAssignment =>
+    unmarshalPrivilegeAssignmentSchema.parse(parseJson(json)),
+};
+
+/** Converts PropertiesKvPairs messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PropertiesKvPairs = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PropertiesKvPairs): string =>
+    jsonBigint.stringify(marshalPropertiesKvPairsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PropertiesKvPairs =>
+    unmarshalPropertiesKvPairsSchema.parse(parseJson(json)),
+};
+
+/** Converts ProviderInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProviderInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProviderInfo): string =>
+    jsonBigint.stringify(marshalProviderInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ProviderInfo =>
+    unmarshalProviderInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ProviderShare messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProviderShare = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProviderShare): string =>
+    jsonBigint.stringify(marshalProviderShareSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ProviderShare =>
+    unmarshalProviderShareSchema.parse(parseJson(json)),
+};
+
+/** Converts RecipientInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RecipientInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RecipientInfo): string =>
+    jsonBigint.stringify(marshalRecipientInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RecipientInfo =>
+    unmarshalRecipientInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts RecipientProfile messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RecipientProfile = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RecipientProfile): string =>
+    jsonBigint.stringify(marshalRecipientProfileSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RecipientProfile =>
+    unmarshalRecipientProfileSchema.parse(parseJson(json)),
+};
+
+/** Converts RecipientTokenInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RecipientTokenInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RecipientTokenInfo): string =>
+    jsonBigint.stringify(marshalRecipientTokenInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RecipientTokenInfo =>
+    unmarshalRecipientTokenInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts RegisteredModelAlias messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RegisteredModelAlias = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RegisteredModelAlias): string =>
+    jsonBigint.stringify(marshalRegisteredModelAliasSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RegisteredModelAlias =>
+    unmarshalRegisteredModelAliasSchema.parse(parseJson(json)),
+};
+
+/** Converts RetrieveTokenRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RetrieveTokenRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RetrieveTokenRequest): string =>
+    jsonBigint.stringify(marshalRetrieveTokenRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RetrieveTokenRequest =>
+    unmarshalRetrieveTokenRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RetrieveTokenResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RetrieveTokenResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RetrieveTokenResponse): string =>
+    jsonBigint.stringify(marshalRetrieveTokenResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RetrieveTokenResponse =>
+    unmarshalRetrieveTokenResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts RotateRecipientTokenRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RotateRecipientTokenRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RotateRecipientTokenRequest): string =>
+    jsonBigint.stringify(
+      marshalRotateRecipientTokenRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RotateRecipientTokenRequest =>
+    unmarshalRotateRecipientTokenRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts Share messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Share = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Share): string =>
+    jsonBigint.stringify(marshalShareSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Share =>
+    unmarshalShareSchema.parse(parseJson(json)),
+};
+
+/** Converts ShareInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ShareInfo = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ShareInfo): string =>
+    jsonBigint.stringify(marshalShareInfoSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ShareInfo =>
+    unmarshalShareInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts ShareToPrivilegeAssignment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ShareToPrivilegeAssignment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ShareToPrivilegeAssignment): string =>
+    jsonBigint.stringify(
+      marshalShareToPrivilegeAssignmentSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ShareToPrivilegeAssignment =>
+    unmarshalShareToPrivilegeAssignmentSchema.parse(parseJson(json)),
+};
+
+/** Converts SharedDataObject messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SharedDataObject = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SharedDataObject): string =>
+    jsonBigint.stringify(marshalSharedDataObjectSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SharedDataObject =>
+    unmarshalSharedDataObjectSchema.parse(parseJson(json)),
+};
+
+/** Converts SharedDataObject_HistoryDataSharingStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SharedDataObject_HistoryDataSharingStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SharedDataObject_HistoryDataSharingStatus): string =>
+    jsonBigint.stringify(
+      marshalSharedDataObject_HistoryDataSharingStatusSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SharedDataObject_HistoryDataSharingStatus =>
+    unmarshalSharedDataObject_HistoryDataSharingStatusSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts SharedDataObject_Status messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SharedDataObject_Status = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SharedDataObject_Status): string =>
+    jsonBigint.stringify(marshalSharedDataObject_StatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SharedDataObject_Status =>
+    unmarshalSharedDataObject_StatusSchema.parse(parseJson(json)),
+};
+
+/** Converts Skill messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Skill = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Skill): string =>
+    jsonBigint.stringify(marshalSkillSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Skill =>
+    unmarshalSkillSchema.parse(parseJson(json)),
+};
+
+/** Converts Table messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Table = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Table): string =>
+    jsonBigint.stringify(marshalTableSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Table =>
+    unmarshalTableSchema.parse(parseJson(json)),
+};
+
+/** Converts TableDependency messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TableDependency = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TableDependency): string =>
+    jsonBigint.stringify(marshalTableDependencySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TableDependency =>
+    unmarshalTableDependencySchema.parse(parseJson(json)),
+};
+
+/** Converts TagKeyValue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TagKeyValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TagKeyValue): string =>
+    jsonBigint.stringify(marshalTagKeyValueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TagKeyValue =>
+    unmarshalTagKeyValueSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateProviderRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateProviderRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateProviderRequest): string =>
+    jsonBigint.stringify(marshalUpdateProviderRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateProviderRequest =>
+    unmarshalUpdateProviderRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateRecipientRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateRecipientRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateRecipientRequest): string =>
+    jsonBigint.stringify(marshalUpdateRecipientRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateRecipientRequest =>
+    unmarshalUpdateRecipientRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateSharePermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSharePermissionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSharePermissionsRequest): string =>
+    jsonBigint.stringify(
+      marshalUpdateSharePermissionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateSharePermissionsRequest =>
+    unmarshalUpdateSharePermissionsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateSharePermissionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSharePermissionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSharePermissionsResponse): string =>
+    jsonBigint.stringify(
+      marshalUpdateSharePermissionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateSharePermissionsResponse =>
+    unmarshalUpdateSharePermissionsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateShareRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateShareRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateShareRequest): string =>
+    jsonBigint.stringify(marshalUpdateShareRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateShareRequest =>
+    unmarshalUpdateShareRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateShareRequest_SharedDataObjectUpdate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateShareRequest_SharedDataObjectUpdate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateShareRequest_SharedDataObjectUpdate): string =>
+    jsonBigint.stringify(
+      marshalUpdateShareRequest_SharedDataObjectUpdateSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateShareRequest_SharedDataObjectUpdate =>
+    unmarshalUpdateShareRequest_SharedDataObjectUpdateSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts Volume messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Volume = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Volume): string =>
+    jsonBigint.stringify(marshalVolumeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Volume =>
+    unmarshalVolumeSchema.parse(parseJson(json)),
+};

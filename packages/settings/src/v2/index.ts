@@ -18,10 +18,8 @@ export {
   DashboardTheme_TextDecoration,
   DashboardTheme_VerticalAlign,
   PersonalComputeMessage_PersonalComputeMessageEnum,
+  ReposAllowListPermissionMessage_Permission,
   RestrictWorkspaceAdminsMessage_Status,
-} from './model';
-
-export type {
   AibiDashboardEmbeddingAccessPolicy,
   AibiDashboardEmbeddingApprovedDomains,
   AllowedAppsUserApiScopesMessage,
@@ -56,6 +54,7 @@ export type {
   PatchPublicAccountUserPreferenceRequest,
   PatchPublicWorkspaceSettingRequest,
   PersonalComputeMessage,
+  ReposAllowListPermissionMessage,
   RestrictWorkspaceAdminsMessage,
   Setting,
   SettingsMetadata,

@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -214,6 +215,7 @@ export class PostgresClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -231,8 +233,11 @@ export class PostgresClient {
     req: AcknowledgeAssessmentWarningsRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}/acknowledgeWarnings`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/acknowledgeWarnings`;
     const body = marshalRequest(
       req,
       marshalAcknowledgeAssessmentWarningsRequestSchema
@@ -251,7 +256,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -277,8 +282,11 @@ export class PostgresClient {
     req: AssessMigrationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}/assess`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/assess`;
     const body = marshalRequest(req, marshalAssessMigrationRequestSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -294,7 +302,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -320,8 +328,11 @@ export class PostgresClient {
     req: CreateBranchRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/branches`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/branches`;
     const params = new URLSearchParams();
     if (req.branchId !== undefined) {
       params.append('branch_id', req.branchId);
@@ -329,9 +340,13 @@ export class PostgresClient {
     if (req.replaceExisting !== undefined) {
       params.append('replace_existing', String(req.replaceExisting));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.branch, marshalBranchSchema);
+    const body =
+      req.branch === undefined
+        ? 'null'
+        : marshalRequest(req.branch, marshalBranchSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -352,7 +367,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -384,15 +399,19 @@ export class PostgresClient {
     req: CreateCatalogRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/catalogs`;
     const params = new URLSearchParams();
     if (req.catalogId !== undefined) {
       params.append('catalog_id', req.catalogId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.catalog, marshalCatalogSchema);
+    const body =
+      req.catalog === undefined
+        ? 'null'
+        : marshalRequest(req.catalog, marshalCatalogSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -413,7 +432,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -450,15 +469,22 @@ export class PostgresClient {
     req: CreateCdfConfigRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/cdf-configs`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/cdf-configs`;
     const params = new URLSearchParams();
     if (req.cdfConfigId !== undefined) {
       params.append('cdf_config_id', req.cdfConfigId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.cdfConfig, marshalCdfConfigSchema);
+    const body =
+      req.cdfConfig === undefined
+        ? 'null'
+        : marshalRequest(req.cdfConfig, marshalCdfConfigSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -479,7 +505,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -510,9 +536,15 @@ export class PostgresClient {
     req: CreateDataApiRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/data-api`;
-    const body = marshalRequest(req.dataApi, marshalDataApiSchema);
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/data-api`;
+    const body =
+      req.dataApi === undefined
+        ? 'null'
+        : marshalRequest(req.dataApi, marshalDataApiSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -527,7 +559,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -557,8 +589,11 @@ export class PostgresClient {
     req: CreateDatabaseRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/databases`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/databases`;
     const params = new URLSearchParams();
     if (req.databaseId !== undefined) {
       params.append('database_id', req.databaseId);
@@ -566,9 +601,13 @@ export class PostgresClient {
     if (req.replaceExisting !== undefined) {
       params.append('replace_existing', String(req.replaceExisting));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.database, marshalDatabaseSchema);
+    const body =
+      req.database === undefined
+        ? 'null'
+        : marshalRequest(req.database, marshalDatabaseSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -589,7 +628,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -623,8 +662,11 @@ export class PostgresClient {
     req: CreateEndpointRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/endpoints`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/endpoints`;
     const params = new URLSearchParams();
     if (req.endpointId !== undefined) {
       params.append('endpoint_id', req.endpointId);
@@ -632,9 +674,13 @@ export class PostgresClient {
     if (req.replaceExisting !== undefined) {
       params.append('replace_existing', String(req.replaceExisting));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.endpoint, marshalEndpointSchema);
+    const body =
+      req.endpoint === undefined
+        ? 'null'
+        : marshalRequest(req.endpoint, marshalEndpointSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -655,7 +701,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -685,15 +731,19 @@ export class PostgresClient {
     req: CreateMigrationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/migrations`;
     const params = new URLSearchParams();
     if (req.migrationId !== undefined) {
       params.append('migration_id', req.migrationId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.migration, marshalMigrationSchema);
+    const body =
+      req.migration === undefined
+        ? 'null'
+        : marshalRequest(req.migration, marshalMigrationSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -714,7 +764,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -744,15 +794,19 @@ export class PostgresClient {
     req: CreateProjectRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/projects`;
     const params = new URLSearchParams();
     if (req.projectId !== undefined) {
       params.append('project_id', req.projectId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.project, marshalProjectSchema);
+    const body =
+      req.project === undefined
+        ? 'null'
+        : marshalRequest(req.project, marshalProjectSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -773,7 +827,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -803,8 +857,11 @@ export class PostgresClient {
     req: CreateRoleRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/roles`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/roles`;
     const params = new URLSearchParams();
     if (req.roleId !== undefined) {
       params.append('role_id', req.roleId);
@@ -812,9 +869,13 @@ export class PostgresClient {
     if (req.replaceExisting !== undefined) {
       params.append('replace_existing', String(req.replaceExisting));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.role, marshalRoleSchema);
+    const body =
+      req.role === undefined
+        ? 'null'
+        : marshalRequest(req.role, marshalRoleSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -835,7 +896,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -865,15 +926,22 @@ export class PostgresClient {
     req: CreateSnapshotRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/snapshots`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/snapshots`;
     const params = new URLSearchParams();
     if (req.snapshotId !== undefined) {
       params.append('snapshot_id', req.snapshotId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.snapshot, marshalSnapshotSchema);
+    const body =
+      req.snapshot === undefined
+        ? 'null'
+        : marshalRequest(req.snapshot, marshalSnapshotSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -894,7 +962,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -927,15 +995,19 @@ export class PostgresClient {
     req: CreateSyncedTableRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/synced_tables`;
     const params = new URLSearchParams();
     if (req.syncedTableId !== undefined) {
       params.append('synced_table_id', req.syncedTableId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.syncedTable, marshalSyncedTableSchema);
+    const body =
+      req.syncedTable === undefined
+        ? 'null'
+        : marshalRequest(req.syncedTable, marshalSyncedTableSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -956,7 +1028,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -985,12 +1057,16 @@ export class PostgresClient {
     req: DeleteBranchRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.purge !== undefined) {
       params.append('purge', String(req.purge));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Operation | undefined;
@@ -1007,7 +1083,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1037,8 +1113,11 @@ export class PostgresClient {
     req: DeleteCatalogRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1053,7 +1132,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1087,12 +1166,16 @@ export class PostgresClient {
     req: DeleteCdfConfigRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Operation | undefined;
@@ -1109,7 +1192,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1139,8 +1222,11 @@ export class PostgresClient {
     req: DeleteDataApiRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1155,7 +1241,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1181,8 +1267,11 @@ export class PostgresClient {
     req: DeleteDatabaseRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1197,7 +1286,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1227,8 +1316,11 @@ export class PostgresClient {
     req: DeleteEndpointRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1243,7 +1335,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1273,8 +1365,11 @@ export class PostgresClient {
     req: DeleteMigrationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1289,7 +1384,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1318,12 +1413,13 @@ export class PostgresClient {
     req: DeleteProjectRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.purge !== undefined) {
       params.append('purge', String(req.purge));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Operation | undefined;
@@ -1340,7 +1436,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1369,12 +1465,16 @@ export class PostgresClient {
     req: DeleteRoleRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.reassignOwnedTo !== undefined) {
       params.append('reassign_owned_to', req.reassignOwnedTo);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Operation | undefined;
@@ -1391,7 +1491,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1420,8 +1520,11 @@ export class PostgresClient {
     req: DeleteSnapshotRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1436,7 +1539,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1468,8 +1571,11 @@ export class PostgresClient {
     req: DeleteSyncedTableRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1484,7 +1590,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1508,12 +1614,18 @@ export class PostgresClient {
     );
   }
 
-  /** Generate OAuth credentials for a Postgres database. */
+  /**
+   * Generates a short-lived OAuth token for connecting to a Postgres endpoint. Use the token as the
+   * password and the caller's Databricks identity as the user name. The identity must have a
+   * corresponding Postgres role. When the request sets no expiration, the token expires after one
+   * hour. For connection steps, see
+   * https://docs.databricks.com/aws/en/oltp/projects/authentication.
+   */
   async generateDatabaseCredential(
     req: GenerateDatabaseCredentialRequest,
     options?: CallOptions
   ): Promise<DatabaseCredential> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/credentials`;
     const body = marshalRequest(
       req,
@@ -1533,7 +1645,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseCredentialSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1545,8 +1657,11 @@ export class PostgresClient {
     req: GetAssessmentRequest,
     options?: CallOptions
   ): Promise<Assessment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Assessment | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1561,7 +1676,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalAssessmentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1573,8 +1688,11 @@ export class PostgresClient {
     req: GetBranchRequest,
     options?: CallOptions
   ): Promise<Branch> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Branch | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1589,7 +1707,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalBranchSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1604,8 +1722,11 @@ export class PostgresClient {
     req: GetCatalogRequest,
     options?: CallOptions
   ): Promise<Catalog> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Catalog | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1620,7 +1741,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalCatalogSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1635,8 +1756,11 @@ export class PostgresClient {
     req: GetCdfConfigRequest,
     options?: CallOptions
   ): Promise<CdfConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: CdfConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1651,7 +1775,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalCdfConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1666,8 +1790,11 @@ export class PostgresClient {
     req: GetCdfStatusRequest,
     options?: CallOptions
   ): Promise<CdfStatus> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: CdfStatus | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1682,7 +1809,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalCdfStatusSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1694,8 +1821,11 @@ export class PostgresClient {
     req: GetDataApiRequest,
     options?: CallOptions
   ): Promise<DataApi> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: DataApi | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1710,7 +1840,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalDataApiSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1722,8 +1852,11 @@ export class PostgresClient {
     req: GetDatabaseRequest,
     options?: CallOptions
   ): Promise<Database> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Database | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1738,7 +1871,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalDatabaseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1750,8 +1883,11 @@ export class PostgresClient {
     req: GetEndpointRequest,
     options?: CallOptions
   ): Promise<Endpoint> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1766,7 +1902,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalEndpointSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1778,8 +1914,11 @@ export class PostgresClient {
     req: GetMigrationRequest,
     options?: CallOptions
   ): Promise<Migration> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Migration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1794,20 +1933,26 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalMigrationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Retrieves the status of a long-running operation. */
+  /**
+   * Retrieves the status of a long-running operation. Methods that create, update or delete
+   * Postgres resources, such as projects, branches and endpoints, return an operation. Pass the full
+   * operation name that such a call returned. While the operation runs, done is false. When it
+   * finishes, done is true and either response holds the result of the method or error explains why
+   * the operation failed or was cancelled.
+   */
   private async getOperation(
     req: GetOperationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name ?? '')}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1822,7 +1967,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1834,8 +1979,8 @@ export class PostgresClient {
     req: GetProjectRequest,
     options?: CallOptions
   ): Promise<Project> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name ?? '')}`;
     let resp: Project | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1850,7 +1995,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalProjectSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1859,8 +2004,11 @@ export class PostgresClient {
 
   /** Retrieves information about the specified Postgres role, including its authentication method and permissions. */
   async getRole(req: GetRoleRequest, options?: CallOptions): Promise<Role> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Role | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1875,7 +2023,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalRoleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1887,8 +2035,11 @@ export class PostgresClient {
     req: GetSnapshotRequest,
     options?: CallOptions
   ): Promise<Snapshot> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: Snapshot | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1903,7 +2054,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalSnapshotSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1912,14 +2063,19 @@ export class PostgresClient {
 
   /**
    * Retrieves the snapshot schedule for a branch. A branch with no configured
-   * schedule returns an empty schedule (not NOT_FOUND).
+   * schedule returns an empty schedule (not NOT_FOUND). Snapshots that the
+   * schedule takes are returned by List Snapshots along with the project's other
+   * snapshots.
    */
   async getSnapshotSchedule(
     req: GetSnapshotScheduleRequest,
     options?: CallOptions
   ): Promise<SnapshotSchedule> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: SnapshotSchedule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1934,7 +2090,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalSnapshotScheduleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1946,8 +2102,11 @@ export class PostgresClient {
     req: GetSyncedTableRequest,
     options?: CallOptions
   ): Promise<SyncedTable> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}`;
     let resp: SyncedTable | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1962,7 +2121,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalSyncedTableSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1974,8 +2133,11 @@ export class PostgresClient {
     req: ListAssessmentsRequest,
     options?: CallOptions
   ): Promise<ListAssessmentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/assessments`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/assessments`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -1983,6 +2145,7 @@ export class PostgresClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAssessmentsResponse | undefined;
@@ -1999,7 +2162,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListAssessmentsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2028,8 +2191,11 @@ export class PostgresClient {
     req: ListBranchesRequest,
     options?: CallOptions
   ): Promise<ListBranchesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/branches`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/branches`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -2040,6 +2206,7 @@ export class PostgresClient {
     if (req.showDeleted !== undefined) {
       params.append('show_deleted', String(req.showDeleted));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListBranchesResponse | undefined;
@@ -2056,7 +2223,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListBranchesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2089,8 +2256,11 @@ export class PostgresClient {
     req: ListCdfConfigsRequest,
     options?: CallOptions
   ): Promise<ListCdfConfigsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/cdf-configs`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/cdf-configs`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -2098,6 +2268,7 @@ export class PostgresClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCdfConfigsResponse | undefined;
@@ -2114,7 +2285,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListCdfConfigsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2147,8 +2318,11 @@ export class PostgresClient {
     req: ListCdfStatusesRequest,
     options?: CallOptions
   ): Promise<ListCdfStatusesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/cdf-statuses`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/cdf-statuses`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -2156,6 +2330,7 @@ export class PostgresClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCdfStatusesResponse | undefined;
@@ -2172,7 +2347,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListCdfStatusesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2201,8 +2376,11 @@ export class PostgresClient {
     req: ListDatabasesRequest,
     options?: CallOptions
   ): Promise<ListDatabasesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/databases`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/databases`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -2210,6 +2388,7 @@ export class PostgresClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDatabasesResponse | undefined;
@@ -2226,7 +2405,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListDatabasesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2258,8 +2437,11 @@ export class PostgresClient {
     req: ListEndpointsRequest,
     options?: CallOptions
   ): Promise<ListEndpointsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/endpoints`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/endpoints`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -2267,6 +2449,7 @@ export class PostgresClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListEndpointsResponse | undefined;
@@ -2283,7 +2466,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListEndpointsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2312,7 +2495,7 @@ export class PostgresClient {
     req: ListMigrationsRequest,
     options?: CallOptions
   ): Promise<ListMigrationsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/migrations`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -2324,6 +2507,7 @@ export class PostgresClient {
     if (req.showDeleted !== undefined) {
       params.append('show_deleted', String(req.showDeleted));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListMigrationsResponse | undefined;
@@ -2340,7 +2524,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListMigrationsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2369,7 +2553,7 @@ export class PostgresClient {
     req: ListProjectsRequest,
     options?: CallOptions
   ): Promise<ListProjectsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/projects`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -2381,6 +2565,7 @@ export class PostgresClient {
     if (req.showDeleted !== undefined) {
       params.append('show_deleted', String(req.showDeleted));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListProjectsResponse | undefined;
@@ -2397,7 +2582,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListProjectsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2426,8 +2611,11 @@ export class PostgresClient {
     req: ListRolesRequest,
     options?: CallOptions
   ): Promise<ListRolesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/roles`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/roles`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -2435,6 +2623,7 @@ export class PostgresClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListRolesResponse | undefined;
@@ -2451,7 +2640,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListRolesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2480,8 +2669,11 @@ export class PostgresClient {
     req: ListSnapshotsRequest,
     options?: CallOptions
   ): Promise<ListSnapshotsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.parent ?? ''}/snapshots`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.parent)}/snapshots`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -2489,6 +2681,7 @@ export class PostgresClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSnapshotsResponse | undefined;
@@ -2505,7 +2698,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalListSnapshotsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2534,8 +2727,11 @@ export class PostgresClient {
     req: RevealRolePasswordRequest,
     options?: CallOptions
   ): Promise<RevealRolePasswordResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}/password`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/password`;
     const body = marshalRequest(req, marshalRevealRolePasswordRequestSchema);
     let resp: RevealRolePasswordResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2551,7 +2747,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalRevealRolePasswordResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2567,8 +2763,11 @@ export class PostgresClient {
     req: StartMigrationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}/start`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/start`;
     const body = marshalRequest(req, marshalStartMigrationRequestSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2584,7 +2783,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2614,8 +2813,11 @@ export class PostgresClient {
     req: UndeleteBranchRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}/undelete`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/undelete`;
     const body = marshalRequest(req, marshalUndeleteBranchRequestSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2631,7 +2833,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2657,8 +2859,11 @@ export class PostgresClient {
     req: UndeleteMigrationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}/undelete`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/undelete`;
     const body = marshalRequest(req, marshalUndeleteMigrationRequestSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2674,7 +2879,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2704,8 +2909,11 @@ export class PostgresClient {
     req: UndeleteProjectRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.name ?? ''}/undelete`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/undelete`;
     const body = marshalRequest(req, marshalUndeleteProjectRequestSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -2721,7 +2929,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2751,15 +2959,19 @@ export class PostgresClient {
     req: UpdateBranchRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.branch?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.branch?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.branch, marshalBranchSchema);
+    const body =
+      req.branch === undefined
+        ? 'null'
+        : marshalRequest(req.branch, marshalBranchSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2780,7 +2992,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2806,15 +3018,19 @@ export class PostgresClient {
     req: UpdateDataApiRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.dataApi?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.dataApi?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.dataApi, marshalDataApiSchema);
+    const body =
+      req.dataApi === undefined
+        ? 'null'
+        : marshalRequest(req.dataApi, marshalDataApiSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2835,7 +3051,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2861,15 +3077,19 @@ export class PostgresClient {
     req: UpdateDatabaseRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.database?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.database?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.database, marshalDatabaseSchema);
+    const body =
+      req.database === undefined
+        ? 'null'
+        : marshalRequest(req.database, marshalDatabaseSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2890,7 +3110,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2920,15 +3140,19 @@ export class PostgresClient {
     req: UpdateEndpointRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.endpoint?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.endpoint?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.endpoint, marshalEndpointSchema);
+    const body =
+      req.endpoint === undefined
+        ? 'null'
+        : marshalRequest(req.endpoint, marshalEndpointSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2949,7 +3173,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -2979,15 +3203,19 @@ export class PostgresClient {
     req: UpdateMigrationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.migration?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.migration?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.migration, marshalMigrationSchema);
+    const body =
+      req.migration === undefined
+        ? 'null'
+        : marshalRequest(req.migration, marshalMigrationSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -3008,7 +3236,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -3034,15 +3262,19 @@ export class PostgresClient {
     req: UpdateProjectRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.project?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.project?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.project, marshalProjectSchema);
+    const body =
+      req.project === undefined
+        ? 'null'
+        : marshalRequest(req.project, marshalProjectSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -3063,7 +3295,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -3097,15 +3329,19 @@ export class PostgresClient {
     req: UpdateRoleRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.role?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.role?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.role, marshalRoleSchema);
+    const body =
+      req.role === undefined
+        ? 'null'
+        : marshalRequest(req.role, marshalRoleSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -3126,7 +3362,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -3157,24 +3393,26 @@ export class PostgresClient {
 
   /**
    * Sets the snapshot schedule for a branch. The `schedule` field is replaced
-   * wholesale; an empty schedule disables automatic snapshots.
+   * wholesale; an empty schedule disables automatic snapshots. The caller needs
+   * CAN_MANAGE permission on the project.
    */
   private async updateSnapshotScheduleBase(
     req: UpdateSnapshotScheduleRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/postgres/${req.snapshotSchedule?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.snapshotSchedule?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.snapshotSchedule,
-      marshalSnapshotScheduleSchema
-    );
+    const body =
+      req.snapshotSchedule === undefined
+        ? 'null'
+        : marshalRequest(req.snapshotSchedule, marshalSnapshotScheduleSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -3195,7 +3433,7 @@ export class PostgresClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -3204,7 +3442,8 @@ export class PostgresClient {
 
   /**
    * Sets the snapshot schedule for a branch. The `schedule` field is replaced
-   * wholesale; an empty schedule disables automatic snapshots.
+   * wholesale; an empty schedule disables automatic snapshots. The caller needs
+   * CAN_MANAGE permission on the project.
    */
   async updateSnapshotSchedule(
     req: UpdateSnapshotScheduleRequest,

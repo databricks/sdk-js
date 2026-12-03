@@ -1,6 +1,49 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import JSONBig from 'json-bigint';
 import {z} from 'zod';
+
+// JSON codec that writes a bigint as the digits of a JSON number, as in utils.ts.
+const jsonBigint = JSONBig({useNativeBigInt: true});
+
+// JSON codec that reads a number of more than 15 characters as its text.
+const jsonNumberText = JSONBig({storeAsString: true});
+
+// Reads JSON as JSON.parse does, except that it reads an integer that a double cannot hold
+// exactly as the bigint of its digits, which an int64 field reads exactly. Only text with
+// 16 digits in a row can hold such an integer.
+function parseJson(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return /\d{16}/.test(text)
+    ? withExactIntegers(value, jsonNumberText.parse(text) as unknown)
+    : value;
+}
+
+// Replaces each integer in value that a double cannot hold exactly by the bigint of its
+// digits in numberText, the same JSON as jsonNumberText reads it.
+function withExactIntegers(value: unknown, numberText: unknown): unknown {
+  if (typeof value === 'number') {
+    return !Number.isSafeInteger(value) &&
+      typeof numberText === 'string' &&
+      /^-?\d+$/.test(numberText)
+      ? BigInt(numberText)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    const items = numberText as unknown[];
+    return value.map((item: unknown, i) => withExactIntegers(item, items[i]));
+  }
+  if (typeof value === 'object' && value !== null) {
+    const fields = numberText as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]: [string, unknown]) => [
+        key,
+        withExactIntegers(item, fields[key]),
+      ])
+    );
+  }
+  return value;
+}
 
 /**
  * Preview phase for settings that are feature previews.
@@ -182,6 +225,18 @@ export const PersonalComputeMessage_PersonalComputeMessageEnum = {
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
 export type PersonalComputeMessage_PersonalComputeMessageEnum =
   | (typeof PersonalComputeMessage_PersonalComputeMessageEnum)[keyof typeof PersonalComputeMessage_PersonalComputeMessageEnum]
+  | (string & {});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ReposAllowListPermissionMessage_Permission = {
+  PERMISSION_UNSPECIFIED: 'PERMISSION_UNSPECIFIED',
+  ALL_REPOS: 'ALL_REPOS',
+  ALLOWLISTED_COMMIT_PUSH: 'ALLOWLISTED_COMMIT_PUSH',
+  ALLOWLISTED_CLONE_COMMIT_PUSH: 'ALLOWLISTED_CLONE_COMMIT_PUSH',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type ReposAllowListPermissionMessage_Permission =
+  | (typeof ReposAllowListPermissionMessage_Permission)[keyof typeof ReposAllowListPermissionMessage_Permission]
   | (string & {});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -554,11 +609,11 @@ export interface GetPublicAccountSettingRequest {
 }
 
 export interface GetPublicAccountUserPreferenceRequest {
-  /** <Databricks> account ID of the account being managed. */
+  /** Identifies the Databricks account that the user belongs to. */
   accountId?: string | undefined;
   /** User ID of the user whose setting is being retrieved. */
   userId?: string | undefined;
-  /** User Setting name. */
+  /** Identifies the user preference to retrieve. */
   name?: string | undefined;
 }
 
@@ -675,10 +730,14 @@ export interface PatchPublicAccountSettingRequest {
 }
 
 export interface PatchPublicAccountUserPreferenceRequest {
-  /** <Databricks> account ID of the account being managed. */
+  /** Identifies the Databricks account that the user belongs to. */
   accountId?: string | undefined;
   /** User ID of the user whose setting is being updated. */
   userId?: string | undefined;
+  /**
+   * Identifies the user preference to update. The request body's `name` and `user_id` are ignored;
+   * the path parameters select the preference.
+   */
   name?: string | undefined;
   setting?: UserPreference | undefined;
 }
@@ -696,6 +755,10 @@ export interface PersonalComputeMessage {
    * policy's permissions before they can create compute with it.
    */
   value?: PersonalComputeMessage_PersonalComputeMessageEnum | undefined;
+}
+
+export interface ReposAllowListPermissionMessage {
+  permission?: ReposAllowListPermissionMessage_Permission | undefined;
 }
 
 export interface RestrictWorkspaceAdminsMessage {
@@ -799,6 +862,11 @@ export interface Setting {
         /** Setting value for the workspace_dashboard_theme setting. This is the setting value set by consumers. Check effective_workspace_dashboard_theme for the final setting value. */
         workspaceDashboardTheme: DashboardTheme;
       }
+    | {
+        $case: 'repoAllowlistPermission';
+        /** Saved Git folder allowlist permission. Check effective_repo_allowlist_permission for the evaluated value. */
+        repoAllowlistPermission: ReposAllowListPermissionMessage;
+      }
     | undefined;
   /**
    * New fields should be added before the oneof below - unless it's a new Setting value message,
@@ -871,6 +939,11 @@ export interface Setting {
         /** Effective setting value for the workspace_dashboard_theme setting. This is the final effective value of the setting. To set a value, use workspace_dashboard_theme. */
         effectiveWorkspaceDashboardTheme: DashboardTheme;
       }
+    | {
+        $case: 'effectiveRepoAllowlistPermission';
+        /** Evaluated Git folder allowlist permission. To set a value, use repo_allowlist_permission. */
+        effectiveRepoAllowlistPermission: ReposAllowListPermissionMessage;
+      }
     | undefined;
 }
 
@@ -903,9 +976,15 @@ export interface StringMessage {
  * customization (e.g., UI theme, editor preferences) without affecting other users.
  */
 export interface UserPreference {
-  /** Name of the setting. */
+  /**
+   * Identifies the user preference. The "List user preferences and their metadata" method returns
+   * the valid names.
+   */
   name?: string | undefined;
-  /** User ID of the user. */
+  /**
+   * Identifies the user that the preference belongs to. The value is the numeric account user ID
+   * that the Account Users API (https://docs.databricks.com/api/account/accountusersv2/list) returns.
+   */
   userId?: string | undefined;
   /**
    * New fields should be added before the oneof below - unless it's a new Setting value message,
@@ -913,8 +992,20 @@ export interface UserPreference {
    * The user-set value that goes into storage.
    */
   value?:
-    | {$case: 'booleanVal'; booleanVal: BooleanMessage}
-    | {$case: 'stringVal'; stringVal: StringMessage}
+    | {
+        $case: 'booleanVal';
+        /**
+         * Holds the value that the user set for a boolean preference. Each preference uses either
+         * `boolean_val` or `string_val`, depending on its type. Responses omit the user-set value when
+         * the user has not set one.
+         */
+        booleanVal: BooleanMessage;
+      }
+    | {
+        $case: 'stringVal';
+        /** Holds the value that the user set for a string preference. */
+        stringVal: StringMessage;
+      }
     | undefined;
   /**
    * New fields should be added before the oneof below - unless it's a new User Preference value message,
@@ -922,8 +1013,20 @@ export interface UserPreference {
    * The final effective value from server as per the policy evaluation.
    */
   effectiveValue?:
-    | {$case: 'effectiveBooleanVal'; effectiveBooleanVal: BooleanMessage}
-    | {$case: 'effectiveStringVal'; effectiveStringVal: StringMessage}
+    | {
+        $case: 'effectiveBooleanVal';
+        /**
+         * Holds the value that takes effect for a boolean preference. The server evaluates it from the
+         * user-set value and the preference's policy, so it can differ from `boolean_val`. When the user
+         * has not set a value, it reflects the preference's default.
+         */
+        effectiveBooleanVal: BooleanMessage;
+      }
+    | {
+        $case: 'effectiveStringVal';
+        /** Holds the value that takes effect for a string preference, as evaluated by the server. */
+        effectiveStringVal: StringMessage;
+      }
     | undefined;
 }
 
@@ -944,7 +1047,10 @@ export interface WorkspaceLabelMessage {
 export const unmarshalAibiDashboardEmbeddingAccessPolicySchema: z.ZodType<AibiDashboardEmbeddingAccessPolicy> =
   z
     .object({
-      access_policy_type: z.string().optional(),
+      access_policy_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       accessPolicyType: d.access_policy_type,
@@ -953,7 +1059,10 @@ export const unmarshalAibiDashboardEmbeddingAccessPolicySchema: z.ZodType<AibiDa
 export const unmarshalAibiDashboardEmbeddingApprovedDomainsSchema: z.ZodType<AibiDashboardEmbeddingApprovedDomains> =
   z
     .object({
-      approved_domains: z.array(z.string()).optional(),
+      approved_domains: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       approvedDomains: d.approved_domains,
@@ -962,7 +1071,10 @@ export const unmarshalAibiDashboardEmbeddingApprovedDomainsSchema: z.ZodType<Aib
 export const unmarshalAllowedAppsUserApiScopesMessageSchema: z.ZodType<AllowedAppsUserApiScopesMessage> =
   z
     .object({
-      allowed_scopes: z.array(z.string()).optional(),
+      allowed_scopes: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       allowedScopes: d.allowed_scopes,
@@ -970,7 +1082,10 @@ export const unmarshalAllowedAppsUserApiScopesMessageSchema: z.ZodType<AllowedAp
 
 export const unmarshalBooleanMessageSchema: z.ZodType<BooleanMessage> = z
   .object({
-    value: z.boolean().optional(),
+    value: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     value: d.value,
@@ -979,8 +1094,14 @@ export const unmarshalBooleanMessageSchema: z.ZodType<BooleanMessage> = z
 export const unmarshalClusterAutoRestartMessageSchema: z.ZodType<ClusterAutoRestartMessage> =
   z
     .object({
-      enabled: z.boolean().optional(),
-      can_toggle: z.boolean().optional(),
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      can_toggle: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
       maintenance_window: z
         .lazy(() => unmarshalClusterAutoRestartMessage_MaintenanceWindowSchema)
         .nullish()
@@ -989,7 +1110,10 @@ export const unmarshalClusterAutoRestartMessageSchema: z.ZodType<ClusterAutoRest
         .lazy(() => unmarshalClusterAutoRestartMessage_EnablementDetailsSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      restart_even_if_no_updates_available: z.boolean().optional(),
+      restart_even_if_no_updates_available: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       enabled: d.enabled,
@@ -1003,9 +1127,18 @@ export const unmarshalClusterAutoRestartMessageSchema: z.ZodType<ClusterAutoRest
 export const unmarshalClusterAutoRestartMessage_EnablementDetailsSchema: z.ZodType<ClusterAutoRestartMessage_EnablementDetails> =
   z
     .object({
-      unavailable_for_non_enterprise_tier: z.boolean().optional(),
-      unavailable_for_disabled_entitlement: z.boolean().optional(),
-      forced_for_compliance_mode: z.boolean().optional(),
+      unavailable_for_non_enterprise_tier: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      unavailable_for_disabled_entitlement: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      forced_for_compliance_mode: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       unavailableForNonEnterpriseTier: d.unavailable_for_non_enterprise_tier,
@@ -1033,8 +1166,14 @@ export const unmarshalClusterAutoRestartMessage_MaintenanceWindowSchema: z.ZodTy
 export const unmarshalClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedScheduleSchema: z.ZodType<ClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedSchedule> =
   z
     .object({
-      frequency: z.string().optional(),
-      day_of_week: z.string().optional(),
+      frequency: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      day_of_week: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       window_start_time: z
         .lazy(
           () =>
@@ -1053,8 +1192,16 @@ export const unmarshalClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedSc
 export const unmarshalClusterAutoRestartMessage_MaintenanceWindow_WindowStartTimeSchema: z.ZodType<ClusterAutoRestartMessage_MaintenanceWindow_WindowStartTime> =
   z
     .object({
-      hours: z.number().optional(),
-      minutes: z.number().optional(),
+      hours: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      minutes: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       hours: d.hours,
@@ -1064,7 +1211,10 @@ export const unmarshalClusterAutoRestartMessage_MaintenanceWindow_WindowStartTim
 export const unmarshalCollaborationPlatformConnectivityMessageSchema: z.ZodType<CollaborationPlatformConnectivityMessage> =
   z
     .object({
-      connectivity: z.string().optional(),
+      connectivity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       connectivity: d.connectivity,
@@ -1092,33 +1242,118 @@ export const unmarshalDashboardThemeSchema: z.ZodType<DashboardTheme> = z
       .lazy(() => unmarshalDashboardTheme_DashboardThemeColorSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    visualization_color_01: z.string().optional(),
-    visualization_color_02: z.string().optional(),
-    visualization_color_03: z.string().optional(),
-    visualization_color_04: z.string().optional(),
-    visualization_color_05: z.string().optional(),
-    visualization_color_06: z.string().optional(),
-    visualization_color_07: z.string().optional(),
-    visualization_color_08: z.string().optional(),
-    visualization_color_09: z.string().optional(),
-    visualization_color_10: z.string().optional(),
-    visualization_color_11: z.string().optional(),
-    visualization_color_12: z.string().optional(),
-    visualization_color_13: z.string().optional(),
-    visualization_color_14: z.string().optional(),
-    visualization_color_15: z.string().optional(),
-    visualization_color_16: z.string().optional(),
-    visualization_color_17: z.string().optional(),
-    visualization_color_18: z.string().optional(),
-    visualization_color_19: z.string().optional(),
-    visualization_color_20: z.string().optional(),
-    widget_header_alignment: z.string().optional(),
-    font_family: z.string().optional(),
-    text_box_vertical_align: z.string().optional(),
-    widget_padding: z.number().optional(),
-    widget_margin: z.number().optional(),
-    widget_corner_radius: z.number().optional(),
-    widget_shadow: z.number().optional(),
+    visualization_color_01: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_02: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_03: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_04: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_05: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_06: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_07: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_08: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_09: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_10: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_11: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_12: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_13: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_14: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_15: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_16: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_17: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_18: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_19: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    visualization_color_20: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    widget_header_alignment: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    font_family: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    text_box_vertical_align: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    widget_padding: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    widget_margin: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    widget_corner_radius: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    widget_shadow: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     sentiment_colors: z
       .lazy(() => unmarshalDashboardTheme_SentimentColorsSchema)
       .nullish()
@@ -1131,7 +1366,11 @@ export const unmarshalDashboardThemeSchema: z.ZodType<DashboardTheme> = z
       .lazy(() => unmarshalDashboardTheme_FontSettingsSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    mark_corner_radius: z.number().optional(),
+    mark_corner_radius: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
     grid_line_color: z
       .lazy(() => unmarshalDashboardTheme_DashboardThemeColorSchema)
       .nullish()
@@ -1249,9 +1488,19 @@ export const unmarshalDashboardTheme_ContinuousGradient_CustomSequentialRampSche
 export const unmarshalDashboardTheme_ContinuousGradient_GradientValueSchema: z.ZodType<DashboardTheme_ContinuousGradient_GradientValue> =
   z
     .object({
-      from_categorical_index: z.number().optional(),
-      color: z.string().optional(),
-      color_scheme: z.string().optional(),
+      from_categorical_index: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      color: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      color_scheme: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       custom_sequential: z
         .lazy(
           () =>
@@ -1279,8 +1528,14 @@ export const unmarshalDashboardTheme_ContinuousGradient_GradientValueSchema: z.Z
 export const unmarshalDashboardTheme_DashboardThemeColorSchema: z.ZodType<DashboardTheme_DashboardThemeColor> =
   z
     .object({
-      light: z.string().optional(),
-      dark: z.string().optional(),
+      light: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      dark: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       light: d.light,
@@ -1291,16 +1546,36 @@ export const unmarshalDashboardTheme_DashboardThemeColorSchema: z.ZodType<Dashbo
 export const unmarshalDashboardTheme_FontConfigSchema: z.ZodType<DashboardTheme_FontConfig> =
   z
     .object({
-      font_family: z.string().optional(),
-      text_case: z.string().optional(),
+      font_family: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      text_case: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
       font_color: z
         .lazy(() => unmarshalDashboardTheme_DashboardThemeColorSchema)
         .nullish()
         .transform(v => v ?? undefined),
-      font_size: z.number().optional(),
-      font_weight: z.number().optional(),
-      font_style: z.string().optional(),
-      text_decoration: z.string().optional(),
+      font_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      font_weight: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      font_style: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      text_decoration: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       fontFamily: d.font_family,
@@ -1368,25 +1643,135 @@ export const unmarshalDashboardTheme_SentimentColorsSchema: z.ZodType<DashboardT
       neutral: d.neutral,
     }));
 
+export const unmarshalGetPublicAccountSettingRequestSchema: z.ZodType<GetPublicAccountSettingRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      name: d.name,
+    }));
+
+export const unmarshalGetPublicAccountUserPreferenceRequestSchema: z.ZodType<GetPublicAccountUserPreferenceRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      userId: d.user_id,
+      name: d.name,
+    }));
+
+export const unmarshalGetPublicWorkspaceSettingRequestSchema: z.ZodType<GetPublicWorkspaceSettingRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalIntegerMessageSchema: z.ZodType<IntegerMessage> = z
   .object({
-    value: z.number().optional(),
+    value: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     value: d.value,
   }));
+
+export const unmarshalListAccountSettingsMetadataRequestSchema: z.ZodType<ListAccountSettingsMetadataRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
 
 export const unmarshalListAccountSettingsMetadataResponseSchema: z.ZodType<ListAccountSettingsMetadataResponse> =
   z
     .object({
       settings_metadata: z
         .array(z.lazy(() => unmarshalSettingsMetadataSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       settingsMetadata: d.settings_metadata,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListAccountUserPreferencesMetadataRequestSchema: z.ZodType<ListAccountUserPreferencesMetadataRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      userId: d.user_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListAccountUserPreferencesMetadataResponseSchema: z.ZodType<ListAccountUserPreferencesMetadataResponse> =
@@ -1394,12 +1779,34 @@ export const unmarshalListAccountUserPreferencesMetadataResponseSchema: z.ZodTyp
     .object({
       settings_metadata: z
         .array(z.lazy(() => unmarshalSettingsMetadataSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       settingsMetadata: d.settings_metadata,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListWorkspaceSettingsMetadataRequestSchema: z.ZodType<ListWorkspaceSettingsMetadataRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
     }));
 
 export const unmarshalListWorkspaceSettingsMetadataResponseSchema: z.ZodType<ListWorkspaceSettingsMetadataResponse> =
@@ -1407,8 +1814,12 @@ export const unmarshalListWorkspaceSettingsMetadataResponseSchema: z.ZodType<Lis
     .object({
       settings_metadata: z
         .array(z.lazy(() => unmarshalSettingsMetadataSchema))
-        .optional(),
-      next_page_token: z.string().optional(),
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       settingsMetadata: d.settings_metadata,
@@ -1418,26 +1829,116 @@ export const unmarshalListWorkspaceSettingsMetadataResponseSchema: z.ZodType<Lis
 export const unmarshalOperationalEmailCustomRecipientMessageSchema: z.ZodType<OperationalEmailCustomRecipientMessage> =
   z
     .object({
-      email: z.string().optional(),
+      email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       email: d.email,
     }));
 
+export const unmarshalPatchPublicAccountSettingRequestSchema: z.ZodType<PatchPublicAccountSettingRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      setting: z
+        .lazy(() => unmarshalSettingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      name: d.name,
+      setting: d.setting,
+    }));
+
+export const unmarshalPatchPublicAccountUserPreferenceRequestSchema: z.ZodType<PatchPublicAccountUserPreferenceRequest> =
+  z
+    .object({
+      account_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      user_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      setting: z
+        .lazy(() => unmarshalUserPreferenceSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accountId: d.account_id,
+      userId: d.user_id,
+      name: d.name,
+      setting: d.setting,
+    }));
+
+export const unmarshalPatchPublicWorkspaceSettingRequestSchema: z.ZodType<PatchPublicWorkspaceSettingRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      setting: z
+        .lazy(() => unmarshalSettingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      setting: d.setting,
+    }));
+
 export const unmarshalPersonalComputeMessageSchema: z.ZodType<PersonalComputeMessage> =
   z
     .object({
-      value: z.string().optional(),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       value: d.value,
     }));
 
+export const unmarshalReposAllowListPermissionMessageSchema: z.ZodType<ReposAllowListPermissionMessage> =
+  z
+    .object({
+      permission: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      permission: d.permission,
+    }));
+
 export const unmarshalRestrictWorkspaceAdminsMessageSchema: z.ZodType<RestrictWorkspaceAdminsMessage> =
   z
     .object({
-      status: z.string().optional(),
-      disable_gov_tag_creation: z.boolean().optional(),
+      status: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      disable_gov_tag_creation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       status: d.status,
@@ -1446,77 +1947,122 @@ export const unmarshalRestrictWorkspaceAdminsMessageSchema: z.ZodType<RestrictWo
 
 export const unmarshalSettingSchema: z.ZodType<Setting> = z
   .object({
-    name: z.string().optional(),
-    boolean_val: z.lazy(() => unmarshalBooleanMessageSchema).optional(),
-    string_val: z.lazy(() => unmarshalStringMessageSchema).optional(),
-    integer_val: z.lazy(() => unmarshalIntegerMessageSchema).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    boolean_val: z
+      .lazy(() => unmarshalBooleanMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    string_val: z
+      .lazy(() => unmarshalStringMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    integer_val: z
+      .lazy(() => unmarshalIntegerMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     automatic_cluster_update_workspace: z
       .lazy(() => unmarshalClusterAutoRestartMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     aibi_dashboard_embedding_approved_domains: z
       .lazy(() => unmarshalAibiDashboardEmbeddingApprovedDomainsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     aibi_dashboard_embedding_access_policy: z
       .lazy(() => unmarshalAibiDashboardEmbeddingAccessPolicySchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     restrict_workspace_admins: z
       .lazy(() => unmarshalRestrictWorkspaceAdminsMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     personal_compute: z
       .lazy(() => unmarshalPersonalComputeMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     workspace_label: z
       .lazy(() => unmarshalWorkspaceLabelMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     allowed_apps_user_api_scopes: z
       .lazy(() => unmarshalAllowedAppsUserApiScopesMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     operational_email_custom_recipient: z
       .lazy(() => unmarshalOperationalEmailCustomRecipientMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     collaboration_platform_connectivity: z
       .lazy(() => unmarshalCollaborationPlatformConnectivityMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     workspace_dashboard_theme: z
       .lazy(() => unmarshalDashboardThemeSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    repo_allowlist_permission: z
+      .lazy(() => unmarshalReposAllowListPermissionMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_boolean_val: z
       .lazy(() => unmarshalBooleanMessageSchema)
-      .optional(),
-    effective_string_val: z.lazy(() => unmarshalStringMessageSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_string_val: z
+      .lazy(() => unmarshalStringMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_integer_val: z
       .lazy(() => unmarshalIntegerMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_automatic_cluster_update_workspace: z
       .lazy(() => unmarshalClusterAutoRestartMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_aibi_dashboard_embedding_approved_domains: z
       .lazy(() => unmarshalAibiDashboardEmbeddingApprovedDomainsSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_aibi_dashboard_embedding_access_policy: z
       .lazy(() => unmarshalAibiDashboardEmbeddingAccessPolicySchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_restrict_workspace_admins: z
       .lazy(() => unmarshalRestrictWorkspaceAdminsMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_personal_compute: z
       .lazy(() => unmarshalPersonalComputeMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_workspace_label: z
       .lazy(() => unmarshalWorkspaceLabelMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_allowed_apps_user_api_scopes: z
       .lazy(() => unmarshalAllowedAppsUserApiScopesMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_operational_email_custom_recipient: z
       .lazy(() => unmarshalOperationalEmailCustomRecipientMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_collaboration_platform_connectivity: z
       .lazy(() => unmarshalCollaborationPlatformConnectivityMessageSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_workspace_dashboard_theme: z
       .lazy(() => unmarshalDashboardThemeSchema)
-      .optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_repo_allowlist_permission: z
+      .lazy(() => unmarshalReposAllowListPermissionMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -1534,6 +2080,7 @@ export const unmarshalSettingSchema: z.ZodType<Setting> = z
         d.operational_email_custom_recipient,
         d.collaboration_platform_connectivity,
         d.workspace_dashboard_theme,
+        d.repo_allowlist_permission,
       ].filter(v => v !== undefined).length <= 1,
     {message: 'Setting.Value: multiple oneof members set'}
   )
@@ -1553,6 +2100,7 @@ export const unmarshalSettingSchema: z.ZodType<Setting> = z
         d.effective_operational_email_custom_recipient,
         d.effective_collaboration_platform_connectivity,
         d.effective_workspace_dashboard_theme,
+        d.effective_repo_allowlist_permission,
       ].filter(v => v !== undefined).length <= 1,
     {message: 'Setting.EffectiveValue: multiple oneof members set'}
   )
@@ -1625,7 +2173,13 @@ export const unmarshalSettingSchema: z.ZodType<Setting> = z
                                     workspaceDashboardTheme:
                                       d.workspace_dashboard_theme,
                                   }
-                                : undefined,
+                                : d.repo_allowlist_permission !== undefined
+                                  ? {
+                                      $case: 'repoAllowlistPermission' as const,
+                                      repoAllowlistPermission:
+                                        d.repo_allowlist_permission,
+                                    }
+                                  : undefined,
     effectiveValue:
       d.effective_boolean_val !== undefined
         ? {
@@ -1713,17 +2267,43 @@ export const unmarshalSettingSchema: z.ZodType<Setting> = z
                                     effectiveWorkspaceDashboardTheme:
                                       d.effective_workspace_dashboard_theme,
                                   }
-                                : undefined,
+                                : d.effective_repo_allowlist_permission !==
+                                    undefined
+                                  ? {
+                                      $case:
+                                        'effectiveRepoAllowlistPermission' as const,
+                                      effectiveRepoAllowlistPermission:
+                                        d.effective_repo_allowlist_permission,
+                                    }
+                                  : undefined,
   }));
 
 export const unmarshalSettingsMetadataSchema: z.ZodType<SettingsMetadata> = z
   .object({
-    name: z.string().optional(),
-    description: z.string().optional(),
-    type: z.string().optional(),
-    docs_link: z.string().optional(),
-    preview_phase: z.string().optional(),
-    display_name: z.string().optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    description: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    docs_link: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    preview_phase: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    display_name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1736,7 +2316,10 @@ export const unmarshalSettingsMetadataSchema: z.ZodType<SettingsMetadata> = z
 
 export const unmarshalStringMessageSchema: z.ZodType<StringMessage> = z
   .object({
-    value: z.string().optional(),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     value: d.value,
@@ -1744,14 +2327,30 @@ export const unmarshalStringMessageSchema: z.ZodType<StringMessage> = z
 
 export const unmarshalUserPreferenceSchema: z.ZodType<UserPreference> = z
   .object({
-    name: z.string().optional(),
-    user_id: z.string().optional(),
-    boolean_val: z.lazy(() => unmarshalBooleanMessageSchema).optional(),
-    string_val: z.lazy(() => unmarshalStringMessageSchema).optional(),
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    user_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    boolean_val: z
+      .lazy(() => unmarshalBooleanMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    string_val: z
+      .lazy(() => unmarshalStringMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     effective_boolean_val: z
       .lazy(() => unmarshalBooleanMessageSchema)
-      .optional(),
-    effective_string_val: z.lazy(() => unmarshalStringMessageSchema).optional(),
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_string_val: z
+      .lazy(() => unmarshalStringMessageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d => [d.boolean_val, d.string_val].filter(v => v !== undefined).length <= 1,
@@ -1790,8 +2389,14 @@ export const unmarshalUserPreferenceSchema: z.ZodType<UserPreference> = z
 export const unmarshalWorkspaceLabelMessageSchema: z.ZodType<WorkspaceLabelMessage> =
   z
     .object({
-      label: z.string().optional(),
-      color: z.string().optional(),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      color: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       label: d.label,
@@ -1902,8 +2507,8 @@ export const marshalClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedSche
 export const marshalClusterAutoRestartMessage_MaintenanceWindow_WindowStartTimeSchema: z.ZodType =
   z
     .object({
-      hours: z.number().optional(),
-      minutes: z.number().optional(),
+      hours: z.number().int().optional(),
+      minutes: z.number().int().optional(),
     })
     .transform(d => ({
       hours: d.hours,
@@ -1959,10 +2564,10 @@ export const marshalDashboardThemeSchema: z.ZodType = z
     widgetHeaderAlignment: z.string().optional(),
     fontFamily: z.string().optional(),
     textBoxVerticalAlign: z.string().optional(),
-    widgetPadding: z.number().optional(),
-    widgetMargin: z.number().optional(),
-    widgetCornerRadius: z.number().optional(),
-    widgetShadow: z.number().optional(),
+    widgetPadding: z.number().int().optional(),
+    widgetMargin: z.number().int().optional(),
+    widgetCornerRadius: z.number().int().optional(),
+    widgetShadow: z.number().int().optional(),
     sentimentColors: z
       .lazy(() => marshalDashboardTheme_SentimentColorsSchema)
       .optional(),
@@ -1972,7 +2577,7 @@ export const marshalDashboardThemeSchema: z.ZodType = z
     fontSettings: z
       .lazy(() => marshalDashboardTheme_FontSettingsSchema)
       .optional(),
-    markCornerRadius: z.number().optional(),
+    markCornerRadius: z.number().int().optional(),
     gridLineColor: z
       .lazy(() => marshalDashboardTheme_DashboardThemeColorSchema)
       .optional(),
@@ -2076,7 +2681,7 @@ export const marshalDashboardTheme_ContinuousGradient_CustomSequentialRampSchema
 export const marshalDashboardTheme_ContinuousGradient_GradientValueSchema: z.ZodType =
   z
     .object({
-      fromCategoricalIndex: z.number().optional(),
+      fromCategoricalIndex: z.number().int().optional(),
       color: z.string().optional(),
       colorScheme: z.string().optional(),
       customSequential: z
@@ -2119,8 +2724,8 @@ export const marshalDashboardTheme_FontConfigSchema: z.ZodType = z
     fontColor: z
       .lazy(() => marshalDashboardTheme_DashboardThemeColorSchema)
       .optional(),
-    fontSize: z.number().optional(),
-    fontWeight: z.number().optional(),
+    fontSize: z.number().int().optional(),
+    fontWeight: z.number().int().optional(),
     fontStyle: z.string().optional(),
     textDecoration: z.string().optional(),
   })
@@ -2174,12 +2779,116 @@ export const marshalDashboardTheme_SentimentColorsSchema: z.ZodType = z
     neutral: d.neutral,
   }));
 
+export const marshalGetPublicAccountSettingRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    name: d.name,
+  }));
+
+export const marshalGetPublicAccountUserPreferenceRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    userId: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    user_id: d.userId,
+    name: d.name,
+  }));
+
+export const marshalGetPublicWorkspaceSettingRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalIntegerMessageSchema: z.ZodType = z
   .object({
-    value: z.number().optional(),
+    value: z.number().int().optional(),
   })
   .transform(d => ({
     value: d.value,
+  }));
+
+export const marshalListAccountSettingsMetadataRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListAccountSettingsMetadataResponseSchema: z.ZodType = z
+  .object({
+    settingsMetadata: z
+      .array(z.lazy(() => marshalSettingsMetadataSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    settings_metadata: d.settingsMetadata,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListAccountUserPreferencesMetadataRequestSchema: z.ZodType =
+  z
+    .object({
+      accountId: z.string().optional(),
+      userId: z.string().optional(),
+      pageSize: z.number().int().optional(),
+      pageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      account_id: d.accountId,
+      user_id: d.userId,
+      page_size: d.pageSize,
+      page_token: d.pageToken,
+    }));
+
+export const marshalListAccountUserPreferencesMetadataResponseSchema: z.ZodType =
+  z
+    .object({
+      settingsMetadata: z
+        .array(z.lazy(() => marshalSettingsMetadataSchema))
+        .optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      settings_metadata: d.settingsMetadata,
+      next_page_token: d.nextPageToken,
+    }));
+
+export const marshalListWorkspaceSettingsMetadataRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListWorkspaceSettingsMetadataResponseSchema: z.ZodType = z
+  .object({
+    settingsMetadata: z
+      .array(z.lazy(() => marshalSettingsMetadataSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    settings_metadata: d.settingsMetadata,
+    next_page_token: d.nextPageToken,
   }));
 
 export const marshalOperationalEmailCustomRecipientMessageSchema: z.ZodType = z
@@ -2190,12 +2899,56 @@ export const marshalOperationalEmailCustomRecipientMessageSchema: z.ZodType = z
     email: d.email,
   }));
 
+export const marshalPatchPublicAccountSettingRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    name: z.string().optional(),
+    setting: z.lazy(() => marshalSettingSchema).optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    name: d.name,
+    setting: d.setting,
+  }));
+
+export const marshalPatchPublicAccountUserPreferenceRequestSchema: z.ZodType = z
+  .object({
+    accountId: z.string().optional(),
+    userId: z.string().optional(),
+    name: z.string().optional(),
+    setting: z.lazy(() => marshalUserPreferenceSchema).optional(),
+  })
+  .transform(d => ({
+    account_id: d.accountId,
+    user_id: d.userId,
+    name: d.name,
+    setting: d.setting,
+  }));
+
+export const marshalPatchPublicWorkspaceSettingRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    setting: z.lazy(() => marshalSettingSchema).optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    setting: d.setting,
+  }));
+
 export const marshalPersonalComputeMessageSchema: z.ZodType = z
   .object({
     value: z.string().optional(),
   })
   .transform(d => ({
     value: d.value,
+  }));
+
+export const marshalReposAllowListPermissionMessageSchema: z.ZodType = z
+  .object({
+    permission: z.string().optional(),
+  })
+  .transform(d => ({
+    permission: d.permission,
   }));
 
 export const marshalRestrictWorkspaceAdminsMessageSchema: z.ZodType = z
@@ -2279,6 +3032,12 @@ export const marshalSettingSchema: z.ZodType = z
           $case: z.literal('workspaceDashboardTheme'),
           workspaceDashboardTheme: z.lazy(() => marshalDashboardThemeSchema),
         }),
+        z.object({
+          $case: z.literal('repoAllowlistPermission'),
+          repoAllowlistPermission: z.lazy(
+            () => marshalReposAllowListPermissionMessageSchema
+          ),
+        }),
       ])
       .optional(),
     effectiveValue: z
@@ -2355,6 +3114,12 @@ export const marshalSettingSchema: z.ZodType = z
             () => marshalDashboardThemeSchema
           ),
         }),
+        z.object({
+          $case: z.literal('effectiveRepoAllowlistPermission'),
+          effectiveRepoAllowlistPermission: z.lazy(
+            () => marshalReposAllowListPermissionMessageSchema
+          ),
+        }),
       ])
       .optional(),
   })
@@ -2397,6 +3162,9 @@ export const marshalSettingSchema: z.ZodType = z
     }),
     ...(d.value?.$case === 'workspaceDashboardTheme' && {
       workspace_dashboard_theme: d.value.workspaceDashboardTheme,
+    }),
+    ...(d.value?.$case === 'repoAllowlistPermission' && {
+      repo_allowlist_permission: d.value.repoAllowlistPermission,
     }),
     ...(d.effectiveValue?.$case === 'effectiveBooleanVal' && {
       effective_boolean_val: d.effectiveValue.effectiveBooleanVal,
@@ -2450,6 +3218,28 @@ export const marshalSettingSchema: z.ZodType = z
       effective_workspace_dashboard_theme:
         d.effectiveValue.effectiveWorkspaceDashboardTheme,
     }),
+    ...(d.effectiveValue?.$case === 'effectiveRepoAllowlistPermission' && {
+      effective_repo_allowlist_permission:
+        d.effectiveValue.effectiveRepoAllowlistPermission,
+    }),
+  }));
+
+export const marshalSettingsMetadataSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    description: z.string().optional(),
+    type: z.string().optional(),
+    docsLink: z.string().optional(),
+    previewPhase: z.string().optional(),
+    displayName: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    description: d.description,
+    type: d.type,
+    docs_link: d.docsLink,
+    preview_phase: d.previewPhase,
+    display_name: d.displayName,
   }));
 
 export const marshalStringMessageSchema: z.ZodType = z
@@ -2511,3 +3301,565 @@ export const marshalWorkspaceLabelMessageSchema: z.ZodType = z
     label: d.label,
     color: d.color,
   }));
+
+/** Converts AibiDashboardEmbeddingAccessPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AibiDashboardEmbeddingAccessPolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AibiDashboardEmbeddingAccessPolicy): string =>
+    jsonBigint.stringify(
+      marshalAibiDashboardEmbeddingAccessPolicySchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AibiDashboardEmbeddingAccessPolicy =>
+    unmarshalAibiDashboardEmbeddingAccessPolicySchema.parse(parseJson(json)),
+};
+
+/** Converts AibiDashboardEmbeddingApprovedDomains messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AibiDashboardEmbeddingApprovedDomains = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AibiDashboardEmbeddingApprovedDomains): string =>
+    jsonBigint.stringify(
+      marshalAibiDashboardEmbeddingApprovedDomainsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AibiDashboardEmbeddingApprovedDomains =>
+    unmarshalAibiDashboardEmbeddingApprovedDomainsSchema.parse(parseJson(json)),
+};
+
+/** Converts AllowedAppsUserApiScopesMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AllowedAppsUserApiScopesMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AllowedAppsUserApiScopesMessage): string =>
+    jsonBigint.stringify(
+      marshalAllowedAppsUserApiScopesMessageSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AllowedAppsUserApiScopesMessage =>
+    unmarshalAllowedAppsUserApiScopesMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts BooleanMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BooleanMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BooleanMessage): string =>
+    jsonBigint.stringify(marshalBooleanMessageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BooleanMessage =>
+    unmarshalBooleanMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterAutoRestartMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterAutoRestartMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterAutoRestartMessage): string =>
+    jsonBigint.stringify(marshalClusterAutoRestartMessageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterAutoRestartMessage =>
+    unmarshalClusterAutoRestartMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts ClusterAutoRestartMessage_EnablementDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterAutoRestartMessage_EnablementDetails = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterAutoRestartMessage_EnablementDetails): string =>
+    jsonBigint.stringify(
+      marshalClusterAutoRestartMessage_EnablementDetailsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterAutoRestartMessage_EnablementDetails =>
+    unmarshalClusterAutoRestartMessage_EnablementDetailsSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ClusterAutoRestartMessage_MaintenanceWindow messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterAutoRestartMessage_MaintenanceWindow = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ClusterAutoRestartMessage_MaintenanceWindow): string =>
+    jsonBigint.stringify(
+      marshalClusterAutoRestartMessage_MaintenanceWindowSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ClusterAutoRestartMessage_MaintenanceWindow =>
+    unmarshalClusterAutoRestartMessage_MaintenanceWindowSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedSchedule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedSchedule =
+  {
+    /** Returns the JSON of the message. */
+    toJson: (
+      message: ClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedSchedule
+    ): string =>
+      jsonBigint.stringify(
+        marshalClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedScheduleSchema.parse(
+          message
+        )
+      ),
+    /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+    fromJson: (
+      json: string
+    ): ClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedSchedule =>
+      unmarshalClusterAutoRestartMessage_MaintenanceWindow_WeekDayBasedScheduleSchema.parse(
+        parseJson(json)
+      ),
+  };
+
+/** Converts ClusterAutoRestartMessage_MaintenanceWindow_WindowStartTime messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ClusterAutoRestartMessage_MaintenanceWindow_WindowStartTime = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ClusterAutoRestartMessage_MaintenanceWindow_WindowStartTime
+  ): string =>
+    jsonBigint.stringify(
+      marshalClusterAutoRestartMessage_MaintenanceWindow_WindowStartTimeSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ClusterAutoRestartMessage_MaintenanceWindow_WindowStartTime =>
+    unmarshalClusterAutoRestartMessage_MaintenanceWindow_WindowStartTimeSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CollaborationPlatformConnectivityMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CollaborationPlatformConnectivityMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CollaborationPlatformConnectivityMessage): string =>
+    jsonBigint.stringify(
+      marshalCollaborationPlatformConnectivityMessageSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CollaborationPlatformConnectivityMessage =>
+    unmarshalCollaborationPlatformConnectivityMessageSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DashboardTheme messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTheme): string =>
+    jsonBigint.stringify(marshalDashboardThemeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardTheme =>
+    unmarshalDashboardThemeSchema.parse(parseJson(json)),
+};
+
+/** Converts DashboardTheme_ContinuousGradient messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_ContinuousGradient = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTheme_ContinuousGradient): string =>
+    jsonBigint.stringify(
+      marshalDashboardTheme_ContinuousGradientSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardTheme_ContinuousGradient =>
+    unmarshalDashboardTheme_ContinuousGradientSchema.parse(parseJson(json)),
+};
+
+/** Converts DashboardTheme_ContinuousGradient_CustomDivergingRamp messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_ContinuousGradient_CustomDivergingRamp = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: DashboardTheme_ContinuousGradient_CustomDivergingRamp
+  ): string =>
+    jsonBigint.stringify(
+      marshalDashboardTheme_ContinuousGradient_CustomDivergingRampSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): DashboardTheme_ContinuousGradient_CustomDivergingRamp =>
+    unmarshalDashboardTheme_ContinuousGradient_CustomDivergingRampSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DashboardTheme_ContinuousGradient_CustomSequentialRamp messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_ContinuousGradient_CustomSequentialRamp = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: DashboardTheme_ContinuousGradient_CustomSequentialRamp
+  ): string =>
+    jsonBigint.stringify(
+      marshalDashboardTheme_ContinuousGradient_CustomSequentialRampSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): DashboardTheme_ContinuousGradient_CustomSequentialRamp =>
+    unmarshalDashboardTheme_ContinuousGradient_CustomSequentialRampSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DashboardTheme_ContinuousGradient_GradientValue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_ContinuousGradient_GradientValue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTheme_ContinuousGradient_GradientValue): string =>
+    jsonBigint.stringify(
+      marshalDashboardTheme_ContinuousGradient_GradientValueSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardTheme_ContinuousGradient_GradientValue =>
+    unmarshalDashboardTheme_ContinuousGradient_GradientValueSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts DashboardTheme_DashboardThemeColor messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_DashboardThemeColor = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTheme_DashboardThemeColor): string =>
+    jsonBigint.stringify(
+      marshalDashboardTheme_DashboardThemeColorSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardTheme_DashboardThemeColor =>
+    unmarshalDashboardTheme_DashboardThemeColorSchema.parse(parseJson(json)),
+};
+
+/** Converts DashboardTheme_FontConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_FontConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTheme_FontConfig): string =>
+    jsonBigint.stringify(marshalDashboardTheme_FontConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardTheme_FontConfig =>
+    unmarshalDashboardTheme_FontConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts DashboardTheme_FontSettings messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_FontSettings = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTheme_FontSettings): string =>
+    jsonBigint.stringify(
+      marshalDashboardTheme_FontSettingsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardTheme_FontSettings =>
+    unmarshalDashboardTheme_FontSettingsSchema.parse(parseJson(json)),
+};
+
+/** Converts DashboardTheme_SentimentColors messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DashboardTheme_SentimentColors = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DashboardTheme_SentimentColors): string =>
+    jsonBigint.stringify(
+      marshalDashboardTheme_SentimentColorsSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DashboardTheme_SentimentColors =>
+    unmarshalDashboardTheme_SentimentColorsSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPublicAccountSettingRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublicAccountSettingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublicAccountSettingRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublicAccountSettingRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPublicAccountSettingRequest =>
+    unmarshalGetPublicAccountSettingRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPublicAccountUserPreferenceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublicAccountUserPreferenceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublicAccountUserPreferenceRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublicAccountUserPreferenceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPublicAccountUserPreferenceRequest =>
+    unmarshalGetPublicAccountUserPreferenceRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts GetPublicWorkspaceSettingRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetPublicWorkspaceSettingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetPublicWorkspaceSettingRequest): string =>
+    jsonBigint.stringify(
+      marshalGetPublicWorkspaceSettingRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetPublicWorkspaceSettingRequest =>
+    unmarshalGetPublicWorkspaceSettingRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts IntegerMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IntegerMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IntegerMessage): string =>
+    jsonBigint.stringify(marshalIntegerMessageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IntegerMessage =>
+    unmarshalIntegerMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAccountSettingsMetadataRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAccountSettingsMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAccountSettingsMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalListAccountSettingsMetadataRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAccountSettingsMetadataRequest =>
+    unmarshalListAccountSettingsMetadataRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAccountSettingsMetadataResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAccountSettingsMetadataResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAccountSettingsMetadataResponse): string =>
+    jsonBigint.stringify(
+      marshalListAccountSettingsMetadataResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAccountSettingsMetadataResponse =>
+    unmarshalListAccountSettingsMetadataResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListAccountUserPreferencesMetadataRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAccountUserPreferencesMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAccountUserPreferencesMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalListAccountUserPreferencesMetadataRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAccountUserPreferencesMetadataRequest =>
+    unmarshalListAccountUserPreferencesMetadataRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListAccountUserPreferencesMetadataResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAccountUserPreferencesMetadataResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAccountUserPreferencesMetadataResponse): string =>
+    jsonBigint.stringify(
+      marshalListAccountUserPreferencesMetadataResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAccountUserPreferencesMetadataResponse =>
+    unmarshalListAccountUserPreferencesMetadataResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListWorkspaceSettingsMetadataRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspaceSettingsMetadataRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspaceSettingsMetadataRequest): string =>
+    jsonBigint.stringify(
+      marshalListWorkspaceSettingsMetadataRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspaceSettingsMetadataRequest =>
+    unmarshalListWorkspaceSettingsMetadataRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListWorkspaceSettingsMetadataResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListWorkspaceSettingsMetadataResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListWorkspaceSettingsMetadataResponse): string =>
+    jsonBigint.stringify(
+      marshalListWorkspaceSettingsMetadataResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListWorkspaceSettingsMetadataResponse =>
+    unmarshalListWorkspaceSettingsMetadataResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts OperationalEmailCustomRecipientMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const OperationalEmailCustomRecipientMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: OperationalEmailCustomRecipientMessage): string =>
+    jsonBigint.stringify(
+      marshalOperationalEmailCustomRecipientMessageSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): OperationalEmailCustomRecipientMessage =>
+    unmarshalOperationalEmailCustomRecipientMessageSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PatchPublicAccountSettingRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PatchPublicAccountSettingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PatchPublicAccountSettingRequest): string =>
+    jsonBigint.stringify(
+      marshalPatchPublicAccountSettingRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PatchPublicAccountSettingRequest =>
+    unmarshalPatchPublicAccountSettingRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts PatchPublicAccountUserPreferenceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PatchPublicAccountUserPreferenceRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PatchPublicAccountUserPreferenceRequest): string =>
+    jsonBigint.stringify(
+      marshalPatchPublicAccountUserPreferenceRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PatchPublicAccountUserPreferenceRequest =>
+    unmarshalPatchPublicAccountUserPreferenceRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts PatchPublicWorkspaceSettingRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PatchPublicWorkspaceSettingRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PatchPublicWorkspaceSettingRequest): string =>
+    jsonBigint.stringify(
+      marshalPatchPublicWorkspaceSettingRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PatchPublicWorkspaceSettingRequest =>
+    unmarshalPatchPublicWorkspaceSettingRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts PersonalComputeMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const PersonalComputeMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: PersonalComputeMessage): string =>
+    jsonBigint.stringify(marshalPersonalComputeMessageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): PersonalComputeMessage =>
+    unmarshalPersonalComputeMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts ReposAllowListPermissionMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ReposAllowListPermissionMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ReposAllowListPermissionMessage): string =>
+    jsonBigint.stringify(
+      marshalReposAllowListPermissionMessageSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ReposAllowListPermissionMessage =>
+    unmarshalReposAllowListPermissionMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts RestrictWorkspaceAdminsMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RestrictWorkspaceAdminsMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RestrictWorkspaceAdminsMessage): string =>
+    jsonBigint.stringify(
+      marshalRestrictWorkspaceAdminsMessageSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RestrictWorkspaceAdminsMessage =>
+    unmarshalRestrictWorkspaceAdminsMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts Setting messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Setting = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Setting): string =>
+    jsonBigint.stringify(marshalSettingSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Setting =>
+    unmarshalSettingSchema.parse(parseJson(json)),
+};
+
+/** Converts SettingsMetadata messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SettingsMetadata = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SettingsMetadata): string =>
+    jsonBigint.stringify(marshalSettingsMetadataSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SettingsMetadata =>
+    unmarshalSettingsMetadataSchema.parse(parseJson(json)),
+};
+
+/** Converts StringMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const StringMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: StringMessage): string =>
+    jsonBigint.stringify(marshalStringMessageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): StringMessage =>
+    unmarshalStringMessageSchema.parse(parseJson(json)),
+};
+
+/** Converts UserPreference messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UserPreference = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UserPreference): string =>
+    jsonBigint.stringify(marshalUserPreferenceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UserPreference =>
+    unmarshalUserPreferenceSchema.parse(parseJson(json)),
+};
+
+/** Converts WorkspaceLabelMessage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const WorkspaceLabelMessage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: WorkspaceLabelMessage): string =>
+    jsonBigint.stringify(marshalWorkspaceLabelMessageSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): WorkspaceLabelMessage =>
+    unmarshalWorkspaceLabelMessageSchema.parse(parseJson(json)),
+};

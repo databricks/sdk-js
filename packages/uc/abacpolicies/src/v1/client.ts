@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -53,6 +54,7 @@ export class AbacPoliciesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -73,9 +75,12 @@ export class AbacPoliciesClient {
     req: CreatePolicyRequest,
     options?: CallOptions
   ): Promise<PolicyInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/policies`;
-    const body = marshalRequest(req.policyInfo, marshalPolicyInfoSchema);
+    const body =
+      req.policyInfo === undefined
+        ? 'null'
+        : marshalRequest(req.policyInfo, marshalPolicyInfoSchema);
     let resp: PolicyInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -90,7 +95,7 @@ export class AbacPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalPolicyInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -102,8 +107,17 @@ export class AbacPoliciesClient {
     req: DeletePolicyRequest,
     options?: CallOptions
   ): Promise<DeletePolicyResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/policies/${req.onSecurableType ?? ''}/${req.onSecurableFullname ?? ''}/${req.name ?? ''}`;
+    if (req.onSecurableType === undefined) {
+      throw new Error('path parameter "on_securable_type" is required');
+    }
+    if (req.onSecurableFullname === undefined) {
+      throw new Error('path parameter "on_securable_fullname" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/policies/${encodePathVariable(req.onSecurableType)}/${encodePathVariable(req.onSecurableFullname)}/${encodePathVariable(req.name)}`;
     let resp: DeletePolicyResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -118,7 +132,7 @@ export class AbacPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalDeletePolicyResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -130,8 +144,17 @@ export class AbacPoliciesClient {
     req: GetPolicyRequest,
     options?: CallOptions
   ): Promise<PolicyInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/policies/${req.onSecurableType ?? ''}/${req.onSecurableFullname ?? ''}/${req.name ?? ''}`;
+    if (req.onSecurableType === undefined) {
+      throw new Error('path parameter "on_securable_type" is required');
+    }
+    if (req.onSecurableFullname === undefined) {
+      throw new Error('path parameter "on_securable_fullname" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/policies/${encodePathVariable(req.onSecurableType)}/${encodePathVariable(req.onSecurableFullname)}/${encodePathVariable(req.name)}`;
     let resp: PolicyInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -146,7 +169,7 @@ export class AbacPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalPolicyInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -164,8 +187,14 @@ export class AbacPoliciesClient {
     req: ListPoliciesRequest,
     options?: CallOptions
   ): Promise<ListPoliciesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/policies/${req.onSecurableType ?? ''}/${req.onSecurableFullname ?? ''}`;
+    if (req.onSecurableType === undefined) {
+      throw new Error('path parameter "on_securable_type" is required');
+    }
+    if (req.onSecurableFullname === undefined) {
+      throw new Error('path parameter "on_securable_fullname" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/policies/${encodePathVariable(req.onSecurableType)}/${encodePathVariable(req.onSecurableFullname)}`;
     const params = new URLSearchParams();
     if (req.includeInherited !== undefined) {
       params.append('include_inherited', String(req.includeInherited));
@@ -176,6 +205,7 @@ export class AbacPoliciesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListPoliciesResponse | undefined;
@@ -192,7 +222,7 @@ export class AbacPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalListPoliciesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -221,15 +251,28 @@ export class AbacPoliciesClient {
     req: UpdatePolicyRequest,
     options?: CallOptions
   ): Promise<PolicyInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/policies/${req.onSecurableType ?? ''}/${req.onSecurableFullname ?? ''}/${req.name ?? ''}`;
+    if (req.onSecurableType === undefined) {
+      throw new Error('path parameter "on_securable_type" is required');
+    }
+    if (req.onSecurableFullname === undefined) {
+      throw new Error('path parameter "on_securable_fullname" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/policies/${encodePathVariable(req.onSecurableType)}/${encodePathVariable(req.onSecurableFullname)}/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.policyInfo, marshalPolicyInfoSchema);
+    const body =
+      req.policyInfo === undefined
+        ? 'null'
+        : marshalRequest(req.policyInfo, marshalPolicyInfoSchema);
     let resp: PolicyInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -250,7 +293,7 @@ export class AbacPoliciesClient {
       });
       resp = parseResponse(respBody, unmarshalPolicyInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -125,6 +126,7 @@ export class FeaturesClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -142,7 +144,10 @@ export class FeaturesClient {
     req: BackfillFeaturesRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/features:backfill`;
     const body = marshalRequest(req, marshalBackfillFeaturesRequestSchema);
     let resp: Operation | undefined;
@@ -159,7 +164,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -187,7 +192,7 @@ export class FeaturesClient {
     req: BatchCreateMaterializedFeaturesRequest,
     options?: CallOptions
   ): Promise<BatchCreateMaterializedFeaturesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/materialized-features:batchCreate`;
     const body = marshalRequest(
       req,
@@ -210,7 +215,7 @@ export class FeaturesClient {
         unmarshalBatchCreateMaterializedFeaturesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -222,8 +227,8 @@ export class FeaturesClient {
     req: CancelOperationRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/${req.name ?? ''}:cancel`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/${encodePathVariable(req.name ?? '')}:cancel`;
     const body = marshalRequest(req, marshalCancelOperationRequestSchema);
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -237,7 +242,7 @@ export class FeaturesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Create a Feature. */
@@ -245,9 +250,12 @@ export class FeaturesClient {
     req: CreateFeatureRequest,
     options?: CallOptions
   ): Promise<Feature> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/features`;
-    const body = marshalRequest(req.feature, marshalFeatureSchema);
+    const body =
+      req.feature === undefined
+        ? 'null'
+        : marshalRequest(req.feature, marshalFeatureSchema);
     let resp: Feature | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -262,7 +270,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalFeatureSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -274,9 +282,12 @@ export class FeaturesClient {
     req: CreateFeatureSpecRequest,
     options?: CallOptions
   ): Promise<FeatureSpec> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/feature-specs`;
-    const body = marshalRequest(req.featureSpec, marshalFeatureSpecSchema);
+    const body =
+      req.featureSpec === undefined
+        ? 'null'
+        : marshalRequest(req.featureSpec, marshalFeatureSpecSchema);
     let resp: FeatureSpec | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -291,7 +302,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalFeatureSpecSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -307,9 +318,12 @@ export class FeaturesClient {
     req: CreateKafkaConfigRequest,
     options?: CallOptions
   ): Promise<KafkaConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/features/kafka-configs`;
-    const body = marshalRequest(req.kafkaConfig, marshalKafkaConfigSchema);
+    const body =
+      req.kafkaConfig === undefined
+        ? 'null'
+        : marshalRequest(req.kafkaConfig, marshalKafkaConfigSchema);
     let resp: KafkaConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -324,7 +338,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalKafkaConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -336,18 +350,25 @@ export class FeaturesClient {
     req: CreateMaterializationSetRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/materialization-sets`;
     const params = new URLSearchParams();
     if (req.requestId !== undefined) {
       params.append('request_id', req.requestId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.materializationSet,
-      marshalMaterializationSetSchema
-    );
+    const body =
+      req.materializationSet === undefined
+        ? 'null'
+        : marshalRequest(
+            req.materializationSet,
+            marshalMaterializationSetSchema
+          );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -368,7 +389,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -394,12 +415,15 @@ export class FeaturesClient {
     req: CreateMaterializedFeatureRequest,
     options?: CallOptions
   ): Promise<MaterializedFeature> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/materialized-features`;
-    const body = marshalRequest(
-      req.materializedFeature,
-      marshalMaterializedFeatureSchema
-    );
+    const body =
+      req.materializedFeature === undefined
+        ? 'null'
+        : marshalRequest(
+            req.materializedFeature,
+            marshalMaterializedFeatureSchema
+          );
     let resp: MaterializedFeature | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -414,7 +438,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalMaterializedFeatureSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -426,9 +450,12 @@ export class FeaturesClient {
     req: CreateStreamRequest,
     options?: CallOptions
   ): Promise<Stream> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/streams`;
-    const body = marshalRequest(req.stream, marshalStreamSchema);
+    const body =
+      req.stream === undefined
+        ? 'null'
+        : marshalRequest(req.stream, marshalStreamSchema);
     let resp: Stream | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -443,7 +470,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalStreamSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -455,8 +482,11 @@ export class FeaturesClient {
     req: DeleteFeatureRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/features/${req.fullName ?? ''}`;
+    if (req.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/features/${encodePathVariable(req.fullName)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -469,7 +499,7 @@ export class FeaturesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Delete a feature spec. */
@@ -477,8 +507,11 @@ export class FeaturesClient {
     req: DeleteFeatureSpecRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/feature-specs/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/feature-specs/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -491,7 +524,7 @@ export class FeaturesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -503,8 +536,11 @@ export class FeaturesClient {
     req: DeleteKafkaConfigRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/features/kafka-configs/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/features/kafka-configs/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -517,7 +553,7 @@ export class FeaturesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -528,8 +564,14 @@ export class FeaturesClient {
     req: DeleteMaterializationSetRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${req.materializationSetId ?? ''}`;
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    if (req.materializationSetId === undefined) {
+      throw new Error('path parameter "materialization_set_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${encodePathVariable(req.materializationSetId)}`;
     const params = new URLSearchParams();
     if (req.allowMissing !== undefined) {
       params.append('allow_missing', String(req.allowMissing));
@@ -537,6 +579,7 @@ export class FeaturesClient {
     if (req.requestId !== undefined) {
       params.append('request_id', req.requestId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Operation | undefined;
@@ -553,7 +596,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -582,8 +625,11 @@ export class FeaturesClient {
     req: DeleteMaterializedFeatureRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/materialized-features/${req.materializedFeatureId ?? ''}`;
+    if (req.materializedFeatureId === undefined) {
+      throw new Error('path parameter "materialized_feature_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/materialized-features/${encodePathVariable(req.materializedFeatureId)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -596,7 +642,7 @@ export class FeaturesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Delete a Stream by its full three-part name (catalog.schema.stream). */
@@ -604,8 +650,11 @@ export class FeaturesClient {
     req: DeleteStreamRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/streams/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/streams/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -618,7 +667,7 @@ export class FeaturesClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Get a Feature. */
@@ -626,8 +675,11 @@ export class FeaturesClient {
     req: GetFeatureRequest,
     options?: CallOptions
   ): Promise<Feature> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/features/${req.fullName ?? ''}`;
+    if (req.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/features/${encodePathVariable(req.fullName)}`;
     let resp: Feature | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -642,7 +694,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalFeatureSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -654,8 +706,11 @@ export class FeaturesClient {
     req: GetFeatureSpecRequest,
     options?: CallOptions
   ): Promise<FeatureSpec> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/feature-specs/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/feature-specs/${encodePathVariable(req.name)}`;
     let resp: FeatureSpec | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -670,7 +725,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalFeatureSpecSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -686,8 +741,11 @@ export class FeaturesClient {
     req: GetKafkaConfigRequest,
     options?: CallOptions
   ): Promise<KafkaConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/features/kafka-configs/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/features/kafka-configs/${encodePathVariable(req.name)}`;
     let resp: KafkaConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -702,7 +760,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalKafkaConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -717,8 +775,11 @@ export class FeaturesClient {
     req: GetMaterializationSetRequest,
     options?: CallOptions
   ): Promise<MaterializationSet> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${req.materializationSetId ?? ''}`;
+    if (req.materializationSetId === undefined) {
+      throw new Error('path parameter "materialization_set_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${encodePathVariable(req.materializationSetId)}`;
     let resp: MaterializationSet | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -733,7 +794,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalMaterializationSetSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -745,8 +806,11 @@ export class FeaturesClient {
     req: GetMaterializedFeatureRequest,
     options?: CallOptions
   ): Promise<MaterializedFeature> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/materialized-features/${req.materializedFeatureId ?? ''}`;
+    if (req.materializedFeatureId === undefined) {
+      throw new Error('path parameter "materialized_feature_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/materialized-features/${encodePathVariable(req.materializedFeatureId)}`;
     let resp: MaterializedFeature | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -761,7 +825,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalMaterializedFeatureSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -773,8 +837,8 @@ export class FeaturesClient {
     req: GetOperationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/${encodePathVariable(req.name ?? '')}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -789,7 +853,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -801,8 +865,11 @@ export class FeaturesClient {
     req: GetStreamRequest,
     options?: CallOptions
   ): Promise<Stream> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/streams/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/streams/${encodePathVariable(req.name)}`;
     let resp: Stream | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -817,7 +884,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalStreamSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -829,7 +896,7 @@ export class FeaturesClient {
     req: ListFeaturesRequest,
     options?: CallOptions
   ): Promise<ListFeaturesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/features`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -844,6 +911,7 @@ export class FeaturesClient {
     if (req.schemaName !== undefined) {
       params.append('schema_name', req.schemaName);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListFeaturesResponse | undefined;
@@ -860,7 +928,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalListFeaturesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -893,7 +961,7 @@ export class FeaturesClient {
     req: ListKafkaConfigsRequest,
     options?: CallOptions
   ): Promise<ListKafkaConfigsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/features/kafka-configs`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -902,6 +970,7 @@ export class FeaturesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListKafkaConfigsResponse | undefined;
@@ -918,7 +987,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalListKafkaConfigsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -947,7 +1016,7 @@ export class FeaturesClient {
     req: ListMaterializedFeaturesRequest,
     options?: CallOptions
   ): Promise<ListMaterializedFeaturesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/materialized-features`;
     const params = new URLSearchParams();
     if (req.featureName !== undefined) {
@@ -959,6 +1028,7 @@ export class FeaturesClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListMaterializedFeaturesResponse | undefined;
@@ -978,7 +1048,7 @@ export class FeaturesClient {
         unmarshalListMaterializedFeaturesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1007,7 +1077,7 @@ export class FeaturesClient {
     req: ListStreamsRequest,
     options?: CallOptions
   ): Promise<ListStreamsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/streams`;
     const params = new URLSearchParams();
     if (req.parent !== undefined) {
@@ -1019,6 +1089,7 @@ export class FeaturesClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListStreamsResponse | undefined;
@@ -1035,7 +1106,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalListStreamsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1064,7 +1135,10 @@ export class FeaturesClient {
     req: PurgeFeatureEntitiesRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/feature-engineering/features:purgeFeatureEntities`;
     const body = marshalRequest(req, marshalPurgeFeatureEntitiesRequestSchema);
     let resp: Operation | undefined;
@@ -1081,7 +1155,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1122,8 +1196,14 @@ export class FeaturesClient {
     req: TriggerMaterializationSetRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${req.materializationSetId ?? ''}/trigger`;
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    if (req.materializationSetId === undefined) {
+      throw new Error('path parameter "materialization_set_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${encodePathVariable(req.materializationSetId)}/trigger`;
     const body = marshalRequest(
       req,
       marshalTriggerMaterializationSetRequestSchema
@@ -1142,7 +1222,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1185,12 +1265,16 @@ export class FeaturesClient {
     req: UpdateFeatureRequest,
     options?: CallOptions
   ): Promise<Feature> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/features/${req.feature?.fullName ?? ''}`;
+    if (req.feature?.fullName === undefined) {
+      throw new Error('path parameter "full_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/features/${encodePathVariable(req.feature.fullName)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(req.feature, marshalFeatureSchema);
@@ -1214,7 +1298,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalFeatureSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1230,12 +1314,16 @@ export class FeaturesClient {
     req: UpdateKafkaConfigRequest,
     options?: CallOptions
   ): Promise<KafkaConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/features/kafka-configs/${req.kafkaConfig?.name ?? ''}`;
+    if (req.kafkaConfig?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/features/kafka-configs/${encodePathVariable(req.kafkaConfig.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(req.kafkaConfig, marshalKafkaConfigSchema);
@@ -1259,7 +1347,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalKafkaConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1278,8 +1366,11 @@ export class FeaturesClient {
     req: UpdateMaterializationSetRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${req.materializationSet?.materializationSetId ?? ''}`;
+    if (req.requestId === undefined) {
+      req = {...req, requestId: crypto.randomUUID()};
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/materialization-sets/${encodePathVariable(req.materializationSet?.materializationSetId ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -1287,12 +1378,16 @@ export class FeaturesClient {
     if (req.requestId !== undefined) {
       params.append('request_id', req.requestId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.materializationSet,
-      marshalMaterializationSetSchema
-    );
+    const body =
+      req.materializationSet === undefined
+        ? 'null'
+        : marshalRequest(
+            req.materializationSet,
+            marshalMaterializationSetSchema
+          );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1313,7 +1408,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1346,18 +1441,22 @@ export class FeaturesClient {
     req: UpdateMaterializedFeatureRequest,
     options?: CallOptions
   ): Promise<MaterializedFeature> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/materialized-features/${req.materializedFeature?.materializedFeatureId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/materialized-features/${encodePathVariable(req.materializedFeature?.materializedFeatureId ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.materializedFeature,
-      marshalMaterializedFeatureSchema
-    );
+    const body =
+      req.materializedFeature === undefined
+        ? 'null'
+        : marshalRequest(
+            req.materializedFeature,
+            marshalMaterializedFeatureSchema
+          );
     let resp: MaterializedFeature | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1378,7 +1477,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalMaterializedFeatureSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1390,12 +1489,16 @@ export class FeaturesClient {
     req: UpdateStreamRequest,
     options?: CallOptions
   ): Promise<Stream> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/feature-engineering/streams/${req.stream?.name ?? ''}`;
+    if (req.stream?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/feature-engineering/streams/${encodePathVariable(req.stream.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(req.stream, marshalStreamSchema);
@@ -1419,7 +1522,7 @@ export class FeaturesClient {
       });
       resp = parseResponse(respBody, unmarshalStreamSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -6,9 +6,10 @@
 
 export {SandboxClient} from './client';
 
-export {ExecuteCommandStatus, SandboxFileType, SandboxState} from './model';
-
-export type {
+export {
+  ExecuteCommandStatus,
+  SandboxFileType,
+  SandboxState,
   Command,
   ComputeSpec,
   CreateDirectoryRequest,
@@ -18,7 +19,6 @@ export type {
   DeletePathResponse,
   DeleteSandboxRequest,
   DownloadFileRequest,
-  DownloadFileResponse,
   EnvironmentSpec,
   ExecuteCommandSyncRequest,
   ExecuteCommandSyncResponse,
@@ -41,9 +41,11 @@ export type {
   SandboxStatus,
   StartSandboxRequest,
   StopSandboxRequest,
+  StorageSpec,
   UpdateSandboxRequest,
-  UploadFileRequest,
   UploadFileResponse,
 } from './model';
+
+export type {DownloadFileResponse, UploadFileRequest} from './model';
 
 export {sandboxFieldMask} from './model';

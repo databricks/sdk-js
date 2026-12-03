@@ -6,7 +6,7 @@
 
 export {GrantsClient} from './client';
 
-export type {
+export {
   EffectivePrivilege,
   EffectivePrivilegeAssignment,
   GetEffectivePermissionsRequest,

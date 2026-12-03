@@ -25,15 +25,11 @@ export {
   MessageError_Type,
   MessageStatus_MessageStatus,
   StatementStatus_State,
-} from './model';
-
-export type {
   ChunkInfo,
   ColumnInfo,
   ColumnMask,
   DatabricksServiceExceptionProto,
   DownloadMessageAttachmentVisualizationRequest,
-  DownloadMessageAttachmentVisualizationResponse,
   ExternalLink,
   GenieAttachment,
   GenieCancelResponseRequest,
@@ -103,3 +99,5 @@ export type {
   TextAttachment,
   Thought,
 } from './model';
+
+export type {DownloadMessageAttachmentVisualizationResponse} from './model';

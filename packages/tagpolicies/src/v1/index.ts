@@ -6,7 +6,7 @@
 
 export {TagPoliciesClient} from './client';
 
-export type {
+export {
   CreateTagPolicyRequest,
   DeleteTagPolicyRequest,
   GetTagPolicyRequest,

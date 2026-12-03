@@ -8,7 +8,7 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
   executeCall,
@@ -59,6 +59,7 @@ export class ReposClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -80,7 +81,7 @@ export class ReposClient {
     req: CreateRepoRequest,
     options?: CallOptions
   ): Promise<CreateRepoResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/repos`;
     const body = marshalRequest(req, marshalCreateRepoRequestSchema);
     let resp: CreateRepoResponse | undefined;
@@ -97,7 +98,7 @@ export class ReposClient {
       });
       resp = parseResponse(respBody, unmarshalCreateRepoResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -112,8 +113,11 @@ export class ReposClient {
     req: DeleteRepoRequest,
     options?: CallOptions
   ): Promise<DeleteRepoResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/repos/${String(req.id ?? '')}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/repos/${String(req.id)}`;
     let resp: DeleteRepoResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -128,7 +132,7 @@ export class ReposClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteRepoResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -140,8 +144,11 @@ export class ReposClient {
     req: GetRepoRequest,
     options?: CallOptions
   ): Promise<GetRepoResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/repos/${String(req.id ?? '')}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/repos/${String(req.id)}`;
     let resp: GetRepoResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -156,7 +163,7 @@ export class ReposClient {
       });
       resp = parseResponse(respBody, unmarshalGetRepoResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -177,7 +184,7 @@ export class ReposClient {
     req: ListReposRequest,
     options?: CallOptions
   ): Promise<ListReposResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/repos`;
     const params = new URLSearchParams();
     if (req.pathPrefix !== undefined) {
@@ -186,6 +193,7 @@ export class ReposClient {
     if (req.nextPageToken !== undefined) {
       params.append('next_page_token', req.nextPageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListReposResponse | undefined;
@@ -202,7 +210,7 @@ export class ReposClient {
       });
       resp = parseResponse(respBody, unmarshalListReposResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -234,8 +242,11 @@ export class ReposClient {
     req: UpdateRepoRequest,
     options?: CallOptions
   ): Promise<UpdateRepoResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/repos/${String(req.id ?? '')}`;
+    if (req.id === undefined) {
+      throw new Error('path parameter "id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/repos/${String(req.id)}`;
     const body = marshalRequest(req, marshalUpdateRepoRequestSchema);
     let resp: UpdateRepoResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -251,7 +262,7 @@ export class ReposClient {
       });
       resp = parseResponse(respBody, unmarshalUpdateRepoResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

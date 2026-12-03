@@ -11,9 +11,6 @@ export {
   CredentialType,
   SecurableType,
   ProvisioningInfo_State,
-} from './model';
-
-export type {
   ConnectionInfo,
   CreateConnectionRequest,
   DeleteConnectionRequest,

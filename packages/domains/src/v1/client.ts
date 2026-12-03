@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -51,6 +52,7 @@ export class DomainsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -68,15 +70,19 @@ export class DomainsClient {
     req: CreateDomainRequest,
     options?: CallOptions
   ): Promise<Domain> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/domains`;
     const params = new URLSearchParams();
     if (req.domainId !== undefined) {
       params.append('domain_id', req.domainId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.domain, marshalDomainSchema);
+    const body =
+      req.domain === undefined
+        ? 'null'
+        : marshalRequest(req.domain, marshalDomainSchema);
     let resp: Domain | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -97,7 +103,7 @@ export class DomainsClient {
       });
       resp = parseResponse(respBody, unmarshalDomainSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -112,12 +118,16 @@ export class DomainsClient {
     req: DeleteDomainRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -132,7 +142,7 @@ export class DomainsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -144,8 +154,11 @@ export class DomainsClient {
     req: GetDomainRequest,
     options?: CallOptions
   ): Promise<Domain> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name)}`;
     let resp: Domain | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -160,7 +173,7 @@ export class DomainsClient {
       });
       resp = parseResponse(respBody, unmarshalDomainSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -178,7 +191,7 @@ export class DomainsClient {
     req: ListDomainsRequest,
     options?: CallOptions
   ): Promise<ListDomainsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/domains`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -190,6 +203,7 @@ export class DomainsClient {
     if (req.parentDomainId !== undefined) {
       params.append('parent_domain_id', req.parentDomainId);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDomainsResponse | undefined;
@@ -206,7 +220,7 @@ export class DomainsClient {
       });
       resp = parseResponse(respBody, unmarshalListDomainsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -238,15 +252,19 @@ export class DomainsClient {
     req: UpdateDomainRequest,
     options?: CallOptions
   ): Promise<Domain> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.domain?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.domain?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.domain, marshalDomainSchema);
+    const body =
+      req.domain === undefined
+        ? 'null'
+        : marshalRequest(req.domain, marshalDomainSchema);
     let resp: Domain | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -267,7 +285,7 @@ export class DomainsClient {
       });
       resp = parseResponse(respBody, unmarshalDomainSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

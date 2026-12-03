@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -54,6 +55,7 @@ export class SchemasClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -74,7 +76,7 @@ export class SchemasClient {
     req: CreateSchemaRequest,
     options?: CallOptions
   ): Promise<SchemaInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/schemas`;
     const body = marshalRequest(req, marshalCreateSchemaRequestSchema);
     let resp: SchemaInfo | undefined;
@@ -91,7 +93,7 @@ export class SchemasClient {
       });
       resp = parseResponse(respBody, unmarshalSchemaInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -106,12 +108,16 @@ export class SchemasClient {
     req: DeleteSchemaRequest,
     options?: CallOptions
   ): Promise<DeleteSchemaResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/schemas/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/schemas/${encodePathVariable(req.fullNameArg)}`;
     const params = new URLSearchParams();
     if (req.force !== undefined) {
       params.append('force', String(req.force));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: DeleteSchemaResponse | undefined;
@@ -128,7 +134,7 @@ export class SchemasClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteSchemaResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -143,12 +149,16 @@ export class SchemasClient {
     req: GetSchemaRequest,
     options?: CallOptions
   ): Promise<SchemaInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/schemas/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/schemas/${encodePathVariable(req.fullNameArg)}`;
     const params = new URLSearchParams();
     if (req.includeBrowse !== undefined) {
       params.append('include_browse', String(req.includeBrowse));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: SchemaInfo | undefined;
@@ -165,7 +175,7 @@ export class SchemasClient {
       });
       resp = parseResponse(respBody, unmarshalSchemaInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -187,7 +197,7 @@ export class SchemasClient {
     req: ListSchemasRequest,
     options?: CallOptions
   ): Promise<ListSchemasResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/schemas`;
     const params = new URLSearchParams();
     if (req.catalogName !== undefined) {
@@ -202,6 +212,7 @@ export class SchemasClient {
     if (req.includeBrowse !== undefined) {
       params.append('include_browse', String(req.includeBrowse));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSchemasResponse | undefined;
@@ -218,7 +229,7 @@ export class SchemasClient {
       });
       resp = parseResponse(respBody, unmarshalListSchemasResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -251,8 +262,11 @@ export class SchemasClient {
     req: UpdateSchemaRequest,
     options?: CallOptions
   ): Promise<SchemaInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/schemas/${req.fullNameArg ?? ''}`;
+    if (req.fullNameArg === undefined) {
+      throw new Error('path parameter "full_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/schemas/${encodePathVariable(req.fullNameArg)}`;
     const body = marshalRequest(req, marshalUpdateSchemaRequestSchema);
     let resp: SchemaInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -268,7 +282,7 @@ export class SchemasClient {
       });
       resp = parseResponse(respBody, unmarshalSchemaInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

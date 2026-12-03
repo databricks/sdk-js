@@ -13,9 +13,6 @@ export {
   EbsVolumeType,
   GcpAvailability,
   InstancePoolState,
-} from './model';
-
-export type {
   CreateInstancePoolRequest,
   CreateInstancePoolResponse,
   DeleteInstancePoolRequest,

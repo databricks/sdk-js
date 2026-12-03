@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -42,6 +43,7 @@ export class ModelServingQueryClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -59,8 +61,11 @@ export class ModelServingQueryClient {
     req: QueryEndpointRequest,
     options?: CallOptions
   ): Promise<QueryEndpointResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/serving-endpoints/${req.name ?? ''}/invocations`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/serving-endpoints/${encodePathVariable(req.name)}/invocations`;
     const body = marshalRequest(req, marshalQueryEndpointRequestSchema);
     let resp: QueryEndpointResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -76,7 +81,7 @@ export class ModelServingQueryClient {
       });
       resp = parseResponse(respBody, unmarshalQueryEndpointResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

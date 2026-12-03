@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -54,6 +55,7 @@ export class ConnectionsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -76,7 +78,7 @@ export class ConnectionsClient {
     req: CreateConnectionRequest,
     options?: CallOptions
   ): Promise<ConnectionInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/connections`;
     const body = marshalRequest(req, marshalCreateConnectionRequestSchema);
     let resp: ConnectionInfo | undefined;
@@ -93,7 +95,7 @@ export class ConnectionsClient {
       });
       resp = parseResponse(respBody, unmarshalConnectionInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -105,8 +107,11 @@ export class ConnectionsClient {
     req: DeleteConnectionRequest,
     options?: CallOptions
   ): Promise<DeleteConnectionResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/connections/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/connections/${encodePathVariable(req.nameArg)}`;
     let resp: DeleteConnectionResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -121,7 +126,7 @@ export class ConnectionsClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteConnectionResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -133,8 +138,11 @@ export class ConnectionsClient {
     req: GetConnectionRequest,
     options?: CallOptions
   ): Promise<ConnectionInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/connections/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/connections/${encodePathVariable(req.nameArg)}`;
     let resp: ConnectionInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -149,7 +157,7 @@ export class ConnectionsClient {
       });
       resp = parseResponse(respBody, unmarshalConnectionInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -168,7 +176,7 @@ export class ConnectionsClient {
     req: ListConnectionsRequest,
     options?: CallOptions
   ): Promise<ListConnectionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/connections`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
@@ -180,6 +188,7 @@ export class ConnectionsClient {
     if (req.parent !== undefined) {
       params.append('parent', req.parent);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListConnectionsResponse | undefined;
@@ -196,7 +205,7 @@ export class ConnectionsClient {
       });
       resp = parseResponse(respBody, unmarshalListConnectionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -228,8 +237,11 @@ export class ConnectionsClient {
     req: UpdateConnectionRequest,
     options?: CallOptions
   ): Promise<ConnectionInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/connections/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/connections/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(req, marshalUpdateConnectionRequestSchema);
     let resp: ConnectionInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -245,7 +257,7 @@ export class ConnectionsClient {
       });
       resp = parseResponse(respBody, unmarshalConnectionInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

@@ -13,9 +13,6 @@ export {
   ComparisonOperator,
   CustomTemplateFormat,
   SchedulePauseStatus,
-} from './model';
-
-export type {
   Alert,
   AlertEvaluation,
   AlertNotification,

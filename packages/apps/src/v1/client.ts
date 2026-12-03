@@ -9,9 +9,10 @@ import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {LroOptions} from '@databricks/sdk-options/lro';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -113,6 +114,7 @@ export class AppsClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -130,8 +132,8 @@ export class AppsClient {
     req: AsyncUpdateAppRequest,
     options?: CallOptions
   ): Promise<AppUpdate> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.appName ?? ''}/update`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.appName ?? '')}/update`;
     const body = marshalRequest(req, marshalAsyncUpdateAppRequestSchema);
     let resp: AppUpdate | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -147,7 +149,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppUpdateSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -171,15 +173,19 @@ export class AppsClient {
     req: CreateAppRequest,
     options?: CallOptions
   ): Promise<App> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps`;
     const params = new URLSearchParams();
     if (req.noCompute !== undefined) {
       params.append('no_compute', String(req.noCompute));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.app, marshalAppSchema);
+    const body =
+      req.app === undefined
+        ? 'null'
+        : marshalRequest(req.app, marshalAppSchema);
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -200,7 +206,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -229,9 +235,12 @@ export class AppsClient {
     req: CreateAppDeploymentRequest,
     options?: CallOptions
   ): Promise<AppDeployment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.appName ?? ''}/deployments`;
-    const body = marshalRequest(req.appDeployment, marshalAppDeploymentSchema);
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.appName ?? '')}/deployments`;
+    const body =
+      req.appDeployment === undefined
+        ? 'null'
+        : marshalRequest(req.appDeployment, marshalAppDeploymentSchema);
     let resp: AppDeployment | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -246,7 +255,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppDeploymentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -280,9 +289,12 @@ export class AppsClient {
     req: CreateCustomTemplateRequest,
     options?: CallOptions
   ): Promise<CustomTemplate> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps-settings/templates`;
-    const body = marshalRequest(req.template, marshalCustomTemplateSchema);
+    const body =
+      req.template === undefined
+        ? 'null'
+        : marshalRequest(req.template, marshalCustomTemplateSchema);
     let resp: CustomTemplate | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -297,7 +309,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalCustomTemplateSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -309,9 +321,12 @@ export class AppsClient {
     req: CreateSpaceRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/app-spaces`;
-    const body = marshalRequest(req.space, marshalSpaceSchema);
+    const body =
+      req.space === undefined
+        ? 'null'
+        : marshalRequest(req.space, marshalSpaceSchema);
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -326,7 +341,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -349,8 +364,8 @@ export class AppsClient {
 
   /** Deletes an app and the dedicated service principal created for it. */
   async deleteApp(req: DeleteAppRequest, options?: CallOptions): Promise<App> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}`;
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -365,20 +380,20 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Deletes the thumbnail for an app. */
+  /** Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the app. */
   async deleteAppThumbnail(
     req: DeleteAppThumbnailRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.name ?? ''}/thumbnail`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}/thumbnail`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -391,7 +406,7 @@ export class AppsClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Deletes the custom template with the specified name. */
@@ -399,8 +414,11 @@ export class AppsClient {
     req: DeleteCustomTemplateRequest,
     options?: CallOptions
   ): Promise<CustomTemplate> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps-settings/templates/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps-settings/templates/${encodePathVariable(req.name)}`;
     let resp: CustomTemplate | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -415,20 +433,23 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalCustomTemplateSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Deletes an app space. */
+  /** Deletes the app space with the supplied name. Spaces are identified by name, not by id. The workspace's default space can't be deleted. */
   private async deleteSpaceBase(
     req: DeleteSpaceRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/app-spaces/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/app-spaces/${encodePathVariable(req.name)}`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -443,14 +464,14 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Deletes an app space. */
+  /** Deletes the app space with the supplied name. Spaces are identified by name, not by id. The workspace's default space can't be deleted. */
   async deleteSpace(
     req: DeleteSpaceRequest,
     options?: CallOptions
@@ -466,8 +487,8 @@ export class AppsClient {
 
   /** Retrieves information for the app with the supplied name. */
   async getApp(req: GetAppRequest, options?: CallOptions): Promise<App> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}`;
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -482,7 +503,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -494,8 +515,8 @@ export class AppsClient {
     req: GetAppDeploymentRequest,
     options?: CallOptions
   ): Promise<AppDeployment> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.appName ?? ''}/deployments/${req.deploymentId ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.appName ?? '')}/deployments/${encodePathVariable(req.deploymentId ?? '')}`;
     let resp: AppDeployment | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -510,7 +531,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppDeploymentSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -522,8 +543,11 @@ export class AppsClient {
     req: GetAppDeploymentScanFindingRequest,
     options?: CallOptions
   ): Promise<AppDeploymentScanFinding> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.name)}`;
     let resp: AppDeploymentScanFinding | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -538,7 +562,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppDeploymentScanFindingSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -550,8 +574,8 @@ export class AppsClient {
     req: GetAppUpdateRequest,
     options?: CallOptions
   ): Promise<AppUpdate> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.appName ?? ''}/update`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.appName ?? '')}/update`;
     let resp: AppUpdate | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -566,7 +590,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppUpdateSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -578,8 +602,11 @@ export class AppsClient {
     req: GetCustomTemplateRequest,
     options?: CallOptions
   ): Promise<CustomTemplate> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps-settings/templates/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps-settings/templates/${encodePathVariable(req.name)}`;
     let resp: CustomTemplate | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -594,17 +621,17 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalCustomTemplateSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Retrieves information for the app space with the supplied name. */
+  /** Retrieves information for the app space with the supplied name. Spaces are identified by name, not by id. */
   async getSpace(req: GetSpaceRequest, options?: CallOptions): Promise<Space> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/app-spaces/${req.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/app-spaces/${encodePathVariable(req.name ?? '')}`;
     let resp: Space | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -619,7 +646,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalSpaceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -631,8 +658,8 @@ export class AppsClient {
     req: GetOperationRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/app-spaces/${req.name ?? ''}/operation`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/app-spaces/${encodePathVariable(req.name ?? '')}/operation`;
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -647,7 +674,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -659,8 +686,11 @@ export class AppsClient {
     req: ListAppDeploymentScanFindingsRequest,
     options?: CallOptions
   ): Promise<ListAppDeploymentScanFindingsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.parent ?? ''}/scanFindings`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.parent)}/scanFindings`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -668,6 +698,7 @@ export class AppsClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAppDeploymentScanFindingsResponse | undefined;
@@ -687,7 +718,7 @@ export class AppsClient {
         unmarshalListAppDeploymentScanFindingsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -719,8 +750,8 @@ export class AppsClient {
     req: ListAppDeploymentsRequest,
     options?: CallOptions
   ): Promise<ListAppDeploymentsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.appName ?? ''}/deployments`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.appName ?? '')}/deployments`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
@@ -728,6 +759,7 @@ export class AppsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAppDeploymentsResponse | undefined;
@@ -744,7 +776,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalListAppDeploymentsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -773,7 +805,7 @@ export class AppsClient {
     req: ListAppsRequest,
     options?: CallOptions
   ): Promise<ListAppsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -785,6 +817,7 @@ export class AppsClient {
     if (req.space !== undefined) {
       params.append('space', req.space);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListAppsResponse | undefined;
@@ -801,7 +834,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalListAppsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -830,7 +863,7 @@ export class AppsClient {
     req: ListCustomTemplatesRequest,
     options?: CallOptions
   ): Promise<ListCustomTemplatesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps-settings/templates`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -839,6 +872,7 @@ export class AppsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListCustomTemplatesResponse | undefined;
@@ -858,7 +892,7 @@ export class AppsClient {
         unmarshalListCustomTemplatesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -887,7 +921,7 @@ export class AppsClient {
     req: ListSpacesRequest,
     options?: CallOptions
   ): Promise<ListSpacesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/app-spaces`;
     const params = new URLSearchParams();
     if (req.pageToken !== undefined) {
@@ -896,6 +930,7 @@ export class AppsClient {
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSpacesResponse | undefined;
@@ -912,7 +947,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalListSpacesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -941,8 +976,8 @@ export class AppsClient {
     req: StartAppRequest,
     options?: CallOptions
   ): Promise<App> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.name ?? ''}/start`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}/start`;
     const body = marshalRequest(req, marshalStartAppRequestSchema);
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -958,7 +993,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -982,8 +1017,8 @@ export class AppsClient {
     req: StopAppRequest,
     options?: CallOptions
   ): Promise<App> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.name ?? ''}/stop`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}/stop`;
     const body = marshalRequest(req, marshalStopAppRequestSchema);
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -999,7 +1034,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1020,8 +1055,11 @@ export class AppsClient {
 
   /** Updates the app with the supplied name. This is a full replacement: fields omitted from the request are cleared, so send the complete app. */
   async updateApp(req: UpdateAppRequest, options?: CallOptions): Promise<App> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.app?.name ?? ''}`;
+    if (req.app?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.app.name)}`;
     const body = marshalRequest(req.app, marshalAppSchema);
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1037,7 +1075,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1049,12 +1087,16 @@ export class AppsClient {
     req: UpdateAppDeploymentScanFindingRequest,
     options?: CallOptions
   ): Promise<AppDeploymentScanFinding> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/${req.appDeploymentScanFinding?.name ?? ''}`;
+    if (req.appDeploymentScanFinding?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/${encodePathVariable(req.appDeploymentScanFinding.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(
@@ -1081,20 +1123,23 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppDeploymentScanFindingSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Updates the thumbnail for an app. */
+  /**
+   * Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission on the app. The
+   * response is an empty object and does not include the stored image.
+   */
   async updateAppThumbnail(
     req: UpdateAppThumbnailRequest,
     options?: CallOptions
   ): Promise<AppThumbnail> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps/${req.name ?? ''}/thumbnail`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}/thumbnail`;
     const body = marshalRequest(req, marshalUpdateAppThumbnailRequestSchema);
     let resp: AppThumbnail | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1110,7 +1155,7 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalAppThumbnailSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1122,8 +1167,11 @@ export class AppsClient {
     req: UpdateCustomTemplateRequest,
     options?: CallOptions
   ): Promise<CustomTemplate> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/apps-settings/templates/${req.template?.name ?? ''}`;
+    if (req.template?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps-settings/templates/${encodePathVariable(req.template.name)}`;
     const body = marshalRequest(req.template, marshalCustomTemplateSchema);
     let resp: CustomTemplate | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1139,24 +1187,31 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalCustomTemplateSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Updates an app space. The update process is asynchronous and the status of the update can be checked with the GetSpaceOperation method. */
+  /**
+   * Updates the app space with the supplied name. Spaces are identified by name, not by id. The workspace's default space can't be updated.
+   * The update process is asynchronous and the status of the update can be checked with the GetSpaceOperation method.
+   */
   private async updateSpaceBase(
     req: UpdateSpaceRequest,
     options?: CallOptions
   ): Promise<Operation> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/app-spaces/${req.space?.name ?? ''}`;
+    if (req.space?.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/app-spaces/${encodePathVariable(req.space.name)}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     const body = marshalRequest(req.space, marshalSpaceSchema);
@@ -1180,14 +1235,17 @@ export class AppsClient {
       });
       resp = parseResponse(respBody, unmarshalOperationSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
     return resp;
   }
 
-  /** Updates an app space. The update process is asynchronous and the status of the update can be checked with the GetSpaceOperation method. */
+  /**
+   * Updates the app space with the supplied name. Spaces are identified by name, not by id. The workspace's default space can't be updated.
+   * The update process is asynchronous and the status of the update can be checked with the GetSpaceOperation method.
+   */
   async updateSpace(
     req: UpdateSpaceRequest,
     options?: CallOptions

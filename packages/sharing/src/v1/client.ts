@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -114,6 +115,7 @@ export class SharingClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -151,9 +153,12 @@ export class SharingClient {
     req: CreateFederationPolicyRequest,
     options?: CallOptions
   ): Promise<FederationPolicy> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/data-sharing/recipients/${req.recipientName ?? ''}/federation-policies`;
-    const body = marshalRequest(req.policy, marshalFederationPolicySchema);
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/data-sharing/recipients/${encodePathVariable(req.recipientName ?? '')}/federation-policies`;
+    const body =
+      req.policy === undefined
+        ? 'null'
+        : marshalRequest(req.policy, marshalFederationPolicySchema);
     let resp: FederationPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -168,7 +173,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalFederationPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -183,7 +188,7 @@ export class SharingClient {
     req: CreateProviderRequest,
     options?: CallOptions
   ): Promise<ProviderInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/providers`;
     const body = marshalRequest(req, marshalCreateProviderRequestSchema);
     let resp: ProviderInfo | undefined;
@@ -200,7 +205,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalProviderInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -215,7 +220,7 @@ export class SharingClient {
     req: CreateRecipientRequest,
     options?: CallOptions
   ): Promise<RecipientInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/recipients`;
     const body = marshalRequest(req, marshalCreateRecipientRequestSchema);
     let resp: RecipientInfo | undefined;
@@ -232,7 +237,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalRecipientInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -247,7 +252,7 @@ export class SharingClient {
     req: CreateShareRequest,
     options?: CallOptions
   ): Promise<ShareInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/shares`;
     const body = marshalRequest(req, marshalCreateShareRequestSchema);
     let resp: ShareInfo | undefined;
@@ -264,7 +269,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalShareInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -279,8 +284,14 @@ export class SharingClient {
     req: DeleteFederationPolicyRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/data-sharing/recipients/${req.recipientName ?? ''}/federation-policies/${req.name ?? ''}`;
+    if (req.recipientName === undefined) {
+      throw new Error('path parameter "recipient_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/data-sharing/recipients/${encodePathVariable(req.recipientName)}/federation-policies/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -293,7 +304,7 @@ export class SharingClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Deletes an authentication provider, if the caller is a metastore admin or is the owner of the provider. */
@@ -301,8 +312,11 @@ export class SharingClient {
     req: DeleteProviderRequest,
     options?: CallOptions
   ): Promise<DeleteProviderResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/providers/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/providers/${encodePathVariable(req.nameArg)}`;
     let resp: DeleteProviderResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -317,7 +331,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteProviderResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -329,8 +343,11 @@ export class SharingClient {
     req: DeleteRecipientRequest,
     options?: CallOptions
   ): Promise<DeleteRecipientResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/recipients/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/recipients/${encodePathVariable(req.name)}`;
     let resp: DeleteRecipientResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -345,7 +362,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteRecipientResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -357,8 +374,11 @@ export class SharingClient {
     req: DeleteShareRequest,
     options?: CallOptions
   ): Promise<DeleteShareResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/shares/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/shares/${encodePathVariable(req.name)}`;
     let resp: DeleteShareResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -373,7 +393,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalDeleteShareResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -385,8 +405,11 @@ export class SharingClient {
     req: GetActivationUrlInfoRequest,
     options?: CallOptions
   ): Promise<GetActivationUrlInfoResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/public/data_sharing_activation_info/${req.activationUrl ?? ''}`;
+    if (req.activationUrl === undefined) {
+      throw new Error('path parameter "activation_url" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/public/data_sharing_activation_info/${encodePathVariable(req.activationUrl)}`;
     let resp: GetActivationUrlInfoResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -404,7 +427,7 @@ export class SharingClient {
         unmarshalGetActivationUrlInfoResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -419,8 +442,14 @@ export class SharingClient {
     req: GetFederationPolicyRequest,
     options?: CallOptions
   ): Promise<FederationPolicy> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/data-sharing/recipients/${req.recipientName ?? ''}/federation-policies/${req.name ?? ''}`;
+    if (req.recipientName === undefined) {
+      throw new Error('path parameter "recipient_name" is required');
+    }
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/data-sharing/recipients/${encodePathVariable(req.recipientName)}/federation-policies/${encodePathVariable(req.name)}`;
     let resp: FederationPolicy | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -435,7 +464,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalFederationPolicySchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -450,8 +479,11 @@ export class SharingClient {
     req: GetProviderRequest,
     options?: CallOptions
   ): Promise<ProviderInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/providers/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/providers/${encodePathVariable(req.nameArg)}`;
     let resp: ProviderInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -466,7 +498,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalProviderInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -483,8 +515,11 @@ export class SharingClient {
     req: GetRecipientRequest,
     options?: CallOptions
   ): Promise<RecipientInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/recipients/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/recipients/${encodePathVariable(req.name)}`;
     let resp: RecipientInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -499,7 +534,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalRecipientInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -511,12 +546,16 @@ export class SharingClient {
     req: GetShareRequest,
     options?: CallOptions
   ): Promise<ShareInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/shares/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/shares/${encodePathVariable(req.name)}`;
     const params = new URLSearchParams();
     if (req.includeSharedData !== undefined) {
       params.append('include_shared_data', String(req.includeSharedData));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ShareInfo | undefined;
@@ -533,7 +572,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalShareInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -548,8 +587,11 @@ export class SharingClient {
     req: ListFederationPoliciesRequest,
     options?: CallOptions
   ): Promise<ListFederationPoliciesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/data-sharing/recipients/${req.recipientName ?? ''}/federation-policies`;
+    if (req.recipientName === undefined) {
+      throw new Error('path parameter "recipient_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/data-sharing/recipients/${encodePathVariable(req.recipientName)}/federation-policies`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
       params.append('max_results', String(req.maxResults));
@@ -557,6 +599,7 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListFederationPoliciesResponse | undefined;
@@ -576,7 +619,7 @@ export class SharingClient {
         unmarshalListFederationPoliciesResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -608,8 +651,14 @@ export class SharingClient {
     req: ListProviderShareAssetsRequest,
     options?: CallOptions
   ): Promise<ListProviderShareAssetsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/data-sharing/providers/${req.providerNameArg ?? ''}/shares/${req.shareNameArg ?? ''}`;
+    if (req.providerNameArg === undefined) {
+      throw new Error('path parameter "provider_name_arg" is required');
+    }
+    if (req.shareNameArg === undefined) {
+      throw new Error('path parameter "share_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/data-sharing/providers/${encodePathVariable(req.providerNameArg)}/shares/${encodePathVariable(req.shareNameArg)}`;
     const params = new URLSearchParams();
     if (req.tableMaxResults !== undefined) {
       params.append('table_max_results', String(req.tableMaxResults));
@@ -626,6 +675,7 @@ export class SharingClient {
     if (req.skillMaxResults !== undefined) {
       params.append('skill_max_results', String(req.skillMaxResults));
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListProviderShareAssetsResponse | undefined;
@@ -645,7 +695,7 @@ export class SharingClient {
         unmarshalListProviderShareAssetsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -662,8 +712,11 @@ export class SharingClient {
     req: ListProviderSharesRequest,
     options?: CallOptions
   ): Promise<ListProviderSharesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/providers/${req.providerNameArg ?? ''}/shares`;
+    if (req.providerNameArg === undefined) {
+      throw new Error('path parameter "provider_name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/providers/${encodePathVariable(req.providerNameArg)}/shares`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
       params.append('max_results', String(req.maxResults));
@@ -671,6 +724,7 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListProviderSharesResponse | undefined;
@@ -687,7 +741,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalListProviderSharesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -722,7 +776,7 @@ export class SharingClient {
     req: ListProvidersRequest,
     options?: CallOptions
   ): Promise<ListProvidersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/providers`;
     const params = new URLSearchParams();
     if (req.dataProviderGlobalMetastoreId !== undefined) {
@@ -737,6 +791,7 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListProvidersResponse | undefined;
@@ -753,7 +808,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalListProvidersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -782,8 +837,11 @@ export class SharingClient {
     req: ListRecipientSharePermissionsRequest,
     options?: CallOptions
   ): Promise<GetRecipientSharePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/recipients/${req.name ?? ''}/share-permissions`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/recipients/${encodePathVariable(req.name)}/share-permissions`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
       params.append('max_results', String(req.maxResults));
@@ -791,6 +849,7 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetRecipientSharePermissionsResponse | undefined;
@@ -810,7 +869,7 @@ export class SharingClient {
         unmarshalGetRecipientSharePermissionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -828,7 +887,7 @@ export class SharingClient {
     req: ListRecipientsRequest,
     options?: CallOptions
   ): Promise<ListRecipientsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/recipients`;
     const params = new URLSearchParams();
     if (req.dataRecipientGlobalMetastoreId !== undefined) {
@@ -843,6 +902,7 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListRecipientsResponse | undefined;
@@ -859,7 +919,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalListRecipientsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -891,8 +951,11 @@ export class SharingClient {
     req: ListSharePermissionsRequest,
     options?: CallOptions
   ): Promise<GetSharePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/shares/${req.name ?? ''}/permissions`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/shares/${encodePathVariable(req.name)}/permissions`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
       params.append('max_results', String(req.maxResults));
@@ -900,6 +963,7 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: GetSharePermissionsResponse | undefined;
@@ -919,7 +983,7 @@ export class SharingClient {
         unmarshalGetSharePermissionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -934,7 +998,7 @@ export class SharingClient {
     req: ListSharesRequest,
     options?: CallOptions
   ): Promise<ListSharesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/shares`;
     const params = new URLSearchParams();
     if (req.maxResults !== undefined) {
@@ -943,6 +1007,7 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListSharesResponse | undefined;
@@ -959,7 +1024,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalListSharesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -991,8 +1056,11 @@ export class SharingClient {
     req: RetrieveTokenRequest,
     options?: CallOptions
   ): Promise<RetrieveTokenResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/public/data_sharing_activation/${req.activationUrl ?? ''}`;
+    if (req.activationUrl === undefined) {
+      throw new Error('path parameter "activation_url" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/public/data_sharing_activation/${encodePathVariable(req.activationUrl)}`;
     let resp: RetrieveTokenResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1007,7 +1075,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalRetrieveTokenResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1017,13 +1085,19 @@ export class SharingClient {
   /**
    * Refreshes the specified recipient's delta sharing authentication token with the provided token info.
    * The caller must be the owner of the recipient.
+   * Rotation issues a new token with a new activation URL and is only supported for recipients with the
+   * **TOKEN** authentication type. Rotation fails with **INVALID_PARAMETER_VALUE** when the recipient
+   * already has two activated tokens.
    */
   async rotateRecipientToken(
     req: RotateRecipientTokenRequest,
     options?: CallOptions
   ): Promise<RecipientInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/recipients/${req.name ?? ''}/rotate-token`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/recipients/${encodePathVariable(req.name)}/rotate-token`;
     const body = marshalRequest(req, marshalRotateRecipientTokenRequestSchema);
     let resp: RecipientInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1039,7 +1113,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalRecipientInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1054,8 +1128,11 @@ export class SharingClient {
     req: UpdateProviderRequest,
     options?: CallOptions
   ): Promise<ProviderInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/providers/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/providers/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(req, marshalUpdateProviderRequestSchema);
     let resp: ProviderInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1071,7 +1148,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalProviderInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1086,8 +1163,11 @@ export class SharingClient {
     req: UpdateRecipientRequest,
     options?: CallOptions
   ): Promise<RecipientInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/recipients/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/recipients/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(req, marshalUpdateRecipientRequestSchema);
     let resp: RecipientInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1103,7 +1183,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalRecipientInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1131,8 +1211,11 @@ export class SharingClient {
     req: UpdateShareRequest,
     options?: CallOptions
   ): Promise<ShareInfo> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/shares/${req.nameArg ?? ''}`;
+    if (req.nameArg === undefined) {
+      throw new Error('path parameter "name_arg" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/shares/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(req, marshalUpdateShareRequestSchema);
     let resp: ShareInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1148,7 +1231,7 @@ export class SharingClient {
       });
       resp = parseResponse(respBody, unmarshalShareInfoSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1167,8 +1250,11 @@ export class SharingClient {
     req: UpdateSharePermissionsRequest,
     options?: CallOptions
   ): Promise<UpdateSharePermissionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.1/unity-catalog/shares/${req.name ?? ''}/permissions`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/shares/${encodePathVariable(req.name)}/permissions`;
     const body = marshalRequest(
       req,
       marshalUpdateSharePermissionsRequestSchema
@@ -1190,7 +1276,7 @@ export class SharingClient {
         unmarshalUpdateSharePermissionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }

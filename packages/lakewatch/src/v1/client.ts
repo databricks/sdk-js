@@ -8,9 +8,10 @@ import {NoOpLogger} from '@databricks/sdk-core/logger';
 import type {CallOptions} from '@databricks/sdk-options/call';
 import type {ClientOptions} from '@databricks/sdk-options/client';
 import type {ResolvedClientConfig} from './transport';
-import {resolveClientConfig} from './transport';
+import {checkClientOptions, resolveClientConfig} from './transport';
 import {
   buildHttpRequest,
+  encodePathVariable,
   executeCall,
   executeHttpCall,
   marshalRequest,
@@ -111,6 +112,7 @@ export class LakewatchClient {
   private config: Promise<ResolvedClientConfig> | undefined;
 
   constructor(options: ClientOptions) {
+    checkClientOptions(options);
     this.options = options;
     this.logger = options.logger ?? new NoOpLogger();
     this.clientInfo = createDefault()
@@ -131,8 +133,11 @@ export class LakewatchClient {
     req: GetBuiltinParserRequest,
     options?: CallOptions
   ): Promise<BuiltinParser> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: BuiltinParser | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -147,7 +152,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalBuiltinParserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -159,8 +164,11 @@ export class LakewatchClient {
     req: GetBuiltinParserVersionRequest,
     options?: CallOptions
   ): Promise<BuiltinParserVersion> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: BuiltinParserVersion | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -175,7 +183,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalBuiltinParserVersionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -190,8 +198,11 @@ export class LakewatchClient {
     req: ListBuiltinParserVersionsRequest,
     options?: CallOptions
   ): Promise<ListBuiltinParserVersionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.parent ?? ''}/versions`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.parent)}/versions`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -199,6 +210,7 @@ export class LakewatchClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListBuiltinParserVersionsResponse | undefined;
@@ -218,7 +230,7 @@ export class LakewatchClient {
         unmarshalListBuiltinParserVersionsResponseSchema
       );
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -250,7 +262,7 @@ export class LakewatchClient {
     req: ListBuiltinParsersRequest,
     options?: CallOptions
   ): Promise<ListBuiltinParsersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lakewatch/builtin-parsers`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -262,6 +274,7 @@ export class LakewatchClient {
     if (req.filter !== undefined) {
       params.append('filter', req.filter);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListBuiltinParsersResponse | undefined;
@@ -278,7 +291,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalListBuiltinParsersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -307,8 +320,11 @@ export class LakewatchClient {
     req: GetAlertConfigRequest,
     options?: CallOptions
   ): Promise<AlertConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: AlertConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -323,7 +339,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalAlertConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -335,8 +351,11 @@ export class LakewatchClient {
     req: GetCommonConfigRequest,
     options?: CallOptions
   ): Promise<CommonConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: CommonConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -351,7 +370,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalCommonConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -363,8 +382,11 @@ export class LakewatchClient {
     req: GetDatasourceConfigRequest,
     options?: CallOptions
   ): Promise<DatasourceConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: DatasourceConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -379,7 +401,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalDatasourceConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -391,8 +413,11 @@ export class LakewatchClient {
     req: GetRuleConfigRequest,
     options?: CallOptions
   ): Promise<RuleConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: RuleConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -407,7 +432,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalRuleConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -419,8 +444,8 @@ export class LakewatchClient {
     req: UpdateAlertConfigRequest,
     options?: CallOptions
   ): Promise<AlertConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.alertConfig?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.alertConfig?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -428,9 +453,13 @@ export class LakewatchClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.alertConfig, marshalAlertConfigSchema);
+    const body =
+      req.alertConfig === undefined
+        ? 'null'
+        : marshalRequest(req.alertConfig, marshalAlertConfigSchema);
     let resp: AlertConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -451,7 +480,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalAlertConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -463,8 +492,8 @@ export class LakewatchClient {
     req: UpdateCommonConfigRequest,
     options?: CallOptions
   ): Promise<CommonConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.commonConfig?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.commonConfig?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -472,9 +501,13 @@ export class LakewatchClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.commonConfig, marshalCommonConfigSchema);
+    const body =
+      req.commonConfig === undefined
+        ? 'null'
+        : marshalRequest(req.commonConfig, marshalCommonConfigSchema);
     let resp: CommonConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -495,7 +528,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalCommonConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -507,8 +540,8 @@ export class LakewatchClient {
     req: UpdateDatasourceConfigRequest,
     options?: CallOptions
   ): Promise<DatasourceConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.datasourceConfig?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.datasourceConfig?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -516,12 +549,13 @@ export class LakewatchClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(
-      req.datasourceConfig,
-      marshalDatasourceConfigSchema
-    );
+    const body =
+      req.datasourceConfig === undefined
+        ? 'null'
+        : marshalRequest(req.datasourceConfig, marshalDatasourceConfigSchema);
     let resp: DatasourceConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -542,7 +576,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalDatasourceConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -554,8 +588,8 @@ export class LakewatchClient {
     req: UpdateRuleConfigRequest,
     options?: CallOptions
   ): Promise<RuleConfig> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.ruleConfig?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.ruleConfig?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -563,9 +597,13 @@ export class LakewatchClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.ruleConfig, marshalRuleConfigSchema);
+    const body =
+      req.ruleConfig === undefined
+        ? 'null'
+        : marshalRequest(req.ruleConfig, marshalRuleConfigSchema);
     let resp: RuleConfig | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -586,7 +624,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalRuleConfigSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -598,9 +636,12 @@ export class LakewatchClient {
     req: CreateDatasourceRequest,
     options?: CallOptions
   ): Promise<Datasource> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lakewatch/datasources`;
-    const body = marshalRequest(req.datasource, marshalDatasourceSchema);
+    const body =
+      req.datasource === undefined
+        ? 'null'
+        : marshalRequest(req.datasource, marshalDatasourceSchema);
     let resp: Datasource | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -615,7 +656,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalDatasourceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -627,8 +668,11 @@ export class LakewatchClient {
     req: DeleteDatasourceRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -641,7 +685,7 @@ export class LakewatchClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Returns a single datasource by its resource name. */
@@ -649,8 +693,11 @@ export class LakewatchClient {
     req: GetDatasourceRequest,
     options?: CallOptions
   ): Promise<Datasource> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: Datasource | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -665,7 +712,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalDatasourceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -681,7 +728,7 @@ export class LakewatchClient {
     req: ListDatasourcesRequest,
     options?: CallOptions
   ): Promise<ListDatasourcesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lakewatch/datasources`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -702,6 +749,7 @@ export class LakewatchClient {
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListDatasourcesResponse | undefined;
@@ -718,7 +766,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalListDatasourcesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -747,8 +795,8 @@ export class LakewatchClient {
     req: UpdateDatasourceRequest,
     options?: CallOptions
   ): Promise<Datasource> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.datasource?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.datasource?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -756,9 +804,13 @@ export class LakewatchClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.datasource, marshalDatasourceSchema);
+    const body =
+      req.datasource === undefined
+        ? 'null'
+        : marshalRequest(req.datasource, marshalDatasourceSchema);
     let resp: Datasource | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -779,7 +831,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalDatasourceSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -791,9 +843,12 @@ export class LakewatchClient {
     req: CreateParserRequest,
     options?: CallOptions
   ): Promise<Parser> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lakewatch/parsers`;
-    const body = marshalRequest(req.parser, marshalParserSchema);
+    const body =
+      req.parser === undefined
+        ? 'null'
+        : marshalRequest(req.parser, marshalParserSchema);
     let resp: Parser | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -808,7 +863,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalParserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -824,9 +879,15 @@ export class LakewatchClient {
     req: CreateParserVersionRequest,
     options?: CallOptions
   ): Promise<ParserVersion> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.parent ?? ''}/versions`;
-    const body = marshalRequest(req.parserVersion, marshalParserVersionSchema);
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.parent)}/versions`;
+    const body =
+      req.parserVersion === undefined
+        ? 'null'
+        : marshalRequest(req.parserVersion, marshalParserVersionSchema);
     let resp: ParserVersion | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -841,7 +902,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalParserVersionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -856,8 +917,11 @@ export class LakewatchClient {
     req: DeleteParserRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -870,7 +934,7 @@ export class LakewatchClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -883,8 +947,11 @@ export class LakewatchClient {
     req: DeleteParserVersionRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -897,7 +964,7 @@ export class LakewatchClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /**
@@ -908,8 +975,11 @@ export class LakewatchClient {
     req: GetParserRequest,
     options?: CallOptions
   ): Promise<Parser> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: Parser | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -924,7 +994,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalParserSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -936,8 +1006,11 @@ export class LakewatchClient {
     req: GetParserVersionRequest,
     options?: CallOptions
   ): Promise<ParserVersion> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: ParserVersion | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -952,7 +1025,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalParserVersionSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -964,8 +1037,11 @@ export class LakewatchClient {
     req: ListParserVersionsRequest,
     options?: CallOptions
   ): Promise<ListParserVersionsResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.parent ?? ''}/versions`;
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.parent)}/versions`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
       params.append('page_size', String(req.pageSize));
@@ -973,6 +1049,7 @@ export class LakewatchClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListParserVersionsResponse | undefined;
@@ -989,7 +1066,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalListParserVersionsResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1018,7 +1095,7 @@ export class LakewatchClient {
     req: ListParsersRequest,
     options?: CallOptions
   ): Promise<ListParsersResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lakewatch/parsers`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -1036,6 +1113,7 @@ export class LakewatchClient {
     if (req.schemaName !== undefined) {
       params.append('schema_name', req.schemaName);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListParsersResponse | undefined;
@@ -1052,7 +1130,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalListParsersResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1081,9 +1159,12 @@ export class LakewatchClient {
     req: CreateRuleRequest,
     options?: CallOptions
   ): Promise<Rule> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lakewatch/rules`;
-    const body = marshalRequest(req.rule, marshalRuleSchema);
+    const body =
+      req.rule === undefined
+        ? 'null'
+        : marshalRequest(req.rule, marshalRuleSchema);
     let resp: Rule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1098,7 +1179,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1110,8 +1191,11 @@ export class LakewatchClient {
     req: DeleteRuleRequest,
     options?: CallOptions
   ): Promise<void> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1124,13 +1208,16 @@ export class LakewatchClient {
         logger: this.logger,
       });
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
   }
 
   /** Returns a single rule by its resource name. */
   async getRule(req: GetRuleRequest, options?: CallOptions): Promise<Rule> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.name ?? ''}`;
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
     let resp: Rule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
@@ -1145,7 +1232,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1157,7 +1244,7 @@ export class LakewatchClient {
     req: ListRulesRequest,
     options?: CallOptions
   ): Promise<ListRulesResponse> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/lakewatch/rules`;
     const params = new URLSearchParams();
     if (req.pageSize !== undefined) {
@@ -1178,6 +1265,7 @@ export class LakewatchClient {
     if (req.view !== undefined) {
       params.append('view', req.view);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: ListRulesResponse | undefined;
@@ -1194,7 +1282,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalListRulesResponseSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
@@ -1223,8 +1311,8 @@ export class LakewatchClient {
     req: UpdateRuleRequest,
     options?: CallOptions
   ): Promise<Rule> {
-    const {host, workspaceId, httpClient} = await this.resolveConfig();
-    const url = `${host}/api/2.0/lakewatch/${req.rule?.name ?? ''}`;
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.rule?.name ?? '')}`;
     const params = new URLSearchParams();
     if (req.updateMask !== undefined) {
       params.append('update_mask', req.updateMask.toString());
@@ -1232,9 +1320,13 @@ export class LakewatchClient {
     if (req.etag !== undefined) {
       params.append('etag', req.etag);
     }
+    params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
-    const body = marshalRequest(req.rule, marshalRuleSchema);
+    const body =
+      req.rule === undefined
+        ? 'null'
+        : marshalRequest(req.rule, marshalRuleSchema);
     let resp: Rule | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1255,7 +1347,7 @@ export class LakewatchClient {
       });
       resp = parseResponse(respBody, unmarshalRuleSchema);
     };
-    await executeCall(call, options);
+    await executeCall(call, options, timeout);
     if (resp === undefined) {
       throw new Error('operation completed without a result.');
     }
