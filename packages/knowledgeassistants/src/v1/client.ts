@@ -157,7 +157,10 @@ export class KnowledgeAssistantsClient {
     return resp;
   }
 
-  /** Creates a Knowledge Source under a Knowledge Assistant. */
+  /**
+   * Creates a Knowledge Source under a Knowledge Assistant. Set source_type and the matching
+   * spec field in the same request.
+   */
   async createKnowledgeSource(
     req: CreateKnowledgeSourceRequest,
     options?: CallOptions
@@ -537,7 +540,10 @@ export class KnowledgeAssistantsClient {
     }
   }
 
-  /** Sync all non-index Knowledge Sources for a Knowledge Assistant (index sources do not require sync) */
+  /**
+   * Re-runs ingestion for the file-based Knowledge Sources of a Knowledge Assistant
+   * (sources with source_type "files" or "file_table"). Index sources do not require a sync.
+   */
   async syncKnowledgeSources(
     req: SyncKnowledgeSourcesRequest,
     options?: CallOptions
@@ -659,7 +665,7 @@ export class KnowledgeAssistantsClient {
     return resp;
   }
 
-  /** Updates a Knowledge Source. */
+  /** Updates a Knowledge Source. Only the fields listed in `update_mask` are changed. */
   async updateKnowledgeSource(
     req: UpdateKnowledgeSourceRequest,
     options?: CallOptions

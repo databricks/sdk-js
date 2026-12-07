@@ -2395,7 +2395,7 @@ export const marshalDatabaseCredentialSchema: z.ZodType = z
     token: z.string().optional(),
     expirationTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2411,7 +2411,7 @@ export const marshalDatabaseInstanceSchema: z.ZodType = z
     readWriteDns: z.string().optional(),
     creationTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     state: z.string().optional(),
     pgVersion: z.string().optional(),
@@ -2478,7 +2478,7 @@ export const marshalDatabaseInstanceRefSchema: z.ZodType = z
     effectiveLsn: z.string().optional(),
     branchTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2593,7 +2593,7 @@ export const marshalDeltaTableSyncInfoSchema: z.ZodType = z
     deltaCommitVersion: z.bigint().optional(),
     deltaCommitTimestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2831,7 +2831,7 @@ export const marshalSyncedTableContinuousUpdateStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     timestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     initialPipelineSyncProgress: z
       .lazy(() => marshalSyncedTablePipelineProgressSchema)
@@ -2848,7 +2848,7 @@ export const marshalSyncedTableFailedStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     timestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2878,11 +2878,11 @@ export const marshalSyncedTablePositionSchema: z.ZodType = z
   .object({
     syncStartTimestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     syncEndTimestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     sourceSyncInfo: z
       .discriminatedUnion('$case', [
@@ -3007,7 +3007,7 @@ export const marshalSyncedTableTriggeredUpdateStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     timestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     triggeredUpdateProgress: z
       .lazy(() => marshalSyncedTablePipelineProgressSchema)
@@ -3278,6 +3278,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts CreateDatabaseCatalogRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

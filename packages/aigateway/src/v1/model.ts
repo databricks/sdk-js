@@ -2001,7 +2001,7 @@ export interface UpdateModelProviderServiceRequest {
    * Fields to update. Use `config` to replace the configuration's supported
    * fields. The replacement must include every required field. Omitted optional
    * fields in the published schema are cleared, except for the authentication
-   * binding described below. To preserve sibling fields, use granular paths:
+   * binding behavior described below. To preserve sibling fields, use granular paths:
    * `comment`; `config.provider` to replace the active provider-specific value
    * (for example, `config.openai`; the mask path remains `config.provider`);
    * `config.allow_all_targets`, `config.targets`, `config.forward_headers`,
@@ -4246,12 +4246,12 @@ export const marshalMcpServiceSchema: z.ZodType = z
     metastoreId: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.string().optional(),
     comment: z.string().optional(),
@@ -4337,12 +4337,12 @@ export const marshalModelProviderServiceSchema: z.ZodType = z
     metastoreId: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.string().optional(),
     comment: z.string().optional(),
@@ -4984,12 +4984,12 @@ export const marshalModelServiceSchema: z.ZodType = z
     metastoreId: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.string().optional(),
     comment: z.string().optional(),
@@ -5173,15 +5173,15 @@ export const marshalSkillSchema: z.ZodType = z
       .optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     finalizeTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.string().optional(),
     updatedBy: z.string().optional(),
@@ -5747,6 +5747,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts CreateMcpServiceRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -261,7 +261,10 @@ export interface ExtractMemoriesRequest {
   sessionStore?: string | undefined;
   /** Identifier of the session whose transcript is distilled into memories. */
   sessionId?: string | undefined;
-  /** Instructions steering what is extracted from the session. */
+  /**
+   * Instructions steering what is extracted from the session. The value can be at most 10,000
+   * characters long.
+   */
   instructions?: string | undefined;
   /**
    * When true, extract and return the entries without writing them to the memory store. Defaults
@@ -413,9 +416,9 @@ export interface ListManagedMemoryEntriesRequest {
   /** Optional path prefix used to restrict entries within the actor partition. */
   pathPrefix?: string | undefined;
   /**
-   * Deprecated: the service will ignore this filter. Until then, when set, only entries with
-   * this exact `session_id` are returned, and omitted-session (cross-session) entries
-   * are not included. Ignored when path is set.
+   * Deprecated: ignored where the service ignores `session_id`. Otherwise, when set, only entries
+   * with this exact `session_id` are returned, and omitted-session (cross-session) entries are not
+   * included. Ignored when path is set.
    */
   sessionId?: string | undefined;
   /** Controls whether each returned entry includes memory content. Defaults to `FULL`. */
@@ -538,7 +541,7 @@ export interface ListSessionsRequest {
   /** Token returned by a previous list request. */
   pageToken?: string | undefined;
   /**
-   * Filter expression. Supported fields include `actor_id` and `metadata`; for example,
+   * Filter expression. The only supported expression is `actor_id` equality; for example,
    * `actor_id = "support-customer-123"`.
    */
   filter?: string | undefined;
@@ -578,14 +581,14 @@ export interface ManagedMemoryEntry {
   /** Customer-provided identifier for the actor whose memory this entry represents. */
   actorId?: string | undefined;
   /**
-   * Deprecated: memory entries will be identified by `(actor_id, path)`, and the service will
-   * ignore this field on writes and omit it from responses. Until then, an omitted value means the
+   * Deprecated: memory entries are identified by `(actor_id, path)`. Where the service ignores this
+   * field, writes store no session and responses omit it. Otherwise, an omitted value means the
    * entry applies across the actor's sessions.
    */
   sessionId?: string | undefined;
   /**
-   * Absolute, case-sensitive path identifying the entry within its actor and, until the
-   * deprecated `session_id` is ignored, its optional session.
+   * Absolute, case-sensitive path identifying the entry within its actor and, where the deprecated
+   * `session_id` is not ignored, its optional session.
    * Paths must begin with `/` and must not contain empty, `.` or `..` segments.
    */
   path?: string | undefined;
@@ -669,7 +672,7 @@ export interface PopSessionItemRequest {
 
 /** Response containing the popped item. */
 export interface PopSessionItemResponse {
-  /** Removed item, if any. */
+  /** Removed item, if any. Unset when the session has no items. */
   item?: SessionItem | undefined;
 }
 
@@ -727,9 +730,9 @@ export interface SearchManagedMemoryEntriesRequest {
    */
   pageToken?: string | undefined;
   /**
-   * Deprecated: the service will ignore this filter. Until then, when set, only entries with
-   * this exact `session_id` are searched, and omitted-session (cross-session) entries
-   * are not included.
+   * Deprecated: ignored where the service ignores `session_id`. Otherwise, when set, only entries
+   * with this exact `session_id` are searched, and omitted-session (cross-session) entries are not
+   * included.
    */
   sessionId?: string | undefined;
   /**
@@ -761,7 +764,10 @@ export interface SearchManagedMemoryEntriesResponse {
   results?: ManagedMemoryEntrySearchResult[] | undefined;
 }
 
-/** A durable logical interaction stored within a Session Store. */
+/**
+ * A durable interaction with an agent, stored as an ordered history of items in a session store.
+ * A session can be a root, a child of another session, or an independent fork.
+ */
 export interface Session {
   /**
    * Unique session ID. The service generates a UUID unless the caller supplies
@@ -896,7 +902,8 @@ export interface UpdateSessionRequest {
   session?: Session | undefined;
   /**
    * Fields to update. Only `metadata` is mutable; any other path returns
-   * `INVALID_PARAMETER_VALUE`.
+   * `INVALID_PARAMETER_VALUE`. The supplied `metadata` map replaces the session's labels; an
+   * empty map clears them.
    */
   updateMask?: FieldMask<Session> | undefined;
 }
@@ -2562,11 +2569,11 @@ export const marshalManagedMemoryEntrySchema: z.ZodType = z
     sourceType: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2604,11 +2611,11 @@ export const marshalManagedMemoryStoreSchema: z.ZodType = z
     description: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2724,15 +2731,15 @@ export const marshalSessionSchema: z.ZodType = z
     metadata: z.record(z.string(), z.string()).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     lastActivityTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     name: z.string().optional(),
   })
@@ -2754,7 +2761,7 @@ export const marshalSessionItemSchema: z.ZodType = z
     data: jsonValueSchema.optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2768,11 +2775,11 @@ export const marshalSessionStoreSchema: z.ZodType = z
     creatorUserId: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     description: z.string().optional(),
     metadata: z.record(z.string(), z.string()).optional(),
@@ -2981,6 +2988,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts AppendSessionItemsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

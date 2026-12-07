@@ -19,6 +19,8 @@ import {
 } from './utils';
 import pkgJson from '../../package.json' with {type: 'json'};
 import type {
+  CancelIssueDetectionRunRequest,
+  CancelIssueDetectionRunResponse,
   CreateExperimentRequest,
   CreateExperimentResponse,
   CreateIssueRequest,
@@ -28,6 +30,7 @@ import type {
   CreateRunResponse,
   DeleteExperimentRequest,
   DeleteExperimentResponse,
+  DeleteIssueRequest,
   DeleteLoggedModelRequest,
   DeleteLoggedModelResponse,
   DeleteLoggedModelTagRequest,
@@ -38,6 +41,8 @@ import type {
   DeleteRunsResponse,
   DeleteTagRequest,
   DeleteTagResponse,
+  DetectIssuesRequest,
+  DetectIssuesResponse,
   Experiment,
   FileInfo,
   FinalizeLoggedModelRequest,
@@ -46,6 +51,7 @@ import type {
   GetExperimentByNameResponse,
   GetExperimentRequest,
   GetExperimentResponse,
+  GetIssueDetectionRunRequest,
   GetIssueRequest,
   GetLoggedModelRequest,
   GetLoggedModelResponse,
@@ -53,6 +59,7 @@ import type {
   GetRunRequest,
   GetRunResponse,
   Issue,
+  IssueDetectionRun,
   ListArtifactsRequest,
   ListArtifactsResponse,
   ListExperimentsRequest,
@@ -101,6 +108,7 @@ import type {
   UpdateRunResponse,
 } from './model';
 import {
+  marshalCancelIssueDetectionRunRequestSchema,
   marshalCreateExperimentRequestSchema,
   marshalCreateLoggedModelRequestSchema,
   marshalCreateRunRequestSchema,
@@ -108,6 +116,7 @@ import {
   marshalDeleteRunRequestSchema,
   marshalDeleteRunsRequestSchema,
   marshalDeleteTagRequestSchema,
+  marshalDetectIssuesRequestSchema,
   marshalFinalizeLoggedModelRequestSchema,
   marshalIssueSchema,
   marshalLogBatchRequestSchema,
@@ -129,6 +138,7 @@ import {
   marshalSetTagRequestSchema,
   marshalUpdateExperimentRequestSchema,
   marshalUpdateRunRequestSchema,
+  unmarshalCancelIssueDetectionRunResponseSchema,
   unmarshalCreateExperimentResponseSchema,
   unmarshalCreateLoggedModelResponseSchema,
   unmarshalCreateRunResponseSchema,
@@ -138,12 +148,14 @@ import {
   unmarshalDeleteRunResponseSchema,
   unmarshalDeleteRunsResponseSchema,
   unmarshalDeleteTagResponseSchema,
+  unmarshalDetectIssuesResponseSchema,
   unmarshalFinalizeLoggedModelResponseSchema,
   unmarshalGetExperimentByNameResponseSchema,
   unmarshalGetExperimentResponseSchema,
   unmarshalGetLoggedModelResponseSchema,
   unmarshalGetMetricHistoryResponseSchema,
   unmarshalGetRunResponseSchema,
+  unmarshalIssueDetectionRunSchema,
   unmarshalIssueSchema,
   unmarshalListArtifactsResponseSchema,
   unmarshalListExperimentsResponseSchema,
@@ -200,6 +212,50 @@ export class ExperimentsClient {
     return this.config;
   }
 
+  /**
+   * Cancels an issue detection run that is running, whoever started
+   * it, and returns the run. The caller needs CAN_EDIT on the experiment. The
+   * run stops once its agent's session ends, which can take a moment; Issues
+   * it filed before then are kept. Cancelling a run that has already ended
+   * returns it unchanged.
+   */
+  async cancelIssueDetectionRun(
+    req: CancelIssueDetectionRunRequest,
+    options?: CallOptions
+  ): Promise<CancelIssueDetectionRunResponse> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.name)}/cancel`;
+    const body = marshalRequest(
+      req,
+      marshalCancelIssueDetectionRunRequestSchema
+    );
+    let resp: CancelIssueDetectionRunResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/json'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('POST', url, headers, callSignal, body);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(
+        respBody,
+        unmarshalCancelIssueDetectionRunResponseSchema
+      );
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
   /** Creates an issue in an experiment. */
   async createIssue(
     req: CreateIssueRequest,
@@ -248,6 +304,91 @@ export class ExperimentsClient {
     return resp;
   }
 
+  /**
+   * Deletes an issue. Fails if assessments on the experiment's Unity Catalog
+   * traces reference it, unless `force` is set to delete them too. An
+   * assessment written shortly before the request might not be found yet, so
+   * it is neither checked nor deleted.
+   */
+  async deleteIssue(
+    req: DeleteIssueRequest,
+    options?: CallOptions
+  ): Promise<void> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.name)}`;
+    const params = new URLSearchParams();
+    if (req.sqlWarehouseId !== undefined) {
+      params.append('sql_warehouse_id', req.sqlWarehouseId);
+    }
+    if (req.force !== undefined) {
+      params.append('force', String(req.force));
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('DELETE', fullUrl, headers, callSignal);
+      await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+    };
+    await executeCall(call, options, timeout);
+  }
+
+  /**
+   * Starts an issue detection run over the experiment's traces, and returns the
+   * run as soon as it starts, before its analysis finishes. A Genie Code agent
+   * analyzes the traces as the caller, which might take a long time. The run is
+   * a Jobs run, and files its findings as Issues. The caller needs CAN_EDIT on
+   * the experiment, which must store its traces in Unity Catalog; otherwise
+   * this fails with BAD_REQUEST. The caller also needs SELECT on the trace
+   * tables and MODIFY on the table that stores the traces' assessments, plus
+   * USE CATALOG and USE SCHEMA on their catalogs and schemas; otherwise this
+   * fails with PERMISSION_DENIED before any run starts. An experiment can have
+   * several runs at once.
+   * Retrying a request with the same `idempotency_token` returns the run the
+   * first request started.
+   */
+  async detectIssues(
+    req: DetectIssuesRequest,
+    options?: CallOptions
+  ): Promise<DetectIssuesResponse> {
+    if (req.parent === undefined) {
+      throw new Error('path parameter "parent" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.parent)}/issues:detect`;
+    const body = marshalRequest(req, marshalDetectIssuesRequestSchema);
+    let resp: DetectIssuesResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/json'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('POST', url, headers, callSignal, body);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalDetectIssuesResponseSchema);
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
   /** Gets an issue. */
   async getIssue(req: GetIssueRequest, options?: CallOptions): Promise<Issue> {
     if (req.name === undefined) {
@@ -268,6 +409,40 @@ export class ExperimentsClient {
         logger: this.logger,
       });
       resp = parseResponse(respBody, unmarshalIssueSchema);
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  /**
+   * Gets an issue detection run, which anyone who can read the experiment can
+   * see, whoever started it.
+   */
+  async getIssueDetectionRun(
+    req: GetIssueDetectionRunRequest,
+    options?: CallOptions
+  ): Promise<IssueDetectionRun> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.name)}`;
+    let resp: IssueDetectionRun | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('GET', url, headers, callSignal);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalIssueDetectionRunSchema);
     };
     await executeCall(call, options, timeout);
     if (resp === undefined) {

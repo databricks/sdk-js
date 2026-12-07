@@ -86,7 +86,10 @@ export interface AdminTokenInfo {
   workspaceId?: bigint | undefined;
   /** Approximate timestamp for the day the token was last used. Accurate up to 1 day. */
   lastUsedDay?: bigint | undefined;
-  /** Scope of the token was created with, if applicable. */
+  /**
+   * Scopes the user declared for the token, if applicable. Empty when autoscoping reduced the
+   * token's access; `effective_scopes` holds the scopes the server enforces.
+   */
   scopes?: string[] | undefined;
   /** Output only. The autoscope state of this token. */
   autoscopeState?: AutoscopeState | undefined;
@@ -94,6 +97,22 @@ export interface AdminTokenInfo {
   inferredScopes?: string[] | undefined;
   /** Output only. Scopes inferred from offline backfill processing. */
   backfillScopes?: string[] | undefined;
+  /**
+   * Output only. Scopes the server enforces for this token. Equal to `scopes` unless autoscoping
+   * has reduced the token's access, in which case `scopes` keeps what the user declared and this
+   * field holds the reduced set.
+   */
+  effectiveScopes?: string[] | undefined;
+  /**
+   * Output only. Set only in the CreateOnBehalfOfToken and UpdateToken responses, where it echoes
+   * the request's `disable_autoscoping` so a declarative client reads back exactly what it sent.
+   * GetToken, ListTokens and the account token report leave it unset and report `autoscope_state`
+   * instead: a token created with scopes and `disable_autoscoping` true is
+   * `AUTOSCOPE_STATE_USER_SELECTED`, so a value derived from the state would contradict the input.
+   * To change it, use the `disable_autoscoping` request field of UpdateToken; it is not accepted
+   * in `update_mask`.
+   */
+  disableAutoscoping?: boolean | undefined;
 }
 
 /** Configuration details for creating on-behalf tokens. */
@@ -107,10 +126,19 @@ export interface CreateOnBehalfOfTokenRequest {
   /** Optional scopes of the token. */
   scopes?: string[] | undefined;
   /**
-   * Whether to enable autoscoping for this token. `disable_autoscoping` supersedes this field and
-   * is the one read when both are set.
+   * Deprecated: use `disable_autoscoping` instead. True enables autoscoping for this token (the
+   * inverse of `disable_autoscoping`). When both are set, `disable_autoscoping` is the one read.
    */
   autoscopeEnabled?: boolean | undefined;
+  /**
+   * Whether to opt this token out of autoscoping. When false, the token collects inferred API
+   * path scopes as it is used; when unset, the workspace default applies. Setting `scopes` also
+   * disables autoscoping, whatever this field's value. When `autoscope_enabled` is also set,
+   * this field wins. Applies only in workspaces with the PAT autoscoping preview enabled and to
+   * tokens whose lifetime is at least the scope-collection period; otherwise the field is ignored
+   * and the token is not autoscoped.
+   */
+  disableAutoscoping?: boolean | undefined;
 }
 
 /** An on-behalf token was successfully created for the service principal. */
@@ -176,6 +204,16 @@ export interface UpdateTokenRequest {
   token?: AdminTokenInfo | undefined;
   /** A list of field name under token, For example, {"update_mask": "comment,scopes"} */
   updateMask?: FieldMask<AdminTokenInfo> | undefined;
+  /**
+   * Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+   * workspace; otherwise the request fails with `PERMISSION_DENIED`. This field is not part of
+   * `token` or `update_mask`.  True
+   * stops autoscoping; if `scopes` is also updated, the token keeps those scopes. True without
+   * `scopes` is rejected for a token whose scopes autoscoping already reduced. False is
+   * accepted but can't turn autoscoping back on, so it is rejected for a token whose autoscoping
+   * is disabled unless `scopes` is also updated. Setting `scopes` disables autoscoping on its own.
+   */
+  disableAutoscoping?: boolean | undefined;
 }
 
 export const unmarshalAdminTokenInfoSchema: z.ZodType<AdminTokenInfo> = z
@@ -238,6 +276,14 @@ export const unmarshalAdminTokenInfoSchema: z.ZodType<AdminTokenInfo> = z
       .array(z.string())
       .nullish()
       .transform(v => v ?? undefined),
+    effective_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    disable_autoscoping: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tokenId: d.token_id,
@@ -253,6 +299,8 @@ export const unmarshalAdminTokenInfoSchema: z.ZodType<AdminTokenInfo> = z
     autoscopeState: d.autoscope_state,
     inferredScopes: d.inferred_scopes,
     backfillScopes: d.backfill_scopes,
+    effectiveScopes: d.effective_scopes,
+    disableAutoscoping: d.disable_autoscoping,
   }));
 
 export const unmarshalCreateOnBehalfOfTokenRequestSchema: z.ZodType<CreateOnBehalfOfTokenRequest> =
@@ -279,6 +327,10 @@ export const unmarshalCreateOnBehalfOfTokenRequestSchema: z.ZodType<CreateOnBeha
         .boolean()
         .nullish()
         .transform(v => v ?? undefined),
+      disable_autoscoping: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       applicationId: d.application_id,
@@ -286,6 +338,7 @@ export const unmarshalCreateOnBehalfOfTokenRequestSchema: z.ZodType<CreateOnBeha
       comment: d.comment,
       scopes: d.scopes,
       autoscopeEnabled: d.autoscope_enabled,
+      disableAutoscoping: d.disable_autoscoping,
     }));
 
 export const unmarshalCreateOnBehalfOfTokenResponseSchema: z.ZodType<CreateOnBehalfOfTokenResponse> =
@@ -385,10 +438,15 @@ export const unmarshalUpdateTokenRequestSchema: z.ZodType<UpdateTokenRequest> =
         )
         .nullish()
         .transform(v => v ?? undefined),
+      disable_autoscoping: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       token: d.token,
       updateMask: d.update_mask,
+      disableAutoscoping: d.disable_autoscoping,
     }));
 
 export const marshalAdminTokenInfoSchema: z.ZodType = z
@@ -406,6 +464,8 @@ export const marshalAdminTokenInfoSchema: z.ZodType = z
     autoscopeState: z.string().optional(),
     inferredScopes: z.array(z.string()).optional(),
     backfillScopes: z.array(z.string()).optional(),
+    effectiveScopes: z.array(z.string()).optional(),
+    disableAutoscoping: z.boolean().optional(),
   })
   .transform(d => ({
     token_id: d.tokenId,
@@ -421,6 +481,8 @@ export const marshalAdminTokenInfoSchema: z.ZodType = z
     autoscope_state: d.autoscopeState,
     inferred_scopes: d.inferredScopes,
     backfill_scopes: d.backfillScopes,
+    effective_scopes: d.effectiveScopes,
+    disable_autoscoping: d.disableAutoscoping,
   }));
 
 export const marshalCreateOnBehalfOfTokenRequestSchema: z.ZodType = z
@@ -430,6 +492,7 @@ export const marshalCreateOnBehalfOfTokenRequestSchema: z.ZodType = z
     comment: z.string().optional(),
     scopes: z.array(z.string()).optional(),
     autoscopeEnabled: z.boolean().optional(),
+    disableAutoscoping: z.boolean().optional(),
   })
   .transform(d => ({
     application_id: d.applicationId,
@@ -437,6 +500,7 @@ export const marshalCreateOnBehalfOfTokenRequestSchema: z.ZodType = z
     comment: d.comment,
     scopes: d.scopes,
     autoscope_enabled: d.autoscopeEnabled,
+    disable_autoscoping: d.disableAutoscoping,
   }));
 
 export const marshalCreateOnBehalfOfTokenResponseSchema: z.ZodType = z
@@ -500,10 +564,12 @@ export const marshalUpdateTokenRequestSchema: z.ZodType = z
       .any()
       .transform((m: FieldMask) => m.toString())
       .optional(),
+    disableAutoscoping: z.boolean().optional(),
   })
   .transform(d => ({
     token: d.token,
     update_mask: d.updateMask,
+    disable_autoscoping: d.disableAutoscoping,
   }));
 
 const adminTokenInfoFieldMaskSchema: FieldMaskSchema = {
@@ -513,6 +579,8 @@ const adminTokenInfoFieldMaskSchema: FieldMaskSchema = {
   createdById: {wire: 'created_by_id'},
   createdByUsername: {wire: 'created_by_username'},
   creationTime: {wire: 'creation_time'},
+  disableAutoscoping: {wire: 'disable_autoscoping'},
+  effectiveScopes: {wire: 'effective_scopes'},
   expiryTime: {wire: 'expiry_time'},
   inferredScopes: {wire: 'inferred_scopes'},
   lastUsedDay: {wire: 'last_used_day'},

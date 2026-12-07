@@ -2169,6 +2169,14 @@ export interface ComputeSpec {
    * configurations. If both fields are set, they must contain the same ID.
    */
   provisionedCapacityId?: string | undefined;
+  /**
+   * ID of the GPU Pool to use for this deployment. The pool must be accessible
+   * in the workspace and support the requested accelerator type. An invalid or
+   * inaccessible pool is rejected and the workload will not fall back to on-demand
+   * capacity.
+   * When omitted, the workspace's default capacity selection applies.
+   */
+  acceleratorPoolId?: string | undefined;
 }
 
 export interface ConditionTask {
@@ -5210,7 +5218,11 @@ export interface RunTask {
         /** Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task */
         dbtCloudTask: DbtCloudTask;
       }
-    | {$case: 'dbtPlatformTask'; dbtPlatformTask: DbtPlatformTask}
+    | {
+        $case: 'dbtPlatformTask';
+        /** The task triggers a dbt platform job when the `dbt_platform_task` field is present. */
+        dbtPlatformTask: DbtPlatformTask;
+      }
     | {
         $case: 'pythonOperatorTask';
         /** The task runs a Python operator task. */
@@ -5421,7 +5433,11 @@ export interface RunTaskSettings {
         /** Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task */
         dbtCloudTask: DbtCloudTask;
       }
-    | {$case: 'dbtPlatformTask'; dbtPlatformTask: DbtPlatformTask}
+    | {
+        $case: 'dbtPlatformTask';
+        /** The task triggers a dbt platform job when the `dbt_platform_task` field is present. */
+        dbtPlatformTask: DbtPlatformTask;
+      }
     | {
         $case: 'pythonOperatorTask';
         /** The task runs a Python operator task. */
@@ -5614,6 +5630,29 @@ export interface SqlConditionConfiguration {
    * explicitly — explicit `SQL_CONDITION_TRIGGER_MODE_UNSPECIFIED` is rejected at validation.
    */
   triggerMode?: SqlConditionTriggerMode | undefined;
+  /**
+   * A SQL file to evaluate as the trigger condition. The file is read at every evaluation, as the
+   * job's run-as identity, and must contain exactly one SQL statement.
+   * Exactly one of `sql_query_id` or `file` must be set.
+   */
+  file?: SqlConditionFile | undefined;
+}
+
+/** A SQL file used as a trigger condition. */
+export interface SqlConditionFile {
+  /**
+   * Absolute path of the SQL file in the workspace, for example
+   * `/Workspace/Users/someone@example.com/conditions/orders_ready.sql`. The path must start with
+   * `/Workspace/`.
+   */
+  path?: string | undefined;
+  /**
+   * Where the SQL file is stored. Only `WORKSPACE` is supported. When unset, `WORKSPACE` is used.
+   *
+   * * `WORKSPACE`: SQL file is located in the <Databricks> workspace.
+   * * `GIT`: Not supported for SQL conditions.
+   */
+  source?: Source | undefined;
 }
 
 /** SQL condition evaluation details captured at the time the run was triggered */
@@ -6256,7 +6295,11 @@ export interface TaskSettings {
         /** Task type for dbt cloud, deprecated in favor of the new name dbt_platform_task */
         dbtCloudTask: DbtCloudTask;
       }
-    | {$case: 'dbtPlatformTask'; dbtPlatformTask: DbtPlatformTask}
+    | {
+        $case: 'dbtPlatformTask';
+        /** The task triggers a dbt platform job when the `dbt_platform_task` field is present. */
+        dbtPlatformTask: DbtPlatformTask;
+      }
     | {
         $case: 'pythonOperatorTask';
         /** The task runs a Python operator task. */
@@ -7851,11 +7894,16 @@ export const unmarshalComputeSpecSchema: z.ZodType<ComputeSpec> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    accelerator_pool_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     acceleratorType: d.accelerator_type,
     acceleratorCount: d.accelerator_count,
     provisionedCapacityId: d.provisioned_capacity_id,
+    acceleratorPoolId: d.accelerator_pool_id,
   }));
 
 export const unmarshalConditionTaskSchema: z.ZodType<ConditionTask> = z
@@ -12905,12 +12953,33 @@ export const unmarshalSqlConditionConfigurationSchema: z.ZodType<SqlConditionCon
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      file: z
+        .lazy(() => unmarshalSqlConditionFileSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       sqlQueryId: d.sql_query_id,
       warehouseId: d.warehouse_id,
       triggerMode: d.trigger_mode,
+      file: d.file,
     }));
+
+export const unmarshalSqlConditionFileSchema: z.ZodType<SqlConditionFile> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    source: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
+    source: d.source,
+  }));
 
 export const unmarshalSqlConditionRunInfoDetailsSchema: z.ZodType<SqlConditionRunInfoDetails> =
   z
@@ -15167,7 +15236,7 @@ export const marshalCompletedJobSchema: z.ZodType = z
     terminationCode: z.string().optional(),
     completionTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -15203,11 +15272,13 @@ export const marshalComputeSpecSchema: z.ZodType = z
     acceleratorType: z.string().optional(),
     acceleratorCount: z.number().int().optional(),
     provisionedCapacityId: z.string().optional(),
+    acceleratorPoolId: z.string().optional(),
   })
   .transform(d => ({
     accelerator_type: d.acceleratorType,
     accelerator_count: d.acceleratorCount,
     provisioned_capacity_id: d.provisionedCapacityId,
+    accelerator_pool_id: d.acceleratorPoolId,
   }));
 
 export const marshalConditionTaskSchema: z.ZodType = z
@@ -16211,7 +16282,7 @@ export const marshalJobCompletionTriggerState_MonitoredJobStateSchema: z.ZodType
       jobId: z.string().optional(),
       lastSeenCompletionTime: z
         .any()
-        .transform((d: Temporal.Instant) => d.toString())
+        .transform((d: Temporal.Instant) => timestampToWire(d))
         .optional(),
       lastSeenRunId: z.string().optional(),
       hasSeenCompletion: z.boolean().optional(),
@@ -18099,11 +18170,23 @@ export const marshalSqlConditionConfigurationSchema: z.ZodType = z
     sqlQueryId: z.string().optional(),
     warehouseId: z.string().optional(),
     triggerMode: z.string().optional(),
+    file: z.lazy(() => marshalSqlConditionFileSchema).optional(),
   })
   .transform(d => ({
     sql_query_id: d.sqlQueryId,
     warehouse_id: d.warehouseId,
     trigger_mode: d.triggerMode,
+    file: d.file,
+  }));
+
+export const marshalSqlConditionFileSchema: z.ZodType = z
+  .object({
+    path: z.string().optional(),
+    source: z.string().optional(),
+  })
+  .transform(d => ({
+    path: d.path,
+    source: d.source,
   }));
 
 export const marshalSqlConditionRunInfoDetailsSchema: z.ZodType = z
@@ -19180,6 +19263,21 @@ function durationToWire(d: Temporal.Duration): string {
       );
   }
   return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts AccessControlRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -21330,6 +21428,17 @@ export const SqlConditionConfiguration = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): SqlConditionConfiguration =>
     unmarshalSqlConditionConfigurationSchema.parse(parseJson(json)),
+};
+
+/** Converts SqlConditionFile messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SqlConditionFile = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SqlConditionFile): string =>
+    jsonBigint.stringify(marshalSqlConditionFileSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SqlConditionFile =>
+    unmarshalSqlConditionFileSchema.parse(parseJson(json)),
 };
 
 /** Converts SqlConditionRunInfoDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -1,6 +1,11 @@
 # Version changelog
 
 
+## Release v0.0.7 (2026-12-07)
+
+### Bug Fixes
+* Releases v0.0.6 and later percent-encode path parameters, so a `?`, `#`, `%`, `\`, tab, line feed, or trailing space in a value reaches the server instead of changing the request URL.
+
 ## Release v0.0.6 (2026-12-03)
 
 ### Internal Changes

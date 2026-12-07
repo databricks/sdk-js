@@ -252,6 +252,7 @@ export {
   SparseCheckout,
   SqlAlertState,
   SqlConditionConfiguration,
+  SqlConditionFile,
   SqlConditionRunInfoDetails,
   SqlConditionState,
   SqlStatementQueryResult,

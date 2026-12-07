@@ -590,7 +590,7 @@ export type ErrorCode =
 /** The scanner that produced a finding. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ScanFindingScannerType = {
-  /** Default value. Returned when the scanner that produced the finding is not recognized. */
+  /** Default value. Never returned: the scanner_type field is left unset instead. */
   SCAN_FINDING_SCANNER_TYPE_UNSPECIFIED:
     'SCAN_FINDING_SCANNER_TYPE_UNSPECIFIED',
   /** The finding was produced by the Semgrep static analysis scanner. */
@@ -603,7 +603,7 @@ export type ScanFindingScannerType =
 /** Severity of a scan finding, as reported by the scanner. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ScanFindingSeverity = {
-  /** Default value. Returned when the scanner did not report a recognized severity. */
+  /** Default value. Never returned: the severity field is left unset instead. */
   SCAN_FINDING_SEVERITY_UNSPECIFIED: 'SCAN_FINDING_SEVERITY_UNSPECIFIED',
   /** Informational finding that does not indicate a likely vulnerability. */
   SCAN_FINDING_SEVERITY_INFO: 'SCAN_FINDING_SEVERITY_INFO',
@@ -1156,8 +1156,8 @@ export interface AppDeployment {
   /** Deploy-time health check for the app. Verifies the app is responding to HTTP requests before considering the deployment successful. */
   healthCheck?: AppHealthCheck | undefined;
   /**
-   * The security scan outcome for this deployment. UNSPECIFIED means no scan result has been
-   * recorded: the scan may still be in flight, or it ended without recording one, so don't wait
+   * The security scan outcome for this deployment. Unset means no scan result has been recorded:
+   * the scan may still be in flight, or it ended without recording one, so don't wait
    * indefinitely for it to change. The other values are terminal.
    */
   scanStatus?: AppDeploymentScanStatus | undefined;
@@ -1207,9 +1207,12 @@ export interface AppDeploymentScanFinding {
   line?: number | undefined;
   /** A human-readable description of the finding. */
   message?: string | undefined;
-  /** The severity reported by the scanner. */
+  /**
+   * The severity reported by the scanner. Unset when the scanner did not report a recognized
+   * severity.
+   */
   severity?: ScanFindingSeverity | undefined;
-  /** The scanner that produced the finding. */
+  /** The scanner that produced the finding. Unset when the scanner is not recognized. */
   scannerType?: ScanFindingScannerType | undefined;
 }
 
@@ -3969,12 +3972,12 @@ export const marshalAppSchema: z.ZodType = z
     activeDeployment: z.lazy(() => marshalAppDeploymentSchema).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     creator: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updater: z.string().optional(),
     pendingDeployment: z.lazy(() => marshalAppDeploymentSchema).optional(),
@@ -4075,12 +4078,12 @@ export const marshalAppDeploymentSchema: z.ZodType = z
     status: z.lazy(() => marshalAppDeploymentStatusSchema).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     creator: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     command: z.array(z.string()).optional(),
     envVars: z.array(z.lazy(() => marshalEnvVarSchema)).optional(),
@@ -4925,12 +4928,12 @@ export const marshalSpaceSchema: z.ZodType = z
     id: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     creator: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updater: z.string().optional(),
     resources: z.array(z.lazy(() => marshalAppResourceSchema)).optional(),
@@ -5353,6 +5356,21 @@ function durationToWire(d: Temporal.Duration): string {
       );
   }
   return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts ApiError messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

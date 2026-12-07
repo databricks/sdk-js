@@ -571,7 +571,7 @@ export interface EndpointScalingInfo {
   /**
    * Estimated time at which the in-progress scaling change will complete. The estimate may
    * change as the scaling change progresses. Unset when no scaling change is in progress,
-   * when no estimate is available, or when the change is delayed (see `delayed_reason`).
+   * when no current estimate is available, or when the change is delayed (see `delayed_reason`).
    */
   estimatedCompletionTime?: Temporal.Instant | undefined;
   /**
@@ -2125,11 +2125,11 @@ export const marshalEndpointSchema: z.ZodType = z
     creator: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     endpointType: z.string().optional(),
     lastUpdatedUser: z.string().optional(),
@@ -2173,14 +2173,14 @@ export const marshalEndpointScalingInfoSchema: z.ZodType = z
     requestedTargetQps: z.bigint().optional(),
     estimatedCompletionTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     phase: z.string().optional(),
     indexInitializationPercentage: z.number().int().optional(),
     delayedReason: z.string().optional(),
     targetQpsChangeAllowedAfterTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -2621,6 +2621,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts ColumnInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

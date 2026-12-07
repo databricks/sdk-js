@@ -1343,7 +1343,10 @@ export interface CdfConfig {
    * The service principal (application id) whose identity authorizes this
    * change data feed's ongoing writes to Unity Catalog. When unset, writes are
    * authorized as the creating identity. Changing it requires a new CdfConfig,
-   * which writes to new Delta tables.
+   * which writes to new Delta tables. Create rejects this field unless run-as
+   * is enabled for Lakebase CDF in the workspace, and rejects the caller's own
+   * identity. The caller also needs the Service Principal User role on the
+   * service principal.
    */
   servicePrincipal?: string | undefined;
 }
@@ -1369,15 +1372,24 @@ export interface CdfStatus {
   name?: string | undefined;
   /** The Postgres table being replicated. */
   postgresTable?: string | undefined;
-  /** The Unity Catalog table receiving replicated data. */
+  /**
+   * The Unity Catalog table receiving replicated data. Omitted when no Unity
+   * Catalog mapping is available to the caller.
+   */
   ucTable?: string | undefined;
   /** The current replication state of this table. */
   state?: CdfState | undefined;
   /** The high-watermark Log Sequence Number (LSN) committed to Delta Lake. */
   committedLsn?: string | undefined;
-  /** The last time changes for this table were written to Delta Lake. */
+  /**
+   * The last time changes for this table were written to Delta Lake. Omitted
+   * until the table has a recorded write.
+   */
   lastSyncTime?: Temporal.Instant | undefined;
-  /** When replication for this table was first established. */
+  /**
+   * When replication for this table was first established. Omitted when no
+   * Unity Catalog mapping is available to the caller.
+   */
   createTime?: Temporal.Instant | undefined;
   /**
    * Human-readable detail for the current state (e.g. the skip/error reason).
@@ -2384,7 +2396,10 @@ export interface ListCdfConfigsRequest {
    * Format: projects/{project}/branches/{branch}/databases/{database}
    */
   parent?: string | undefined;
-  /** Maximum number of CdfConfigs to return. */
+  /**
+   * Maximum number of CdfConfigs to return. Defaults to 50 when unset or zero,
+   * and larger values are capped at 50. Negative values are rejected.
+   */
   pageSize?: number | undefined;
   /**
    * Pagination token returned by a previous ListCdfConfigs call. Empty on the
@@ -2414,7 +2429,11 @@ export interface ListCdfStatusesRequest {
    * Format: projects/{project}/branches/{branch}/databases/{database}/cdf-configs/{cdf_config}
    */
   parent?: string | undefined;
-  /** Maximum number of CdfStatuses to return. */
+  /**
+   * Maximum number of CdfStatuses to return. Defaults to 100 when unset or zero,
+   * and larger values are capped at the server's maximum page size. Negative
+   * values are rejected.
+   */
   pageSize?: number | undefined;
   /**
    * Pagination token returned by a previous ListCdfStatuses call. Empty on the
@@ -7336,15 +7355,15 @@ export const marshalAssessmentSchema: z.ZodType = z
     checks: z.array(z.lazy(() => marshalAssessmentCheckSchema)).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     completeTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     expireTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -7405,11 +7424,11 @@ export const marshalBranchSchema: z.ZodType = z
     parent: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     spec: z.lazy(() => marshalBranchSpecSchema).optional(),
     status: z.lazy(() => marshalBranchStatusSchema).optional(),
@@ -7434,14 +7453,16 @@ export const marshalBranchSpecSchema: z.ZodType = z
     sourceBranchLsn: z.string().optional(),
     sourceBranchTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     isProtected: z.boolean().optional(),
     expiration: z
       .discriminatedUnion('$case', [
         z.object({
           $case: z.literal('expireTime'),
-          expireTime: z.any().transform((d: Temporal.Instant) => d.toString()),
+          expireTime: z
+            .any()
+            .transform((d: Temporal.Instant) => timestampToWire(d)),
         }),
         z.object({
           $case: z.literal('ttl'),
@@ -7473,7 +7494,7 @@ export const marshalBranchStatusSchema: z.ZodType = z
     sourceBranchLsn: z.string().optional(),
     sourceBranchTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     default: z.boolean().optional(),
     isProtected: z.boolean().optional(),
@@ -7481,21 +7502,21 @@ export const marshalBranchStatusSchema: z.ZodType = z
     pendingState: z.string().optional(),
     stateChangeTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     logicalSizeBytes: z.bigint().optional(),
     expireTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     branchId: z.string().optional(),
     deleteTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     purgeTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     sourceSnapshot: z.string().optional(),
   })
@@ -7524,11 +7545,11 @@ export const marshalCatalogSchema: z.ZodType = z
     status: z.lazy(() => marshalCatalog_CatalogStatusSchema).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     catalogId: z.string().optional(),
   })
@@ -7577,7 +7598,7 @@ export const marshalCdfConfigSchema: z.ZodType = z
     schema: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     cdfConfigId: z.string().optional(),
     postgresSchema: z.string().optional(),
@@ -7604,11 +7625,11 @@ export const marshalCdfStatusSchema: z.ZodType = z
     committedLsn: z.string().optional(),
     lastSyncTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     statusDetail: z.string().optional(),
   })
@@ -7767,11 +7788,11 @@ export const marshalDataApiSchema: z.ZodType = z
     parent: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     spec: z.lazy(() => marshalDataApi_DataApiSpecSchema).optional(),
     status: z.lazy(() => marshalDataApi_DataApiStatusSchema).optional(),
@@ -7853,11 +7874,11 @@ export const marshalDatabaseSchema: z.ZodType = z
     parent: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     spec: z.lazy(() => marshalDatabase_DatabaseSpecSchema).optional(),
     status: z.lazy(() => marshalDatabase_DatabaseStatusSchema).optional(),
@@ -7902,7 +7923,7 @@ export const marshalDatabaseCredentialSchema: z.ZodType = z
     token: z.string().optional(),
     expireTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -8033,7 +8054,7 @@ export const marshalDeltaTableSyncInfoSchema: z.ZodType = z
     deltaCommitVersion: z.bigint().optional(),
     deltaCommitTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -8048,11 +8069,11 @@ export const marshalEndpointSchema: z.ZodType = z
     parent: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     spec: z.lazy(() => marshalEndpointSpecSchema).optional(),
     status: z.lazy(() => marshalEndpointStatusSchema).optional(),
@@ -8158,7 +8179,7 @@ export const marshalEndpointStatusSchema: z.ZodType = z
     hosts: z.lazy(() => marshalEndpointHostsSchema).optional(),
     lastActiveTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     autoscalingLimitMinCu: z.number().optional(),
     autoscalingLimitMaxCu: z.number().optional(),
@@ -8201,7 +8222,9 @@ export const marshalGenerateDatabaseCredentialRequestSchema: z.ZodType = z
         }),
         z.object({
           $case: z.literal('expireTime'),
-          expireTime: z.any().transform((d: Temporal.Instant) => d.toString()),
+          expireTime: z
+            .any()
+            .transform((d: Temporal.Instant) => timestampToWire(d)),
         }),
       ])
       .optional(),
@@ -8617,19 +8640,19 @@ export const marshalMigrationSchema: z.ZodType = z
     state: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     deleteTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     purgeTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     error: z.lazy(() => marshalMigrationErrorSchema).optional(),
     migrationType: z.string().optional(),
@@ -8716,11 +8739,11 @@ export const marshalProjectSchema: z.ZodType = z
     uid: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     spec: z.lazy(() => marshalProjectSpecSchema).optional(),
     status: z.lazy(() => marshalProjectStatusSchema).optional(),
@@ -8729,11 +8752,11 @@ export const marshalProjectSchema: z.ZodType = z
       .optional(),
     deleteTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     purgeTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     initialBranchSpec: z.lazy(() => marshalInitialBranchSpecSchema).optional(),
     projectId: z.string().optional(),
@@ -8835,7 +8858,7 @@ export const marshalProjectStatusSchema: z.ZodType = z
     syntheticStorageSizeBytes: z.bigint().optional(),
     computeLastActiveTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     budgetPolicyId: z.string().optional(),
     customTags: z.array(z.lazy(() => marshalProjectCustomTagSchema)).optional(),
@@ -8910,11 +8933,11 @@ export const marshalRoleSchema: z.ZodType = z
     parent: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     spec: z.lazy(() => marshalRole_RoleSpecSchema).optional(),
     status: z.lazy(() => marshalRole_RoleStatusSchema).optional(),
@@ -9023,7 +9046,7 @@ export const marshalSnapshotSchema: z.ZodType = z
     uid: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     spec: z.lazy(() => marshalSnapshotSpecSchema).optional(),
     status: z.lazy(() => marshalSnapshotStatusSchema).optional(),
@@ -9066,7 +9089,7 @@ export const marshalSnapshotSpecSchema: z.ZodType = z
           $case: z.literal('sourceBranchTime'),
           sourceBranchTime: z
             .any()
-            .transform((d: Temporal.Instant) => d.toString()),
+            .transform((d: Temporal.Instant) => timestampToWire(d)),
         }),
       ])
       .optional(),
@@ -9074,7 +9097,9 @@ export const marshalSnapshotSpecSchema: z.ZodType = z
       .discriminatedUnion('$case', [
         z.object({
           $case: z.literal('expireTime'),
-          expireTime: z.any().transform((d: Temporal.Instant) => d.toString()),
+          expireTime: z
+            .any()
+            .transform((d: Temporal.Instant) => timestampToWire(d)),
         }),
         z.object({
           $case: z.literal('ttl'),
@@ -9108,7 +9133,9 @@ export const marshalSnapshotStatusSchema: z.ZodType = z
       .discriminatedUnion('$case', [
         z.object({
           $case: z.literal('expireTime'),
-          expireTime: z.any().transform((d: Temporal.Instant) => d.toString()),
+          expireTime: z
+            .any()
+            .transform((d: Temporal.Instant) => timestampToWire(d)),
         }),
         z.object({$case: z.literal('noExpiry'), noExpiry: z.boolean()}),
       ])
@@ -9152,7 +9179,7 @@ export const marshalSyncedTableSchema: z.ZodType = z
     status: z.lazy(() => marshalSyncedTable_SyncedTableStatusSchema).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     syncedTableId: z.string().optional(),
   })
@@ -9244,7 +9271,7 @@ export const marshalSyncedTable_SyncedTableStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     lastSyncTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     pipelineId: z.string().optional(),
     unityCatalogProvisioningState: z.string().optional(),
@@ -9287,11 +9314,11 @@ export const marshalSyncedTablePositionSchema: z.ZodType = z
   .object({
     syncStartTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     syncEndTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     sourceSyncInfo: z
       .discriminatedUnion('$case', [
@@ -9869,6 +9896,21 @@ function durationToWire(d: Temporal.Duration): string {
       );
   }
   return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts AcknowledgeAssessmentWarningsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -978,7 +978,7 @@ export const marshalCreateServicePrincipalSecretResponseSchema: z.ZodType = z
     status: z.string().optional(),
     expireTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     scopes: z.array(z.string()).optional(),
   })
@@ -1047,11 +1047,11 @@ export const marshalFederationPolicySchema: z.ZodType = z
       .optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     uid: z.string().optional(),
     servicePrincipalId: z.bigint().optional(),
@@ -1186,7 +1186,7 @@ export const marshalServicePrincipalSecretSchema: z.ZodType = z
     status: z.string().optional(),
     expireTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     scopes: z.array(z.string()).optional(),
   })
@@ -1343,6 +1343,21 @@ function durationToWire(d: Temporal.Duration): string {
       );
   }
   return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts CreateAccountFederationPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

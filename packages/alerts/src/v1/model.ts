@@ -895,7 +895,7 @@ export const marshalAlertSchema: z.ZodType = z
     lifecycleState: z.string().optional(),
     triggerTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     customBody: z.string().optional(),
     customSubject: z.string().optional(),
@@ -904,11 +904,11 @@ export const marshalAlertSchema: z.ZodType = z
     parentPath: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     notifyOnOk: z.boolean().optional(),
   })
@@ -1068,7 +1068,7 @@ export const marshalListAlertsResponseAlertSchema: z.ZodType = z
     lifecycleState: z.string().optional(),
     triggerTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     customBody: z.string().optional(),
     customSubject: z.string().optional(),
@@ -1076,11 +1076,11 @@ export const marshalListAlertsResponseAlertSchema: z.ZodType = z
     ownerUserName: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     notifyOnOk: z.boolean().optional(),
   })
@@ -1217,6 +1217,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts Alert messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

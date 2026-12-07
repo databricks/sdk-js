@@ -213,7 +213,11 @@ export class CleanRoomsClient {
     return resp;
   }
 
-  /** Submit an asset review */
+  /**
+   * Submit a review of the latest asset version on behalf of the caller's collaborator.
+   * The caller must have the MODIFY CLEAN ROOM privilege. The review etag must match the latest
+   * version; reviews of earlier versions are rejected.
+   */
   async createCleanRoomAssetReview(
     req: CreateCleanRoomAssetReviewRequest,
     options?: CallOptions
@@ -254,7 +258,11 @@ export class CleanRoomsClient {
     return resp;
   }
 
-  /** Create an auto-approval rule */
+  /**
+   * Create an auto-approval rule owned by the caller's collaborator.
+   * The caller must own the clean room or have the MANAGE privilege.
+   * Auto-approval rules are not supported in packaged clean rooms.
+   */
   async createCleanRoomAutoApprovalRule(
     req: CreateCleanRoomAutoApprovalRuleRequest,
     options?: CallOptions
@@ -399,7 +407,10 @@ export class CleanRoomsClient {
     return resp;
   }
 
-  /** Delete a auto-approval rule by rule ID */
+  /**
+   * Delete an auto-approval rule owned by the caller's collaborator.
+   * The caller must own the clean room or have the MANAGE privilege.
+   */
   async deleteCleanRoomAutoApprovalRule(
     req: DeleteCleanRoomAutoApprovalRuleRequest,
     options?: CallOptions
@@ -492,7 +503,10 @@ export class CleanRoomsClient {
     return resp;
   }
 
-  /** Get a specific revision of an asset */
+  /**
+   * Retrieve an asset as it was stored at the revision identified by the etag.
+   * The request returns NOT_FOUND if the asset or etag does not exist.
+   */
   async getCleanRoomAssetRevision(
     req: GetCleanRoomAssetRevisionRequest,
     options?: CallOptions
@@ -560,7 +574,10 @@ export class CleanRoomsClient {
     return resp;
   }
 
-  /** List revisions for an asset */
+  /**
+   * List the stored versions of an asset, ordered from newest to oldest.
+   * Each notebook version is identified by its etag, which can be used to retrieve that revision.
+   */
   async listCleanRoomAssetRevisions(
     req: ListCleanRoomAssetRevisionsRequest,
     options?: CallOptions
@@ -685,7 +702,10 @@ export class CleanRoomsClient {
     }
   }
 
-  /** List all auto-approval rules for the caller */
+  /**
+   * List the auto-approval rules owned by the caller's collaborator in the clean room, newest first.
+   * Rules owned by other collaborators are not returned.
+   */
   async listCleanRoomAutoApprovalRules(
     req: ListCleanRoomAutoApprovalRulesRequest,
     options?: CallOptions
@@ -1011,7 +1031,10 @@ export class CleanRoomsClient {
     return resp;
   }
 
-  /** Update a auto-approval rule by rule ID */
+  /**
+   * Auto-approval rules are currently immutable. This method returns NOT_IMPLEMENTED.
+   * To change a rule, delete it and create a new rule.
+   */
   async updateCleanRoomAutoApprovalRule(
     req: UpdateCleanRoomAutoApprovalRuleRequest,
     options?: CallOptions

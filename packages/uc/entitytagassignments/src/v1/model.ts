@@ -73,7 +73,11 @@ export interface DeleteEntityTagAssignmentRequest {
   entityName?: string | undefined;
   /** Required. The key of the tag to delete */
   tagKey?: string | undefined;
-  /** The type of the entity to which the tag is assigned. */
+  /**
+   * The type of the entity to which the tag is assigned. Canonical values are
+   * plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+   * "volumes", "model-versions", "model-services", "mcp-services".
+   */
   entityType?: string | undefined;
 }
 
@@ -85,7 +89,11 @@ export interface EntityTagAssignment {
   tagKey?: string | undefined;
   /** The value of the tag */
   tagValue?: string | undefined;
-  /** The type of the entity to which the tag is assigned. */
+  /**
+   * The type of the entity to which the tag is assigned. Canonical values are
+   * plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+   * "volumes", "model-versions", "model-services", "mcp-services".
+   */
   entityType?: string | undefined;
   /** The timestamp when the tag assignment was last updated */
   updateTime?: Temporal.Instant | undefined;
@@ -101,7 +109,11 @@ export interface GetEntityTagAssignmentRequest {
   entityName?: string | undefined;
   /** Required. The key of the tag */
   tagKey?: string | undefined;
-  /** The type of the entity to which the tag is assigned. */
+  /**
+   * The type of the entity to which the tag is assigned. Canonical values are
+   * plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+   * "volumes", "model-versions", "model-services", "mcp-services".
+   */
   entityType?: string | undefined;
 }
 
@@ -113,7 +125,11 @@ export interface ListEntityTagAssignmentsRequest {
   maxResults?: number | undefined;
   /** Optional. Pagination token to retrieve the next page of results */
   pageToken?: string | undefined;
-  /** The type of the entity to which the tag is assigned. */
+  /**
+   * The type of the entity to which the tag is assigned. Canonical values are
+   * plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+   * "volumes", "model-versions", "model-services", "mcp-services".
+   */
   entityType?: string | undefined;
 }
 
@@ -325,7 +341,7 @@ export const marshalEntityTagAssignmentSchema: z.ZodType = z
     entityType: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.string().optional(),
     sourceType: z.string().optional(),
@@ -437,6 +453,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts CreateEntityTagAssignmentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
