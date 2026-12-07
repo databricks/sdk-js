@@ -59,7 +59,7 @@ export const ConversionRunErrorCode = {
     'CONVERSION_RUN_ERROR_CODE_SUBMIT_REJECTED',
   /** The background job ended with files still not converted. */
   CONVERSION_RUN_ERROR_CODE_JOB_FAILED: 'CONVERSION_RUN_ERROR_CODE_JOB_FAILED',
-  /** The run could no longer be tracked to completion. Its operation record remains available. */
+  /** The run could no longer be tracked to completion. */
   CONVERSION_RUN_ERROR_CODE_EXPIRED: 'CONVERSION_RUN_ERROR_CODE_EXPIRED',
 } as const;
 export type ConversionRunErrorCode =
@@ -77,7 +77,7 @@ export const ConversionRunState = {
   CONVERSION_RUN_STATE_COMPLETED: 'CONVERSION_RUN_STATE_COMPLETED',
   /** The run was cancelled. */
   CONVERSION_RUN_STATE_CANCELLED: 'CONVERSION_RUN_STATE_CANCELLED',
-  /** The run ended without converting all its files. See `error_code`. */
+  /** The run failed. See `error_code`. */
   CONVERSION_RUN_STATE_FAILED: 'CONVERSION_RUN_STATE_FAILED',
 } as const;
 export type ConversionRunState =
@@ -669,6 +669,21 @@ export type TargetFramework =
   | (typeof TargetFramework)[keyof typeof TargetFramework]
   | (string & {});
 
+/** Whether skills are discovered automatically or selected explicitly. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const SkillSelection_Mode = {
+  /** Discover skills automatically. */
+  MODE_UNSPECIFIED: 'MODE_UNSPECIFIED',
+  /** Use only the skills in `paths`, or no custom skills when `paths` is empty. */
+  EXPLICIT: 'EXPLICIT',
+  /** Discover skills automatically. */
+  AUTO: 'AUTO',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type SkillSelection_Mode =
+  | (typeof SkillSelection_Mode)[keyof typeof SkillSelection_Mode]
+  | (string & {});
+
 /** The request to add workspace files to a migration project. */
 export interface AddProjectFilesRequest {
   /**
@@ -677,10 +692,8 @@ export interface AddProjectFilesRequest {
    */
   name?: string | undefined;
   /**
-   * The files to add, each identified by `workspace.path` or `workspace.object_id`. Send at most
-   * 500 files per request. Duplicate files, and requests that exceed a file-count limit, return
-   * `INVALID_PARAMETER_VALUE`. Files already in the project aren't overwritten. An empty list
-   * changes nothing.
+   * The files to add, at most 500 per request. List each file once. Files already in the project
+   * are skipped and keep their conversion results.
    */
   sources?: SourceFileRef[] | undefined;
 }
@@ -705,6 +718,15 @@ export interface ApiError {
   details?: Record<string, unknown>[] | undefined;
 }
 
+/** A custom skill file that was read during the source file's conversion. */
+export interface AppliedSkill {
+  /**
+   * The workspace path of the skill file. For example,
+   * `/Workspace/Users/someone@example.com/.assistant/skills/my-skill/SKILL.md`.
+   */
+  path?: string | undefined;
+}
+
 /** The request message for `CancelOperation` method. */
 export interface CancelOperationRequest {
   /** The name of the operation resource to be cancelled. */
@@ -720,8 +742,8 @@ export interface ConversionRun {
   /** Why the run failed. Set only when `state` is `CONVERSION_RUN_STATE_FAILED`. */
   errorCode?: ConversionRunErrorCode | undefined;
   /**
-   * The files in this run, at most 500, each with its status in this run. Later conversions and
-   * reviews can change `ProjectFile.status` but don't change this list.
+   * The files in this run, each with its status in this run. Later conversions and reviews change
+   * `ProjectFile.status`, not this list.
    */
   files?: ConversionRunFile[] | undefined;
   /** The time the run was accepted, before its background job started. */
@@ -729,10 +751,10 @@ export interface ConversionRun {
   /** The time the run ended. Absent while the run is active. */
   endTime?: Temporal.Instant | undefined;
   /**
-   * The skill folders that the run was started with. Empty if the run discovers skills
-   * automatically.
+   * The custom skill selection for this run. `EXPLICIT` with no `paths` means the run used no
+   * custom skills.
    */
-  skillPaths?: string[] | undefined;
+  skillSelection?: SkillSelection | undefined;
 }
 
 /** A file in a conversion run. */
@@ -755,34 +777,26 @@ export interface ConvertProjectFilesRequest {
   parent?: string | undefined;
   /**
    * Whether to convert each selected file from scratch instead of continuing from its previous
-   * results (changes, to-do items, blockers, and notes). Supported only for projects whose target
-   * framework is `TARGET_FRAMEWORK_SQL`; other projects return `INVALID_PARAMETER_VALUE`. Defaults
-   * to `false`.
+   * results (changes, to-do items, blockers, and notes). Supported only for SQL-source projects with
+   * target framework `TARGET_FRAMEWORK_SQL` or `TARGET_FRAMEWORK_PYSPARK`. Defaults to `false`.
    */
   startOver?: boolean | undefined;
   /**
-   * The files to convert, in the format `projects/{project_id}/files/{file_id}`. For example,
-   * `projects/123/files/789`. All files must belong to `parent`. At most 500 files; a workspace can
-   * set a lower limit, and requests over it return `INVALID_PARAMETER_VALUE`.
+   * The files to convert, 1 to 500 per request, in the format
+   * `projects/{project_id}/files/{file_id}`. For example, `projects/123/files/789`. All files must
+   * belong to `parent`.
    */
   names?: string[] | undefined;
   /**
-   * Custom skills that the conversion can use, as workspace paths of skill folders. Each folder
-   * must contain a `SKILL.md` file and be directly inside a skills folder:
-   * `<home>/.assistant/skills`, `/Workspace/.assistant/skills`, or another configured skills
-   * folder. At most 10 paths, which together must fit in 1000 bytes when encoded as a JSON array.
-   * Larger values return `INVALID_PARAMETER_VALUE`. If empty, the conversion discovers skills
-   * automatically.
+   * Which custom skills the conversion uses. Omit it to discover skills automatically. To use only
+   * specific skills, or none, set `mode` to `EXPLICIT` and list the skill folders in `paths`.
    */
-  skillPaths?: string[] | undefined;
+  skillSelection?: SkillSelection | undefined;
 }
 
 /** The result of a completed conversion. */
 export interface ConvertProjectFilesResponse {
-  /**
-   * The completed conversion run. Each file's outcome is in `run.files`; a completed run can
-   * include files that failed to convert.
-   */
+  /** The completed conversion run. Each file's outcome is in `run.files`. */
   run?: ConversionRun | undefined;
 }
 
@@ -842,8 +856,7 @@ export interface ListProjectFilesRequest {
   parent?: string | undefined;
   /**
    * The maximum number of files to return, at most 500. If omitted, zero, or negative, the server
-   * chooses. The server can return a different number of files than requested, so keep requesting
-   * pages until `next_page_token` is empty.
+   * chooses.
    */
   pageSize?: number | undefined;
   /**
@@ -861,11 +874,11 @@ export interface ListProjectFilesResponse {
   nextPageToken?: string | undefined;
 }
 
-/** The request to list the migration projects in a workspace folder. */
+/** The request to list the migration projects in a workspace. */
 export interface ListProjectsRequest {
   /**
    * The maximum number of projects to return, at most 500. Defaults to 100 if omitted, zero, or
-   * negative. A page can have fewer projects than requested, or none, even when more pages follow.
+   * negative.
    */
   pageSize?: number | undefined;
   /**
@@ -874,8 +887,8 @@ export interface ListProjectsRequest {
    */
   pageToken?: string | undefined;
   /**
-   * The folder to list, as `folder = "folders/{folder_id}"`. For example, `folder = "folders/456"`.
-   * No other filter is supported. Defaults to the caller's home folder.
+   * Lists only the projects directly in this folder, as `folder = "folders/{folder_id}"`. For
+   * example, `folder = "folders/456"`. No other filter is supported.
    */
   filter?: string | undefined;
 }
@@ -958,27 +971,17 @@ export interface Project {
   /**
    * The workspace folder that contains the project, in the format `folders/{folder_id}`. For
    * example, `folders/456`. If omitted on create, defaults to the caller's home folder.
-   * `UpdateProject` can't change it, but moving the project in the workspace does. Returned when
-   * available. Converted files are written to `project_config.destination_location`, which can be a
-   * different folder.
+   * `UpdateProject` can't change it, but moving the project in the workspace does. Converted files
+   * go to `project_config.destination_location`.
    */
   folder?: string | undefined;
-  /**
-   * The conversion settings of the project. Required on create. Returned by `CreateProject`,
-   * `GetProject`, and `UpdateProject`, but not by `ListProjects`.
-   */
+  /** The conversion settings of the project. Required on create. Not returned by `ListProjects`. */
   projectConfig?: ProjectConfig | undefined;
   /** The display name of the project. Required on create, and can't be blank. */
   displayName?: string | undefined;
-  /**
-   * The time the project was created, if available. Can be absent from `CreateProject` and
-   * `UpdateProject` responses.
-   */
+  /** The time the project was created. */
   createTime?: Temporal.Instant | undefined;
-  /**
-   * The time the project was last modified, if available. Can be absent from `CreateProject` and
-   * `UpdateProject` responses.
-   */
+  /** The time the project was last modified. */
   updateTime?: Temporal.Instant | undefined;
   /**
    * Whether the source dialect and target framework are locked. They lock after a conversion or
@@ -1012,9 +1015,8 @@ export interface ProjectConfig {
 }
 
 /**
- * A source file in a migration project, with its latest conversion results. The service sets the
- * conversion results. To accept the converted output, call `ReviewProjectFiles`; to undo that, call
- * `UnreviewProjectFiles`. Neither method changes the conversion results.
+ * A source file in a migration project, with its latest conversion results. To accept the
+ * converted output, call `ReviewProjectFiles`.
  */
 export interface ProjectFile {
   /**
@@ -1022,39 +1024,29 @@ export interface ProjectFile {
    * `ConversionRun.files` in that run's operation metadata.
    */
   status?: FileStatus | undefined;
-  /** The kind of the converted file, when recorded. */
+  /** The kind of the converted file. */
   destinationKind?: DestinationKind | undefined;
-  /**
-   * The changes made during conversion. Returned only by `GetProjectFile`, which reads them from
-   * the converted file.
-   */
+  /** The changes made during conversion. Returned only by `GetProjectFile`. */
   changes?: string[] | undefined;
-  /**
-   * Follow-up work (to-do items) identified during conversion. Returned only by `GetProjectFile`,
-   * which reads them from the converted file.
-   */
+  /** Follow-up work (to-do items) identified during conversion. Returned only by `GetProjectFile`. */
   todos?: string[] | undefined;
-  /**
-   * Issues that block the conversion. Returned only by `GetProjectFile`, which reads them from the
-   * converted file.
-   */
+  /** Issues that block the conversion. Returned only by `GetProjectFile`. */
   blockers?: string[] | undefined;
   /**
-   * The error reported for this file, if any. `GetProjectFile` returns the error stored with the
-   * converted file when available, and otherwise the latest error recorded for the project file.
+   * The error reported for this file, if any. `GetProjectFile` returns the error saved with the
+   * converted file when there is one.
    */
   errorMessage?: string | undefined;
   /**
    * The resource name of the file, in the format `projects/{project_id}/files/{file_id}`. For
-   * example, `projects/123/files/789`. The server assigns `file_id`, an opaque value of at most 63
-   * characters.
+   * example, `projects/123/files/789`. The server assigns `file_id`; treat it as opaque.
    */
   name?: string | undefined;
   /** The Databricks job or pipeline that conversion created for this file, if any. */
   destinationResource?: DestinationResource | undefined;
   /**
    * Informational notes about the conversion that need no decision. Returned only by
-   * `GetProjectFile`, which reads them from the converted file.
+   * `GetProjectFile`.
    */
   notes?: string[] | undefined;
   /**
@@ -1071,6 +1063,11 @@ export interface ProjectFile {
    * from another asset.
    */
   derivedFrom?: Location | undefined;
+  /**
+   * The custom skill files that the conversion read for this file, in the order they were first
+   * read.
+   */
+  appliedSkills?: AppliedSkill[] | undefined;
 }
 
 /** The request to remove files from a migration project. */
@@ -1081,9 +1078,8 @@ export interface RemoveProjectFilesRequest {
    */
   name?: string | undefined;
   /**
-   * The files to remove, by `ProjectFile.name`. For example, `projects/123/files/789`. Every file
-   * must belong to the project in `name`. An empty list changes nothing. Send at most 10 files per
-   * request, the default limit. Requests over a project's limit return `INVALID_PARAMETER_VALUE`.
+   * The files to remove, by `ProjectFile.name`, at most 10 per request. For example,
+   * `projects/123/files/789`. Every file must belong to the project in `name`.
    */
   names?: string[] | undefined;
 }
@@ -1111,13 +1107,23 @@ export interface ReviewProjectFilesRequest {
   names?: string[] | undefined;
 }
 
-/** The files reviewed by `ReviewProjectFiles`, in request order. */
+/** The response to `ReviewProjectFiles`. */
 export interface ReviewProjectFilesResponse {
-  /**
-   * The reviewed files, in request order. To read a file's changes, to-do items, blockers, and
-   * notes, call `GetProjectFile`.
-   */
+  /** The reviewed files, in request order. */
   projectFiles?: ProjectFile[] | undefined;
+}
+
+/** How a conversion chooses custom skills. */
+export interface SkillSelection {
+  /** Defaults to automatic discovery. `paths` must be empty unless the mode is `EXPLICIT`. */
+  mode?: SkillSelection_Mode | undefined;
+  /**
+   * Custom skills to use in `EXPLICIT` mode, as workspace paths of skill folders. Each folder must
+   * contain a `SKILL.md` file and be directly inside a skills folder, such as
+   * `<home>/.assistant/skills` or `/Workspace/.assistant/skills`. At most 10 paths. An empty list
+   * selects no custom skills.
+   */
+  paths?: string[] | undefined;
 }
 
 /**
@@ -1133,8 +1139,8 @@ export interface SourceFileRef {
       }
     | undefined;
   /**
-   * The location of the asset that this file was derived from, if any. Used only by
-   * `AddProjectFiles`, and can't be changed after the file is added.
+   * The location of the asset that this file was derived from, if any. Can't be changed after the
+   * file is added.
    */
   derivedFrom?: Location | undefined;
 }
@@ -1153,12 +1159,9 @@ export interface UnreviewProjectFilesRequest {
   names?: string[] | undefined;
 }
 
-/** The files unreviewed by `UnreviewProjectFiles`, in request order. */
+/** The response to `UnreviewProjectFiles`. */
 export interface UnreviewProjectFilesResponse {
-  /**
-   * The unreviewed files, in request order. To read a file's changes, to-do items, blockers, and
-   * notes, call `GetProjectFile`.
-   */
+  /** The unreviewed files, in request order. */
   projectFiles?: ProjectFile[] | undefined;
 }
 
@@ -1240,6 +1243,17 @@ export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
     details: d.details,
   }));
 
+export const unmarshalAppliedSkillSchema: z.ZodType<AppliedSkill> = z
+  .object({
+    path: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    path: d.path,
+  }));
+
 export const unmarshalCancelOperationRequestSchema: z.ZodType<CancelOperationRequest> =
   z
     .object({
@@ -1280,8 +1294,8 @@ export const unmarshalConversionRunSchema: z.ZodType<ConversionRun> = z
       .transform(s => Temporal.Instant.from(s))
       .nullish()
       .transform(v => v ?? undefined),
-    skill_paths: z
-      .array(z.string())
+    skill_selection: z
+      .lazy(() => unmarshalSkillSelectionSchema)
       .nullish()
       .transform(v => v ?? undefined),
   })
@@ -1292,7 +1306,7 @@ export const unmarshalConversionRunSchema: z.ZodType<ConversionRun> = z
     files: d.files,
     createTime: d.create_time,
     endTime: d.end_time,
-    skillPaths: d.skill_paths,
+    skillSelection: d.skill_selection,
   }));
 
 export const unmarshalConversionRunFileSchema: z.ZodType<ConversionRunFile> = z
@@ -1326,8 +1340,8 @@ export const unmarshalConvertProjectFilesRequestSchema: z.ZodType<ConvertProject
         .array(z.string())
         .nullish()
         .transform(v => v ?? undefined),
-      skill_paths: z
-        .array(z.string())
+      skill_selection: z
+        .lazy(() => unmarshalSkillSelectionSchema)
         .nullish()
         .transform(v => v ?? undefined),
     })
@@ -1335,7 +1349,7 @@ export const unmarshalConvertProjectFilesRequestSchema: z.ZodType<ConvertProject
       parent: d.parent,
       startOver: d.start_over,
       names: d.names,
-      skillPaths: d.skill_paths,
+      skillSelection: d.skill_selection,
     }));
 
 export const unmarshalConvertProjectFilesResponseSchema: z.ZodType<ConvertProjectFilesResponse> =
@@ -1682,6 +1696,10 @@ export const unmarshalProjectFileSchema: z.ZodType<ProjectFile> = z
       .lazy(() => unmarshalLocationSchema)
       .nullish()
       .transform(v => v ?? undefined),
+    applied_skills: z
+      .array(z.lazy(() => unmarshalAppliedSkillSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     status: d.status,
@@ -1697,6 +1715,7 @@ export const unmarshalProjectFileSchema: z.ZodType<ProjectFile> = z
     source: d.source,
     destination: d.destination,
     derivedFrom: d.derived_from,
+    appliedSkills: d.applied_skills,
   }));
 
 export const unmarshalRemoveProjectFilesRequestSchema: z.ZodType<RemoveProjectFilesRequest> =
@@ -1756,6 +1775,22 @@ export const unmarshalReviewProjectFilesResponseSchema: z.ZodType<ReviewProjectF
     .transform(d => ({
       projectFiles: d.project_files,
     }));
+
+export const unmarshalSkillSelectionSchema: z.ZodType<SkillSelection> = z
+  .object({
+    mode: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    paths: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    mode: d.mode,
+    paths: d.paths,
+  }));
 
 export const unmarshalSourceFileRefSchema: z.ZodType<SourceFileRef> = z
   .object({
@@ -1872,6 +1907,14 @@ export const marshalApiErrorSchema: z.ZodType = z
     details: d.details,
   }));
 
+export const marshalAppliedSkillSchema: z.ZodType = z
+  .object({
+    path: z.string().optional(),
+  })
+  .transform(d => ({
+    path: d.path,
+  }));
+
 export const marshalCancelOperationRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1888,13 +1931,13 @@ export const marshalConversionRunSchema: z.ZodType = z
     files: z.array(z.lazy(() => marshalConversionRunFileSchema)).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     endTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
-    skillPaths: z.array(z.string()).optional(),
+    skillSelection: z.lazy(() => marshalSkillSelectionSchema).optional(),
   })
   .transform(d => ({
     project: d.project,
@@ -1903,7 +1946,7 @@ export const marshalConversionRunSchema: z.ZodType = z
     files: d.files,
     create_time: d.createTime,
     end_time: d.endTime,
-    skill_paths: d.skillPaths,
+    skill_selection: d.skillSelection,
   }));
 
 export const marshalConversionRunFileSchema: z.ZodType = z
@@ -1921,13 +1964,13 @@ export const marshalConvertProjectFilesRequestSchema: z.ZodType = z
     parent: z.string().optional(),
     startOver: z.boolean().optional(),
     names: z.array(z.string()).optional(),
-    skillPaths: z.array(z.string()).optional(),
+    skillSelection: z.lazy(() => marshalSkillSelectionSchema).optional(),
   })
   .transform(d => ({
     parent: d.parent,
     start_over: d.startOver,
     names: d.names,
-    skill_paths: d.skillPaths,
+    skill_selection: d.skillSelection,
   }));
 
 export const marshalConvertProjectFilesResponseSchema: z.ZodType = z
@@ -2081,11 +2124,11 @@ export const marshalProjectSchema: z.ZodType = z
     displayName: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     changesLocked: z.boolean().optional(),
   })
@@ -2130,6 +2173,7 @@ export const marshalProjectFileSchema: z.ZodType = z
     source: z.lazy(() => marshalLocationSchema).optional(),
     destination: z.lazy(() => marshalLocationSchema).optional(),
     derivedFrom: z.lazy(() => marshalLocationSchema).optional(),
+    appliedSkills: z.array(z.lazy(() => marshalAppliedSkillSchema)).optional(),
   })
   .transform(d => ({
     status: d.status,
@@ -2145,6 +2189,7 @@ export const marshalProjectFileSchema: z.ZodType = z
     source: d.source,
     destination: d.destination,
     derived_from: d.derivedFrom,
+    applied_skills: d.appliedSkills,
   }));
 
 export const marshalRemoveProjectFilesRequestSchema: z.ZodType = z
@@ -2181,6 +2226,16 @@ export const marshalReviewProjectFilesResponseSchema: z.ZodType = z
   })
   .transform(d => ({
     project_files: d.projectFiles,
+  }));
+
+export const marshalSkillSelectionSchema: z.ZodType = z
+  .object({
+    mode: z.string().optional(),
+    paths: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    mode: d.mode,
+    paths: d.paths,
   }));
 
 export const marshalSourceFileRefSchema: z.ZodType = z
@@ -2312,6 +2367,21 @@ function fieldMaskFromWire<T>(
   return FieldMask.build<T>(paths, schema);
 }
 
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
+}
+
 /** Converts AddProjectFilesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const AddProjectFilesRequest = {
@@ -2343,6 +2413,17 @@ export const ApiError = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ApiError =>
     unmarshalApiErrorSchema.parse(parseJson(json)),
+};
+
+/** Converts AppliedSkill messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AppliedSkill = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AppliedSkill): string =>
+    jsonBigint.stringify(marshalAppliedSkillSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AppliedSkill =>
+    unmarshalAppliedSkillSchema.parse(parseJson(json)),
 };
 
 /** Converts CancelOperationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -2615,6 +2696,17 @@ export const ReviewProjectFilesResponse = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ReviewProjectFilesResponse =>
     unmarshalReviewProjectFilesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts SkillSelection messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SkillSelection = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SkillSelection): string =>
+    jsonBigint.stringify(marshalSkillSelectionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SkillSelection =>
+    unmarshalSkillSelectionSchema.parse(parseJson(json)),
 };
 
 /** Converts SourceFileRef messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

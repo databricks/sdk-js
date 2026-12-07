@@ -977,7 +977,7 @@ export const marshalMigrationSchema: z.ZodType = z
     bakingConfig: z.lazy(() => marshalBakingConfigSchema).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     bakingReport: z.lazy(() => marshalBakingReportSchema).optional(),
     stateHistory: z
@@ -1022,7 +1022,7 @@ export const marshalMigration_StateTransitionSchema: z.ZodType = z
     state: z.string().optional(),
     transitionTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     userComment: z.string().optional(),
     internalComment: z.string().optional(),
@@ -1088,7 +1088,7 @@ export const marshalValidationReportSchema: z.ZodType = z
     durationMs: z.bigint().optional(),
     startTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     runStatus: z.string().optional(),
     runUrl: z.string().optional(),
@@ -1100,6 +1100,21 @@ export const marshalValidationReportSchema: z.ZodType = z
     run_status: d.runStatus,
     run_url: d.runUrl,
   }));
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
+}
 
 /** Converts ApproveMigrationExecutionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.

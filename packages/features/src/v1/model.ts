@@ -1185,6 +1185,29 @@ export interface DataSource {
   lateness?: SourceLateness | undefined;
 }
 
+/** Optional pruning hint relating a source column to event time. */
+export interface DatePartition {
+  /**
+   * Name of a DATE, TIMESTAMP, TIMESTAMP_NTZ, or formatted STRING column exposed after the
+   * source transformation. Specify a date column that partitions the source to enable data pruning,
+   * making training set generation and feature materialization more efficient.
+   */
+  column?: string | undefined;
+  /** How STRING partition values are interpreted. */
+  representation?:
+    | {
+        $case: 'sparkDatetimeFormat';
+        /**
+         * Spark datetime pattern. Required for STRING columns; omit for DATE, TIMESTAMP, and
+         * TIMESTAMP_NTZ columns. Pruning uses a single contiguous range of partition values.
+         * For formats with recurring values, such as MM-dd, this range may include additional
+         * partitions or retain all partitions. Exact event-time filters still apply.
+         */
+        sparkDatetimeFormat: string;
+      }
+    | undefined;
+}
+
 /** A reference to a Feature. */
 export interface DeclarativeFeature {
   /** Three-part Unity Catalog name (catalog.schema.feature) of the Feature. */
@@ -1265,6 +1288,11 @@ export interface DeltaTableSource {
    * Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
    */
   dataframeSchema?: string | undefined;
+  /**
+   * Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+   * Partition/event-time skew must be within the source's settling delay.
+   */
+  datePartition?: DatePartition | undefined;
 }
 
 /** Direct connection configs for mTLS, as Kafka Connections do not support mTLS yet. */
@@ -1633,6 +1661,11 @@ export interface IcebergTableSource {
    * Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
    */
   dataframeSchema?: string | undefined;
+  /**
+   * Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+   * Partition/event-time skew must be within the source's settling delay.
+   */
+  datePartition?: DatePartition | undefined;
 }
 
 /**
@@ -2010,6 +2043,22 @@ export interface Lookup {
   entities?: EntityBinding[] | undefined;
 }
 
+/** Who to notify when a materialization run takes longer than `threshold`. */
+export interface MaterializationDurationWarningNotification {
+  /**
+   * How long a run can take before the notification is sent, in whole seconds and greater than
+   * zero.
+   */
+  threshold?: Temporal.Duration | undefined;
+  /** Email addresses to notify. */
+  emailAddresses?: string[] | undefined;
+  /**
+   * IDs of the notification destinations (for example Slack, Microsoft Teams, PagerDuty, or a
+   * generic webhook) to notify.
+   */
+  destinationIds?: string[] | undefined;
+}
+
 /** Recipients to notify when a materialization run fails. */
 export interface MaterializationFailureNotification {
   /** Email addresses to notify. */
@@ -2027,6 +2076,11 @@ export interface MaterializationNotifications {
   onSuccess?: MaterializationSuccessNotification | undefined;
   /** Who to notify when a run fails. */
   onFailure?: MaterializationFailureNotification | undefined;
+  /**
+   * Who to notify when a run takes longer than a threshold. Not supported for streaming
+   * materialized features.
+   */
+  onDurationWarning?: MaterializationDurationWarningNotification | undefined;
 }
 
 /** Progress of a requested run, which may materialize multiple members of the set. */
@@ -2702,6 +2756,12 @@ export interface SdpSource {
    * Example: {"type":"struct","fields":[{"name":"col_a","type":"integer","nullable":true,"metadata":{}},{"name":"col_c","type":"integer","nullable":true,"metadata":{}}]}
    */
   dataframeSchema?: string | undefined;
+  /**
+   * Optional date or ingestion-time pruning configuration for the output table.
+   * Exact event-time filters still apply. Retained even before the output table exists.
+   * Partition/event-time skew must be within the source's settling delay.
+   */
+  datePartition?: DatePartition | undefined;
 }
 
 /**
@@ -2905,6 +2965,11 @@ export interface StreamSource {
    * Any subsequent functions operate against this dataframe.
    */
   dataframeSchema?: string | undefined;
+  /**
+   * Optional date or ingestion-time pruning configuration. Exact event-time filters still apply.
+   * Partition/event-time skew must be within the source's settling delay.
+   */
+  datePartition?: DatePartition | undefined;
 }
 
 /** Source-specific configuration. Determines the streaming platform source. */
@@ -3859,6 +3924,28 @@ export const unmarshalDataSourceSchema: z.ZodType<DataSource> = z
     lateness: d.lateness,
   }));
 
+export const unmarshalDatePartitionSchema: z.ZodType<DatePartition> = z
+  .object({
+    column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    spark_datetime_format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    column: d.column,
+    representation:
+      d.spark_datetime_format !== undefined
+        ? {
+            $case: 'sparkDatetimeFormat' as const,
+            sparkDatetimeFormat: d.spark_datetime_format,
+          }
+        : undefined,
+  }));
+
 export const unmarshalDeclarativeFeatureSchema: z.ZodType<DeclarativeFeature> =
   z
     .object({
@@ -3995,6 +4082,10 @@ export const unmarshalDeltaTableSourceSchema: z.ZodType<DeltaTableSource> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    date_partition: z
+      .lazy(() => unmarshalDatePartitionSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     fullName: d.full_name,
@@ -4003,6 +4094,7 @@ export const unmarshalDeltaTableSourceSchema: z.ZodType<DeltaTableSource> = z
     filterCondition: d.filter_condition,
     transformationSql: d.transformation_sql,
     dataframeSchema: d.dataframe_schema,
+    datePartition: d.date_partition,
   }));
 
 export const unmarshalDirectMtlsConfigSchema: z.ZodType<DirectMtlsConfig> = z
@@ -4611,12 +4703,17 @@ export const unmarshalIcebergTableSourceSchema: z.ZodType<IcebergTableSource> =
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      date_partition: z
+        .lazy(() => unmarshalDatePartitionSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       fullName: d.full_name,
       filterCondition: d.filter_condition,
       transformationSql: d.transformation_sql,
       dataframeSchema: d.dataframe_schema,
+      datePartition: d.date_partition,
     }));
 
 export const unmarshalIngestionConfigSchema: z.ZodType<IngestionConfig> = z
@@ -5170,6 +5267,35 @@ export const unmarshalLookupSchema: z.ZodType<Lookup> = z
     entities: d.entities,
   }));
 
+export const unmarshalMaterializationDurationWarningNotificationSchema: z.ZodType<MaterializationDurationWarningNotification> =
+  z
+    .object({
+      threshold: z
+        .string()
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      email_addresses: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      threshold: d.threshold,
+      emailAddresses: d.email_addresses,
+      destinationIds: d.destination_ids,
+    }));
+
 export const unmarshalMaterializationFailureNotificationSchema: z.ZodType<MaterializationFailureNotification> =
   z
     .object({
@@ -5198,10 +5324,15 @@ export const unmarshalMaterializationNotificationsSchema: z.ZodType<Materializat
         .lazy(() => unmarshalMaterializationFailureNotificationSchema)
         .nullish()
         .transform(v => v ?? undefined),
+      on_duration_warning: z
+        .lazy(() => unmarshalMaterializationDurationWarningNotificationSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       onSuccess: d.on_success,
       onFailure: d.on_failure,
+      onDurationWarning: d.on_duration_warning,
     }));
 
 export const unmarshalMaterializationRunProgressSchema: z.ZodType<MaterializationRunProgress> =
@@ -6143,6 +6274,10 @@ export const unmarshalSdpSourceSchema: z.ZodType<SdpSource> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    date_partition: z
+      .lazy(() => unmarshalDatePartitionSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     pipelineId: d.pipeline_id,
@@ -6152,6 +6287,7 @@ export const unmarshalSdpSourceSchema: z.ZodType<SdpSource> = z
     filterCondition: d.filter_condition,
     transformationSql: d.transformation_sql,
     dataframeSchema: d.dataframe_schema,
+    datePartition: d.date_partition,
   }));
 
 export const unmarshalSecondaryKeysSchema: z.ZodType<SecondaryKeys> = z
@@ -6469,12 +6605,17 @@ export const unmarshalStreamSourceSchema: z.ZodType<StreamSource> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    date_partition: z
+      .lazy(() => unmarshalDatePartitionSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     fullName: d.full_name,
     filterCondition: d.filter_condition,
     transformationSql: d.transformation_sql,
     dataframeSchema: d.dataframe_schema,
+    datePartition: d.date_partition,
   }));
 
 export const unmarshalStreamSourceConfigSchema: z.ZodType<StreamSourceConfig> =
@@ -7101,11 +7242,11 @@ export const marshalBackfillRangeSchema: z.ZodType = z
   .object({
     startTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     endTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -7344,6 +7485,25 @@ export const marshalDataSourceSchema: z.ZodType = z
     lateness: d.lateness,
   }));
 
+export const marshalDatePartitionSchema: z.ZodType = z
+  .object({
+    column: z.string().optional(),
+    representation: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('sparkDatetimeFormat'),
+          sparkDatetimeFormat: z.string(),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    column: d.column,
+    ...(d.representation?.$case === 'sparkDatetimeFormat' && {
+      spark_datetime_format: d.representation.sparkDatetimeFormat,
+    }),
+  }));
+
 export const marshalDeclarativeFeatureSchema: z.ZodType = z
   .object({
     feature: z.string().optional(),
@@ -7422,6 +7582,7 @@ export const marshalDeltaTableSourceSchema: z.ZodType = z
     filterCondition: z.string().optional(),
     transformationSql: z.string().optional(),
     dataframeSchema: z.string().optional(),
+    datePartition: z.lazy(() => marshalDatePartitionSchema).optional(),
   })
   .transform(d => ({
     full_name: d.fullName,
@@ -7430,6 +7591,7 @@ export const marshalDeltaTableSourceSchema: z.ZodType = z
     filter_condition: d.filterCondition,
     transformation_sql: d.transformationSql,
     dataframe_schema: d.dataframeSchema,
+    date_partition: d.datePartition,
   }));
 
 export const marshalDirectMtlsConfigSchema: z.ZodType = z
@@ -7489,7 +7651,7 @@ export const marshalFeatureSchema: z.ZodType = z
     name: z.string().optional(),
     createdAt: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.string().optional(),
     outputDataType: z
@@ -7815,12 +7977,14 @@ export const marshalIcebergTableSourceSchema: z.ZodType = z
     filterCondition: z.string().optional(),
     transformationSql: z.string().optional(),
     dataframeSchema: z.string().optional(),
+    datePartition: z.lazy(() => marshalDatePartitionSchema).optional(),
   })
   .transform(d => ({
     full_name: d.fullName,
     filter_condition: d.filterCondition,
     transformation_sql: d.transformationSql,
     dataframe_schema: d.dataframeSchema,
+    date_partition: d.datePartition,
   }));
 
 export const marshalIngestionConfigSchema: z.ZodType = z
@@ -8152,6 +8316,22 @@ export const marshalLookupSchema: z.ZodType = z
     entities: d.entities,
   }));
 
+export const marshalMaterializationDurationWarningNotificationSchema: z.ZodType =
+  z
+    .object({
+      threshold: z
+        .any()
+        .transform((d: Temporal.Duration) => durationToWire(d))
+        .optional(),
+      emailAddresses: z.array(z.string()).optional(),
+      destinationIds: z.array(z.string()).optional(),
+    })
+    .transform(d => ({
+      threshold: d.threshold,
+      email_addresses: d.emailAddresses,
+      destination_ids: d.destinationIds,
+    }));
+
 export const marshalMaterializationFailureNotificationSchema: z.ZodType = z
   .object({
     emailAddresses: z.array(z.string()).optional(),
@@ -8170,10 +8350,14 @@ export const marshalMaterializationNotificationsSchema: z.ZodType = z
     onFailure: z
       .lazy(() => marshalMaterializationFailureNotificationSchema)
       .optional(),
+    onDurationWarning: z
+      .lazy(() => marshalMaterializationDurationWarningNotificationSchema)
+      .optional(),
   })
   .transform(d => ({
     on_success: d.onSuccess,
     on_failure: d.onFailure,
+    on_duration_warning: d.onDurationWarning,
   }));
 
 export const marshalMaterializationRunProgressSchema: z.ZodType = z
@@ -8218,7 +8402,7 @@ export const marshalMaterializationSetOperationMetadataSchema: z.ZodType = z
     state: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     materializationSetId: z.string().optional(),
     progress: z
@@ -8267,7 +8451,7 @@ export const marshalMaterializationSetTriggerProgressSchema: z.ZodType = z
       .optional(),
     materializationTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -8319,7 +8503,7 @@ export const marshalMaterializedFeatureSchema: z.ZodType = z
     pipelineScheduleState: z.string().optional(),
     lastMaterializationTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     cronSchedule: z.string().optional(),
     isOnline: z.boolean().optional(),
@@ -8540,7 +8724,7 @@ export const marshalPurgeFeatureEntitiesMetadataSchema: z.ZodType = z
     entitiesTableVersion: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     state: z.string().optional(),
     jobId: z.bigint().optional(),
@@ -8758,6 +8942,7 @@ export const marshalSdpSourceSchema: z.ZodType = z
     filterCondition: z.string().optional(),
     transformationSql: z.string().optional(),
     dataframeSchema: z.string().optional(),
+    datePartition: z.lazy(() => marshalDatePartitionSchema).optional(),
   })
   .transform(d => ({
     pipeline_id: d.pipelineId,
@@ -8767,6 +8952,7 @@ export const marshalSdpSourceSchema: z.ZodType = z
     filter_condition: d.filterCondition,
     transformation_sql: d.transformationSql,
     dataframe_schema: d.dataframeSchema,
+    date_partition: d.datePartition,
   }));
 
 export const marshalSecondaryKeysSchema: z.ZodType = z
@@ -8858,12 +9044,12 @@ export const marshalStreamSchema: z.ZodType = z
     excludedColumns: z.array(z.string()).optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.string().optional(),
     browseOnly: z.boolean().optional(),
@@ -8954,12 +9140,14 @@ export const marshalStreamSourceSchema: z.ZodType = z
     filterCondition: z.string().optional(),
     transformationSql: z.string().optional(),
     dataframeSchema: z.string().optional(),
+    datePartition: z.lazy(() => marshalDatePartitionSchema).optional(),
   })
   .transform(d => ({
     full_name: d.fullName,
     filter_condition: d.filterCondition,
     transformation_sql: d.transformationSql,
     dataframe_schema: d.dataframeSchema,
+    date_partition: d.datePartition,
   }));
 
 export const marshalStreamSourceConfigSchema: z.ZodType = z
@@ -9079,7 +9267,7 @@ export const marshalTimeWindowSchema: z.ZodType = z
       .optional(),
     startTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -9111,7 +9299,7 @@ export const marshalTriggerMaterializationSetRequestSchema: z.ZodType = z
     requestId: z.string().optional(),
     materializationTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -9361,8 +9549,17 @@ const dataSourceFieldMaskSchema: FieldMaskSchema = {
   },
 };
 
+const datePartitionFieldMaskSchema: FieldMaskSchema = {
+  column: {wire: 'column'},
+  sparkDatetimeFormat: {wire: 'spark_datetime_format'},
+};
+
 const deltaTableSourceFieldMaskSchema: FieldMaskSchema = {
   dataframeSchema: {wire: 'dataframe_schema'},
+  datePartition: {
+    wire: 'date_partition',
+    children: () => datePartitionFieldMaskSchema,
+  },
   entityColumns: {wire: 'entity_columns'},
   filterCondition: {wire: 'filter_condition'},
   fullName: {wire: 'full_name'},
@@ -9464,6 +9661,10 @@ const functionFieldMaskSchema: FieldMaskSchema = {
 
 const icebergTableSourceFieldMaskSchema: FieldMaskSchema = {
   dataframeSchema: {wire: 'dataframe_schema'},
+  datePartition: {
+    wire: 'date_partition',
+    children: () => datePartitionFieldMaskSchema,
+  },
   filterCondition: {wire: 'filter_condition'},
   fullName: {wire: 'full_name'},
   transformationSql: {wire: 'transformation_sql'},
@@ -9589,12 +9790,23 @@ const lookupFieldMaskSchema: FieldMaskSchema = {
   feature: {wire: 'feature', children: () => featureReferenceFieldMaskSchema},
 };
 
+const materializationDurationWarningNotificationFieldMaskSchema: FieldMaskSchema =
+  {
+    destinationIds: {wire: 'destination_ids'},
+    emailAddresses: {wire: 'email_addresses'},
+    threshold: {wire: 'threshold'},
+  };
+
 const materializationFailureNotificationFieldMaskSchema: FieldMaskSchema = {
   destinationIds: {wire: 'destination_ids'},
   emailAddresses: {wire: 'email_addresses'},
 };
 
 const materializationNotificationsFieldMaskSchema: FieldMaskSchema = {
+  onDurationWarning: {
+    wire: 'on_duration_warning',
+    children: () => materializationDurationWarningNotificationFieldMaskSchema,
+  },
   onFailure: {
     wire: 'on_failure',
     children: () => materializationFailureNotificationFieldMaskSchema,
@@ -9794,6 +10006,10 @@ const schemaRegistryConfigFieldMaskSchema: FieldMaskSchema = {
 
 const sdpSourceFieldMaskSchema: FieldMaskSchema = {
   dataframeSchema: {wire: 'dataframe_schema'},
+  datePartition: {
+    wire: 'date_partition',
+    children: () => datePartitionFieldMaskSchema,
+  },
   filterCondition: {wire: 'filter_condition'},
   inputTables: {wire: 'input_tables'},
   outputTable: {wire: 'output_table'},
@@ -9893,6 +10109,10 @@ const streamSchemaConfigFieldMaskSchema: FieldMaskSchema = {
 
 const streamSourceFieldMaskSchema: FieldMaskSchema = {
   dataframeSchema: {wire: 'dataframe_schema'},
+  datePartition: {
+    wire: 'date_partition',
+    children: () => datePartitionFieldMaskSchema,
+  },
   filterCondition: {wire: 'filter_condition'},
   fullName: {wire: 'full_name'},
   transformationSql: {wire: 'transformation_sql'},
@@ -10033,6 +10253,21 @@ function durationToWire(d: Temporal.Duration): string {
       );
   }
   return (nanos < 0n ? '-' : '') + text + 's';
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts AggregationFunction messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -10344,6 +10579,17 @@ export const DataSource = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): DataSource =>
     unmarshalDataSourceSchema.parse(parseJson(json)),
+};
+
+/** Converts DatePartition messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatePartition = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatePartition): string =>
+    jsonBigint.stringify(marshalDatePartitionSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatePartition =>
+    unmarshalDatePartitionSchema.parse(parseJson(json)),
 };
 
 /** Converts DeclarativeFeature messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -11018,6 +11264,21 @@ export const Lookup = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): Lookup =>
     unmarshalLookupSchema.parse(parseJson(json)),
+};
+
+/** Converts MaterializationDurationWarningNotification messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MaterializationDurationWarningNotification = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MaterializationDurationWarningNotification): string =>
+    jsonBigint.stringify(
+      marshalMaterializationDurationWarningNotificationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MaterializationDurationWarningNotification =>
+    unmarshalMaterializationDurationWarningNotificationSchema.parse(
+      parseJson(json)
+    ),
 };
 
 /** Converts MaterializationFailureNotification messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

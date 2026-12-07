@@ -50,7 +50,7 @@ function withExactIntegers(value: unknown, numberText: unknown): unknown {
 
 /** <Databricks> app. Supported app: custom mcp, custom agent. */
 export interface App {
-  /** App name */
+  /** The name of the Databricks app. */
   name?: string | undefined;
 }
 
@@ -76,10 +76,12 @@ export interface CreateToolRequest {
    * Format: supervisor-agents/{supervisor_agent_id}
    */
   parent?: string | undefined;
+  /** The tool to create. */
   tool?: Tool | undefined;
   /**
-   * The ID to use for the tool, which will become the final component of
-   * the tool's resource name.
+   * The ID to use for the tool. It becomes the final component of the tool's resource name.
+   * It can contain letters, digits, underscores, periods and hyphens, and must be 4 to 63
+   * characters long.
    */
   toolId?: string | undefined;
 }
@@ -111,27 +113,26 @@ export interface DeleteToolRequest {
 
 /**
  * An example associated with a Supervisor Agent.
- * Contains a question and guidelines for how the agent should respond.
+ * An example is a sample question with guidelines for answering it. The agent uses its
+ * examples to steer how it answers matching questions.
  */
 export interface Example {
   /**
-   * Full resource name:
-   * supervisor-agents/{supervisor_agent_id}/examples/{example_id}
+   * The resource name of the example.
+   * Format: supervisor-agents/{supervisor_agent_id}/examples/{example_id}
+   * The server assigns the name when the example is created.
    */
   name?: string | undefined;
-  /** The example question. */
+  /** The sample question the example teaches the agent to answer. */
   question?: string | undefined;
-  /** Guidelines for answering the question. */
+  /** Guidelines for answering the question, such as which tool to use or how to cite sources. */
   guidelines?: string[] | undefined;
-  /** The universally unique identifier (UUID) of the example. */
+  /** The universally unique identifier (UUID) of the example. It is the last segment of `name`. */
   exampleId?: string | undefined;
 }
 
 export interface GenieSpace {
-  /**
-   * Deprecated: use space_id instead. Still REQUIRED for backward compatibility
-   * until a future API version removes it.
-   */
+  /** Deprecated: The ID of the Genie space to attach. */
   id?: string | undefined;
 }
 
@@ -191,6 +192,10 @@ export interface ListExamplesRequest {
 /** A list of Supervisor Agent examples. */
 export interface ListExamplesResponse {
   examples?: Example[] | undefined;
+  /**
+   * A token that can be sent as `page_token` to retrieve the next page.
+   * If this field is omitted, there are no subsequent pages.
+   */
   nextPageToken?: string | undefined;
 }
 
@@ -224,12 +229,26 @@ export interface ListToolsRequest {
    * Format: supervisor-agents/{supervisor_agent_id}
    */
   parent?: string | undefined;
+  /**
+   * The maximum number of tools to return.
+   * If unspecified, at most 100 tools will be returned.
+   * The maximum value is 100; values above 100 will be coerced to 100.
+   */
   pageSize?: number | undefined;
+  /**
+   * A page token, received from a previous `ListTools` call.
+   * Provide this to retrieve the subsequent page.
+   * If unspecified, the first page will be returned.
+   */
   pageToken?: string | undefined;
 }
 
 export interface ListToolsResponse {
   tools?: Tool[] | undefined;
+  /**
+   * A token that can be sent as `page_token` to retrieve the next page.
+   * If this field is omitted, there are no subsequent pages.
+   */
   nextPageToken?: string | undefined;
 }
 
@@ -279,13 +298,17 @@ export interface SupervisorAgent {
 
 export interface Tool {
   /**
-   * Full resource name:
-   * supervisor-agents/{supervisor_agent_id}/tools/{tool_id}
+   * The resource name of the Tool.
+   * Format: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}
+   * The server builds the name from the parent agent and the tool ID.
    */
   name?: string | undefined;
   /** Deprecated: Use tool_id instead. */
   id?: string | undefined;
-  /** Tool type. Must be one of: "genie_space", "knowledge_assistant", "uc_function", "uc_connection", "uc_mcp", "app", "volume", "dashboard", "serving_endpoint", "table", "vector_search_index", "catalog", "schema", "supervisor_agent", "databricks_web_search", "skill". The legacy values "lakeview_dashboard", "uc_table", and "web_search" are also accepted and remain equivalent to "dashboard", "table", and "databricks_web_search" respectively. The "databricks_web_search" tool_type maps to the `web_search` spec field. */
+  /**
+   * The type of tool to attach. It must match the spec field that is set in the same request:
+   * "genie_space", "knowledge_assistant", "uc_function", "uc_connection", "app", or "volume".
+   */
   toolType?: string | undefined;
   /** Specification for the tool type. */
   spec?:
@@ -296,19 +319,20 @@ export interface Tool {
     | {$case: 'volume'; volume: Volume}
     | {$case: 'ucConnection'; ucConnection: UcConnection}
     | undefined;
-  /** Description of what this tool does (user-facing). */
+  /** A description of what the tool does. It is shown to users of the Supervisor Agent. */
   description?: string | undefined;
-  /** User specified id of the Tool. */
+  /** The ID of the tool. It is the last segment of `name`. */
   toolId?: string | undefined;
 }
 
 /** Databricks UC connection. Supported connection: external mcp server. */
 export interface UcConnection {
+  /** The name of the Unity Catalog connection. */
   name?: string | undefined;
 }
 
 export interface UcFunction {
-  /** Full uc function name */
+  /** The full name of the Unity Catalog function, in the format catalog.schema.function_name. */
   name?: string | undefined;
 }
 
@@ -346,12 +370,15 @@ export interface UpdateSupervisorAgentRequest {
 export interface UpdateToolRequest {
   /** The Tool to update. */
   tool?: Tool | undefined;
-  /** Field mask for fields to be updated. */
+  /**
+   * Comma-separated list of fields to update. The only supported value is `description`.
+   * The request fails if the mask is empty or names any other field.
+   */
   updateMask?: FieldMask<Tool> | undefined;
 }
 
 export interface Volume {
-  /** Full uc volume name */
+  /** The full name of the Unity Catalog volume, in the format catalog.schema.volume_name. */
   name?: string | undefined;
 }
 
@@ -1084,7 +1111,7 @@ export const marshalSupervisorAgentSchema: z.ZodType = z
     creator: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     endpointName: z.string().optional(),
     experimentId: z.string().optional(),
@@ -1330,6 +1357,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts App messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

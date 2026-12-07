@@ -613,7 +613,7 @@ export const marshalContinuousUpdateStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     timestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     initialPipelineSyncProgress: z
       .lazy(() => marshalPipelineProgressSchema)
@@ -646,7 +646,7 @@ export const marshalFailedStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     timestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -803,7 +803,7 @@ export const marshalTriggeredUpdateStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     timestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     triggeredUpdateProgress: z
       .lazy(() => marshalPipelineProgressSchema)
@@ -814,6 +814,21 @@ export const marshalTriggeredUpdateStatusSchema: z.ZodType = z
     timestamp: d.timestamp,
     triggered_update_progress: d.triggeredUpdateProgress,
   }));
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
+}
 
 /** Converts ContinuousUpdateStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.

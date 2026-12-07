@@ -392,8 +392,9 @@ export interface ConnectionDependency {
 }
 
 export interface CreateTableConstraintRequest {
-  /** The full name of the table referenced by the constraint. */
+  /** The full name of the table to declare the constraint on, in the form `catalog.schema.table`. */
   fullNameArg?: string | undefined;
+  /** The constraint to create. Set either `primary_key_constraint` or `foreign_key_constraint`. */
   constraint?: TableConstraint | undefined;
 }
 
@@ -505,7 +506,10 @@ export interface CredentialDependency {
 }
 
 export interface DeleteTableConstraintRequest {
-  /** Full name of the table referenced by the constraint. */
+  /**
+   * The full name of the table that the constraint is declared on, in the form
+   * `catalog.schema.table`.
+   */
   fullNameArg?: string | undefined;
   /** The name of the constraint to delete. */
   constraintName?: string | undefined;
@@ -594,13 +598,25 @@ export interface EncryptionDetails {
 export interface ForeignKeyConstraint {
   /** The name of the constraint. */
   name?: string | undefined;
-  /** Column names for this constraint. */
+  /**
+   * The names of the columns in this table that reference the parent
+   * table.
+   */
   childColumns?: string[] | undefined;
-  /** The full name of the parent constraint. */
+  /**
+   * The full name of the parent table that the foreign key
+   * references, in the form `catalog.schema.table`.
+   */
   parentTable?: string | undefined;
-  /** Column names for this constraint. */
+  /**
+   * The names of the referenced columns in the parent table, matched by
+   * position to `child_columns`. Each parent column must have the same type as its child column.
+   */
   parentColumns?: string[] | undefined;
-  /** True if the constraint is RELY, false or unset if NORELY. */
+  /**
+   * True if the constraint is RELY, false or unset if NORELY.
+   * With RELY, the query optimizer can assume that the constraint holds and use it to rewrite queries.
+   */
   rely?: boolean | undefined;
 }
 
@@ -765,11 +781,21 @@ export interface PolicyFunctionArgument {
 export interface PrimaryKeyConstraint {
   /** The name of the constraint. */
   name?: string | undefined;
-  /** Column names for this constraint. */
+  /**
+   * The names of the primary key columns, in key order. Each column
+   * must exist in the table and must not be nullable.
+   */
   childColumns?: string[] | undefined;
-  /** Column names that represent a timeseries. */
+  /**
+   * The primary key column that orders the rows as a time series, as
+   * declared with the `TIMESERIES` keyword in SQL. At most one column is allowed. It must be one of
+   * `child_columns` and have type `BIGINT`, `DATE`, `TIMESTAMP` or `STRING`.
+   */
   timeseriesColumns?: string[] | undefined;
-  /** True if the constraint is RELY, false or unset if NORELY. */
+  /**
+   * True if the constraint is RELY, false or unset if NORELY.
+   * With RELY, the query optimizer can assume that the constraint holds and use it to rewrite queries.
+   */
   rely?: boolean | undefined;
 }
 
@@ -820,19 +846,24 @@ export interface SseEncryptionDetails {
 /**
  * A table constraint, as defined by *one* of the following fields being set:
  * __primary_key_constraint__, __foreign_key_constraint__, __named_table_constraint__.
+ * Constraints are informational: Databricks stores them as table metadata and does not enforce them
+ * on the data. A constraint name must be unique among the constraints in the table's schema.
  */
 export interface TableConstraint {
   constraint?:
     | {
         $case: 'primaryKeyConstraint';
+        /** A primary key constraint. A table can have at most one primary key. */
         primaryKeyConstraint: PrimaryKeyConstraint;
       }
     | {
         $case: 'foreignKeyConstraint';
+        /** A foreign key constraint that references a key of a parent table. */
         foreignKeyConstraint: ForeignKeyConstraint;
       }
     | {
         $case: 'namedTableConstraint';
+        /** A constraint that is identified only by its name. */
         namedTableConstraint: NamedTableConstraint;
       }
     | undefined;

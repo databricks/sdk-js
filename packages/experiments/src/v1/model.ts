@@ -48,6 +48,25 @@ function withExactIntegers(value: unknown, numberText: unknown): unknown {
   return value;
 }
 
+/** The state of an issue detection run. The names follow MLflow's job statuses. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const IssueDetectionRunState = {
+  /** The run's state is unknown. */
+  ISSUE_DETECTION_RUN_STATE_UNSPECIFIED:
+    'ISSUE_DETECTION_RUN_STATE_UNSPECIFIED',
+  /** The run has started and hasn't finished yet. */
+  ISSUE_DETECTION_RUN_STATE_RUNNING: 'ISSUE_DETECTION_RUN_STATE_RUNNING',
+  /** The run has finished and filed its findings as Issues, which may be none. */
+  ISSUE_DETECTION_RUN_STATE_SUCCEEDED: 'ISSUE_DETECTION_RUN_STATE_SUCCEEDED',
+  /** The run ended without finishing. Its `error_message` says why. */
+  ISSUE_DETECTION_RUN_STATE_FAILED: 'ISSUE_DETECTION_RUN_STATE_FAILED',
+  /** The run was canceled before it finished. */
+  ISSUE_DETECTION_RUN_STATE_CANCELED: 'ISSUE_DETECTION_RUN_STATE_CANCELED',
+} as const;
+export type IssueDetectionRunState =
+  | (typeof IssueDetectionRunState)[keyof typeof IssueDetectionRunState]
+  | (string & {});
+
 /** How serious an Issue is, ordered LOW < MEDIUM < HIGH. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const IssueSeverity = {
@@ -190,6 +209,30 @@ export const ViewType = {
 } as const;
 export type ViewType = (typeof ViewType)[keyof typeof ViewType] | (string & {});
 
+/** A request to cancel one of an experiment's issue detection runs. */
+export interface CancelIssueDetectionRunRequest {
+  /**
+   * The run to cancel, as
+   * `experiments/{experiment}/issue-detection-runs/{job_run_id}`, where
+   * `{experiment}` is the experiment ID and `{job_run_id}` is the run's Jobs
+   * run ID. For example,
+   * `experiments/1234567890/issue-detection-runs/987654321`.
+   */
+  name?: string | undefined;
+}
+
+/**
+ * The issue detection run after the cancellation request. A run that had
+ * already ended is returned unchanged.
+ */
+export interface CancelIssueDetectionRunResponse {
+  /**
+   * The run, which reaches CANCELED once its agent's session ends, unless it
+   * had already ended.
+   */
+  issueDetectionRun?: IssueDetectionRun | undefined;
+}
+
 export interface CreateExperimentRequest {
   /**
    * Name of the experiment, as an absolute path in the workspace. Experiments cannot be created
@@ -328,6 +371,27 @@ export interface DeleteExperimentRequest {
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface DeleteExperimentResponse {}
 
+/** Request for DeleteIssue. */
+export interface DeleteIssueRequest {
+  /**
+   * The Issue to delete, as `experiments/{experiment}/issues/{issue}`, where
+   * `{experiment}` is the experiment ID and `{issue}` is the Issue ID: `iss-`
+   * followed by 32 lowercase hex digits. For example,
+   * `experiments/1234567890/issues/iss-0123456789abcdef0123456789abcdef`.
+   */
+  name?: string | undefined;
+  /**
+   * The SQL warehouse that searches and deletes the Issue's assessments.
+   * Required when the experiment's traces are stored in Unity Catalog.
+   */
+  sqlWarehouseId?: string | undefined;
+  /**
+   * Whether to also delete the assessments that reference the Issue on the
+   * experiment's Unity Catalog traces. Defaults to false.
+   */
+  force?: boolean | undefined;
+}
+
 export interface DeleteLoggedModelRequest {
   /** The ID of the logged model to delete. */
   modelId?: string | undefined;
@@ -383,6 +447,69 @@ export interface DeleteTagRequest {
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface DeleteTagResponse {}
+
+/** A request to start an issue detection run over an experiment's traces. */
+export interface DetectIssuesRequest {
+  /**
+   * The experiment whose traces the run analyzes, as
+   * `experiments/{experiment}`, where `{experiment}` is the experiment ID. For
+   * example, `experiments/1234567890`.
+   */
+  parent?: string | undefined;
+  /**
+   * Restricts the run to traces that match this filter, written in MLflow's
+   * trace search syntax: conditions joined with AND, on fields such as
+   * trace.status, trace.name, trace.timestamp_ms, trace.execution_time_ms,
+   * tags.<key> and metadata.<key>. For example:
+   * `trace.timestamp_ms > 1711089570679 AND tags.env = 'prod'`. DetectIssues
+   * doesn't parse the filter, so a filter that MLflow rejects fails the run.
+   * The filter can be at most 2048 UTF-8 bytes, with no control characters.
+   *
+   * The run has no default time window. When the filter has no bounds on
+   * trace.timestamp_ms, or is unset, the run's agent chooses which matching
+   * traces to analyze. It starts with a broad search of the most recent
+   * traces, and adds targeted searches, such as for traces with errors, slow
+   * traces and particular trace names. Each search returns at most 100 traces.
+   * That limit applies to each search rather than to the run, and the run
+   * doesn't promise to cover every matching trace: it analyzes the traces its
+   * searches return, without sampling them at random.
+   */
+  filterString?: string | undefined;
+  /**
+   * The SQL warehouse the run reads the experiment's traces through. If set,
+   * every trace read uses this warehouse; when unset, the run uses the compute
+   * the experiment's traces page would choose for the caller.
+   */
+  sqlWarehouseId?: string | undefined;
+  /**
+   * A token the caller generates to make the request safe to retry. Generate a
+   * new token, such as a random UUID, for each run to start, and send the same
+   * token when retrying that request. A request with the same token as
+   * the caller's earlier request in the experiment returns the run that request
+   * started, instead of starting another. Requests with different tokens, or
+   * without one, each start a run. The token can be any string of at most 64
+   * characters, with no control characters. For example,
+   * `6b2d1c7e-4f3a-4e8b-9a1d-2c5e7f9b0a13`.
+   */
+  idempotencyToken?: string | undefined;
+  /**
+   * Restricts the run to exactly these traces, such as the traces a user
+   * selected. When set, the run's agent reads only these traces, and the
+   * request can't also set `filter_string`. Each ID is a Unity Catalog trace
+   * ID: 32 lowercase hex digits, with no `tr-` prefix. The list can hold at
+   * most 100 distinct IDs. For example, `5b8aedc3e2a4f1b09c7d6e5f4a3b2c1d`.
+   */
+  traceIds?: string[] | undefined;
+}
+
+/**
+ * The issue detection run that the request started, or that an earlier
+ * request with the same `idempotency_token` started.
+ */
+export interface DetectIssuesResponse {
+  /** The run DetectIssues started. */
+  issueDetectionRun?: IssueDetectionRun | undefined;
+}
 
 /** An experiment and its metadata. */
 export interface Experiment {
@@ -495,6 +622,18 @@ export interface GetExperimentResponse {
    * runs within an experiment.
    */
   runs?: RunInfo[] | undefined;
+}
+
+/** A request for one of an experiment's issue detection runs. */
+export interface GetIssueDetectionRunRequest {
+  /**
+   * The run to get, as
+   * `experiments/{experiment}/issue-detection-runs/{job_run_id}`, where
+   * `{experiment}` is the experiment ID and `{job_run_id}` is the run's Jobs
+   * run ID. For example,
+   * `experiments/1234567890/issue-detection-runs/987654321`.
+   */
+  name?: string | undefined;
 }
 
 /** Request for GetIssue. */
@@ -620,6 +759,37 @@ export interface Issue {
    * recent_affected_trace_ids (4 KiB) and suggested_fix (16 KiB).
    */
   metadata?: Record<string, string> | undefined;
+}
+
+/** An issue detection run, which a Genie Code agent carries out as a Jobs run. */
+export interface IssueDetectionRun {
+  /**
+   * The run's resource name, as
+   * `experiments/{experiment}/issue-detection-runs/{job_run_id}`, where
+   * `{experiment}` is the experiment ID and `{job_run_id}` is the run's Jobs
+   * run ID. For example,
+   * `experiments/1234567890/issue-detection-runs/987654321`.
+   */
+  name?: string | undefined;
+  /**
+   * The run's Jobs run ID. The Issues the run files have source_type ADHOC_RUN
+   * and source_id `jobs:<job_run_id>`.
+   */
+  jobRunId?: string | undefined;
+  /** The run's current state. */
+  state?: IssueDetectionRunState | undefined;
+  /**
+   * The time the run started, which can be before its agent begins analyzing
+   * traces.
+   */
+  startTime?: Temporal.Instant | undefined;
+  /**
+   * The time the run ended. It is set once the run is SUCCEEDED, FAILED or
+   * CANCELED.
+   */
+  endTime?: Temporal.Instant | undefined;
+  /** The reason the run FAILED. It is unset otherwise. */
+  errorMessage?: string | undefined;
 }
 
 /** One predicate over Issue.tags. */
@@ -1351,6 +1521,30 @@ export interface UpdateRunResponse {
   runInfo?: RunInfo | undefined;
 }
 
+export const unmarshalCancelIssueDetectionRunRequestSchema: z.ZodType<CancelIssueDetectionRunRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalCancelIssueDetectionRunResponseSchema: z.ZodType<CancelIssueDetectionRunResponse> =
+  z
+    .object({
+      issue_detection_run: z
+        .lazy(() => unmarshalIssueDetectionRunSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      issueDetectionRun: d.issue_detection_run,
+    }));
+
 export const unmarshalCreateExperimentRequestSchema: z.ZodType<CreateExperimentRequest> =
   z
     .object({
@@ -1571,6 +1765,28 @@ export const unmarshalDeleteExperimentRequestSchema: z.ZodType<DeleteExperimentR
 export const unmarshalDeleteExperimentResponseSchema: z.ZodType<DeleteExperimentResponse> =
   z.object({});
 
+export const unmarshalDeleteIssueRequestSchema: z.ZodType<DeleteIssueRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      force: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      sqlWarehouseId: d.sql_warehouse_id,
+      force: d.force,
+    }));
+
 export const unmarshalDeleteLoggedModelRequestSchema: z.ZodType<DeleteLoggedModelRequest> =
   z
     .object({
@@ -1674,6 +1890,50 @@ export const unmarshalDeleteTagRequestSchema: z.ZodType<DeleteTagRequest> = z
 
 export const unmarshalDeleteTagResponseSchema: z.ZodType<DeleteTagResponse> =
   z.object({});
+
+export const unmarshalDetectIssuesRequestSchema: z.ZodType<DetectIssuesRequest> =
+  z
+    .object({
+      parent: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      filter_string: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sql_warehouse_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      idempotency_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      trace_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      parent: d.parent,
+      filterString: d.filter_string,
+      sqlWarehouseId: d.sql_warehouse_id,
+      idempotencyToken: d.idempotency_token,
+      traceIds: d.trace_ids,
+    }));
+
+export const unmarshalDetectIssuesResponseSchema: z.ZodType<DetectIssuesResponse> =
+  z
+    .object({
+      issue_detection_run: z
+        .lazy(() => unmarshalIssueDetectionRunSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      issueDetectionRun: d.issue_detection_run,
+    }));
 
 export const unmarshalExperimentSchema: z.ZodType<Experiment> = z
   .object({
@@ -1861,6 +2121,18 @@ export const unmarshalGetExperimentResponseSchema: z.ZodType<GetExperimentRespon
       runs: d.runs,
     }));
 
+export const unmarshalGetIssueDetectionRunRequestSchema: z.ZodType<GetIssueDetectionRunRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
 export const unmarshalGetIssueRequestSchema: z.ZodType<GetIssueRequest> = z
   .object({
     name: z
@@ -2043,6 +2315,44 @@ export const unmarshalIssueSchema: z.ZodType<Issue> = z
     lastUpdatedBy: d.last_updated_by,
     updateTime: d.update_time,
     metadata: d.metadata,
+  }));
+
+export const unmarshalIssueDetectionRunSchema: z.ZodType<IssueDetectionRun> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    job_run_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    state: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    start_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
+    end_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
+    error_message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+    jobRunId: d.job_run_id,
+    state: d.state,
+    startTime: d.start_time,
+    endTime: d.end_time,
+    errorMessage: d.error_message,
   }));
 
 export const unmarshalIssueTagFilterSchema: z.ZodType<IssueTagFilter> = z
@@ -3277,6 +3587,22 @@ export const unmarshalUpdateRunResponseSchema: z.ZodType<UpdateRunResponse> = z
     runInfo: d.run_info,
   }));
 
+export const marshalCancelIssueDetectionRunRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalCancelIssueDetectionRunResponseSchema: z.ZodType = z
+  .object({
+    issueDetectionRun: z.lazy(() => marshalIssueDetectionRunSchema).optional(),
+  })
+  .transform(d => ({
+    issue_detection_run: d.issueDetectionRun,
+  }));
+
 export const marshalCreateExperimentRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -3401,6 +3727,18 @@ export const marshalDeleteExperimentRequestSchema: z.ZodType = z
 
 export const marshalDeleteExperimentResponseSchema: z.ZodType = z.object({});
 
+export const marshalDeleteIssueRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    sqlWarehouseId: z.string().optional(),
+    force: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    sql_warehouse_id: d.sqlWarehouseId,
+    force: d.force,
+  }));
+
 export const marshalDeleteLoggedModelRequestSchema: z.ZodType = z
   .object({
     modelId: z.string().optional(),
@@ -3466,6 +3804,30 @@ export const marshalDeleteTagRequestSchema: z.ZodType = z
   }));
 
 export const marshalDeleteTagResponseSchema: z.ZodType = z.object({});
+
+export const marshalDetectIssuesRequestSchema: z.ZodType = z
+  .object({
+    parent: z.string().optional(),
+    filterString: z.string().optional(),
+    sqlWarehouseId: z.string().optional(),
+    idempotencyToken: z.string().optional(),
+    traceIds: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    parent: d.parent,
+    filter_string: d.filterString,
+    sql_warehouse_id: d.sqlWarehouseId,
+    idempotency_token: d.idempotencyToken,
+    trace_ids: d.traceIds,
+  }));
+
+export const marshalDetectIssuesResponseSchema: z.ZodType = z
+  .object({
+    issueDetectionRun: z.lazy(() => marshalIssueDetectionRunSchema).optional(),
+  })
+  .transform(d => ({
+    issue_detection_run: d.issueDetectionRun,
+  }));
 
 export const marshalExperimentSchema: z.ZodType = z
   .object({
@@ -3582,6 +3944,14 @@ export const marshalGetExperimentResponseSchema: z.ZodType = z
     runs: d.runs,
   }));
 
+export const marshalGetIssueDetectionRunRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
 export const marshalGetIssueRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -3656,19 +4026,19 @@ export const marshalIssueSchema: z.ZodType = z
     tags: z.record(z.string(), z.string()).optional(),
     lastSeenTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     sourceType: z.string().optional(),
     sourceId: z.string().optional(),
     createdBy: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     lastUpdatedBy: z.string().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     metadata: z.record(z.string(), z.string()).optional(),
   })
@@ -3689,6 +4059,30 @@ export const marshalIssueSchema: z.ZodType = z
     last_updated_by: d.lastUpdatedBy,
     update_time: d.updateTime,
     metadata: d.metadata,
+  }));
+
+export const marshalIssueDetectionRunSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    jobRunId: z.string().optional(),
+    state: z.string().optional(),
+    startTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    endTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    errorMessage: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    job_run_id: d.jobRunId,
+    state: d.state,
+    start_time: d.startTime,
+    end_time: d.endTime,
+    error_message: d.errorMessage,
   }));
 
 export const marshalIssueTagFilterSchema: z.ZodType = z
@@ -4414,6 +4808,47 @@ function fieldMaskFromWire<T>(
   return FieldMask.build<T>(paths, schema);
 }
 
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
+}
+
+/** Converts CancelIssueDetectionRunRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelIssueDetectionRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelIssueDetectionRunRequest): string =>
+    jsonBigint.stringify(
+      marshalCancelIssueDetectionRunRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CancelIssueDetectionRunRequest =>
+    unmarshalCancelIssueDetectionRunRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CancelIssueDetectionRunResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CancelIssueDetectionRunResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CancelIssueDetectionRunResponse): string =>
+    jsonBigint.stringify(
+      marshalCancelIssueDetectionRunResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CancelIssueDetectionRunResponse =>
+    unmarshalCancelIssueDetectionRunResponseSchema.parse(parseJson(json)),
+};
+
 /** Converts CreateExperimentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const CreateExperimentRequest = {
@@ -4535,6 +4970,17 @@ export const DeleteExperimentResponse = {
     unmarshalDeleteExperimentResponseSchema.parse(parseJson(json)),
 };
 
+/** Converts DeleteIssueRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeleteIssueRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeleteIssueRequest): string =>
+    jsonBigint.stringify(marshalDeleteIssueRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeleteIssueRequest =>
+    unmarshalDeleteIssueRequestSchema.parse(parseJson(json)),
+};
+
 /** Converts DeleteLoggedModelRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const DeleteLoggedModelRequest = {
@@ -4647,6 +5093,28 @@ export const DeleteTagResponse = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): DeleteTagResponse =>
     unmarshalDeleteTagResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts DetectIssuesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DetectIssuesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DetectIssuesRequest): string =>
+    jsonBigint.stringify(marshalDetectIssuesRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DetectIssuesRequest =>
+    unmarshalDetectIssuesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts DetectIssuesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DetectIssuesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DetectIssuesResponse): string =>
+    jsonBigint.stringify(marshalDetectIssuesResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DetectIssuesResponse =>
+    unmarshalDetectIssuesResponseSchema.parse(parseJson(json)),
 };
 
 /** Converts Experiment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -4767,6 +5235,19 @@ export const GetExperimentResponse = {
     unmarshalGetExperimentResponseSchema.parse(parseJson(json)),
 };
 
+/** Converts GetIssueDetectionRunRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetIssueDetectionRunRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetIssueDetectionRunRequest): string =>
+    jsonBigint.stringify(
+      marshalGetIssueDetectionRunRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetIssueDetectionRunRequest =>
+    unmarshalGetIssueDetectionRunRequestSchema.parse(parseJson(json)),
+};
+
 /** Converts GetIssueRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const GetIssueRequest = {
@@ -4853,6 +5334,17 @@ export const Issue = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): Issue =>
     unmarshalIssueSchema.parse(parseJson(json)),
+};
+
+/** Converts IssueDetectionRun messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IssueDetectionRun = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IssueDetectionRun): string =>
+    jsonBigint.stringify(marshalIssueDetectionRunSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IssueDetectionRun =>
+    unmarshalIssueDetectionRunSchema.parse(parseJson(json)),
 };
 
 /** Converts IssueTagFilter messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -106,7 +106,11 @@ export interface CreateStableUrlRequest {
   parent?: string | undefined;
   /** The stable URL to create. */
   stableUrl?: StableUrl | undefined;
-  /** When true, validates the request without creating the stable URL. */
+  /**
+   * When true, validates the request without creating the stable URL. The
+   * response previews the stable URL that would be created; for Private Link
+   * workspaces `url` is empty because the hostname is assigned only on creation.
+   */
   validateOnly?: boolean | undefined;
   /**
    * Client-provided identifier for the stable URL. Used to construct the
@@ -359,6 +363,8 @@ export interface StableUrl {
   /**
    * Fully qualified resource name.
    * Format: accounts/{account_id}/stable-urls/{stable_url_id}.
+   * The server builds the name from `stable_url_id` on create and ignores any
+   * value set in the create request.
    */
   name?: string | undefined;
   /**
@@ -1004,15 +1010,15 @@ export const marshalFailoverGroupSchema: z.ZodType = z
     etag: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     replicationPoint: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     initialPrimaryRegion: z.string().optional(),
     initialReplicationProgress: z
@@ -1264,6 +1270,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts CreateFailoverGroupRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -1709,7 +1709,10 @@ export interface RuleSchedule {
         cronExpression: string;
       }
     | undefined;
-  /** Sets whether the job is scheduled to run. Defaults to true. */
+  /**
+   * Deprecated: use the rule's top-level `enabled`. Whether the rule is active; defaults to true.
+   * While both are accepted, the two always hold the same value.
+   */
   enabled?: boolean | undefined;
 }
 
@@ -4219,7 +4222,7 @@ export const marshalAlertConfigSchema: z.ZodType = z
     version: z.bigint().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.lazy(() => marshalPrincipalSchema).optional(),
     etag: z.string().optional(),
@@ -4341,7 +4344,7 @@ export const marshalCommonConfigSchema: z.ZodType = z
     version: z.bigint().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.lazy(() => marshalPrincipalSchema).optional(),
     etag: z.string().optional(),
@@ -4414,11 +4417,11 @@ export const marshalDatasourceSchema: z.ZodType = z
     version: z.bigint().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.lazy(() => marshalPrincipalSchema).optional(),
     updatedBy: z.lazy(() => marshalPrincipalSchema).optional(),
@@ -4495,7 +4498,7 @@ export const marshalDatasourceConfigSchema: z.ZodType = z
     version: z.bigint().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.lazy(() => marshalPrincipalSchema).optional(),
     etag: z.string().optional(),
@@ -4907,7 +4910,7 @@ export const marshalParserSchema: z.ZodType = z
     latestVersion: z.bigint().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.lazy(() => marshalPrincipalSchema).optional(),
     owner: z.lazy(() => marshalPrincipalSchema).optional(),
@@ -4963,7 +4966,7 @@ export const marshalParserVersionSchema: z.ZodType = z
     spec: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.lazy(() => marshalPrincipalSchema).optional(),
     description: z.string().optional(),
@@ -5001,19 +5004,19 @@ export const marshalResourceStatusSchema: z.ZodType = z
     lastErrorMessage: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     lastStartTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     lastCompleteTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     lastStatusChangeTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     pipelineId: z.string().optional(),
   })
@@ -5043,11 +5046,11 @@ export const marshalRuleSchema: z.ZodType = z
     version: z.bigint().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createdBy: z.lazy(() => marshalPrincipalSchema).optional(),
     updatedBy: z.lazy(() => marshalPrincipalSchema).optional(),
@@ -5080,7 +5083,7 @@ export const marshalRuleSchema: z.ZodType = z
     status: z.lazy(() => marshalResourceStatusSchema).optional(),
     suppressUntilTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     originalContentPack: z
       .lazy(() => marshalContentPackReferenceSchema)
@@ -5138,7 +5141,7 @@ export const marshalRuleConfigSchema: z.ZodType = z
     version: z.bigint().optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updatedBy: z.lazy(() => marshalPrincipalSchema).optional(),
     etag: z.string().optional(),
@@ -5376,11 +5379,11 @@ export const marshalUnityCatalogConnectionSchema: z.ZodType = z
     configuration: z.record(z.string(), z.string()).optional(),
     startTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     effectiveStartTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -5903,6 +5906,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts AlertConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

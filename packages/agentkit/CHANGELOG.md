@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.2.1 (2026-12-07)
+
+### Bug Fixes
+* Write a timestamp in a request body and in `toJson` with 0, 3, 6, or 9 fractional digits, as the Go SDK does. For example, `Temporal.Instant.from('2024-01-15T10:30:00.5Z')` is now written as `2024-01-15T10:30:00.500Z` instead of `2024-01-15T10:30:00.5Z`.
+
 ## Release v0.2.0 (2026-12-03)
 
 ### New Features and Improvements

@@ -70,6 +70,11 @@ export const ConnectionType = {
   POWER_BI: 'POWER_BI',
   DYNAMICS365: 'DYNAMICS365',
   CONFLUENCE: 'CONFLUENCE',
+  /**
+   * Connection to a dbt platform account (formerly dbt Cloud) that the Lakeflow Jobs dbt
+   * platform task uses to trigger and monitor dbt platform jobs.
+   */
+  DBT_PLATFORM: 'DBT_PLATFORM',
   JDBC: 'JDBC',
   META_MARKETING: 'META_MARKETING',
   /** Connection to Google Ads for accessing advertising data. */

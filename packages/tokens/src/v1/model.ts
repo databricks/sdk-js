@@ -79,11 +79,19 @@ export interface CreateTokenRequest {
   /** Optional scopes of the token. */
   scopes?: string[] | undefined;
   /**
-   * Whether to enable autoscoping for this token. When true, the token will automatically collect
-   * inferred API path scopes as it is used. `disable_autoscoping` supersedes this field and is the
-   * one read when both are set.
+   * Deprecated: use `disable_autoscoping` instead. True enables autoscoping for this token (the
+   * inverse of `disable_autoscoping`). When both are set, `disable_autoscoping` is the one read.
    */
   autoscopeEnabled?: boolean | undefined;
+  /**
+   * Whether to opt this token out of autoscoping. When false, the token collects inferred API
+   * path scopes as it is used; when unset, the workspace default applies. Setting `scopes` also
+   * disables autoscoping, whatever this field's value. When `autoscope_enabled` is also set,
+   * this field wins. Applies only in workspaces with the PAT autoscoping preview enabled and to
+   * tokens whose lifetime is at least the scope-collection period; otherwise the field is ignored
+   * and the token is not autoscoped.
+   */
+  disableAutoscoping?: boolean | undefined;
 }
 
 export interface CreateTokenResponse {
@@ -110,7 +118,10 @@ export interface PublicTokenInfo {
   expiryTime?: bigint | undefined;
   /** Comment the token was created with, if applicable. */
   comment?: string | undefined;
-  /** Scope of the token was created with, if applicable. */
+  /**
+   * Scopes the user declared for the token, if applicable. Empty when autoscoping reduced the
+   * token's access; `effective_scopes` holds the scopes the server enforces.
+   */
   scopes?: string[] | undefined;
   /** Output only. The autoscope state of this token. */
   autoscopeState?: AutoscopeState | undefined;
@@ -118,6 +129,21 @@ export interface PublicTokenInfo {
   inferredScopes?: string[] | undefined;
   /** Output only. Scopes inferred from offline backfill processing. */
   backfillScopes?: string[] | undefined;
+  /**
+   * Output only. Scopes the server enforces for this token. Equal to `scopes` unless autoscoping
+   * has reduced the token's access, in which case `scopes` keeps what the user declared and this
+   * field holds the reduced set.
+   */
+  effectiveScopes?: string[] | undefined;
+  /**
+   * Output only. Set only in the CreateToken response, where it echoes the request's
+   * `disable_autoscoping` so a declarative client reads back exactly what it sent. ListTokens
+   * leaves it unset and reports `autoscope_state` instead: a token created with scopes and
+   * `disable_autoscoping` true is `AUTOSCOPE_STATE_USER_SELECTED`, so a value derived from the
+   * state would contradict the input. To change it, use the `disable_autoscoping` request field
+   * of UpdateToken; it is not accepted in `update_mask`.
+   */
+  disableAutoscoping?: boolean | undefined;
 }
 
 export interface RevokeTokenRequest {
@@ -138,6 +164,16 @@ export interface UpdateTokenRequest {
   token?: PublicTokenInfo | undefined;
   /** A list of field name under token, For example, {"update_mask": "comment,scopes"} */
   updateMask?: FieldMask<PublicTokenInfo> | undefined;
+  /**
+   * Whether to opt this token out of autoscoping. Requires the PAT autoscoping preview for the
+   * workspace; otherwise the request fails with `PERMISSION_DENIED`. This field is not part of
+   * `token` or `update_mask`.  True
+   * stops autoscoping; if `scopes` is also updated, the token keeps those scopes. True without
+   * `scopes` is rejected for a token whose scopes autoscoping already reduced. False is
+   * accepted but can't turn autoscoping back on, so it is rejected for a token whose autoscoping
+   * is disabled unless `scopes` is also updated. Setting `scopes` disables autoscoping on its own.
+   */
+  disableAutoscoping?: boolean | undefined;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -163,12 +199,17 @@ export const unmarshalCreateTokenRequestSchema: z.ZodType<CreateTokenRequest> =
         .boolean()
         .nullish()
         .transform(v => v ?? undefined),
+      disable_autoscoping: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       lifetimeSeconds: d.lifetime_seconds,
       comment: d.comment,
       scopes: d.scopes,
       autoscopeEnabled: d.autoscope_enabled,
+      disableAutoscoping: d.disable_autoscoping,
     }));
 
 export const unmarshalCreateTokenResponseSchema: z.ZodType<CreateTokenResponse> =
@@ -239,6 +280,14 @@ export const unmarshalPublicTokenInfoSchema: z.ZodType<PublicTokenInfo> = z
       .array(z.string())
       .nullish()
       .transform(v => v ?? undefined),
+    effective_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    disable_autoscoping: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tokenId: d.token_id,
@@ -249,6 +298,8 @@ export const unmarshalPublicTokenInfoSchema: z.ZodType<PublicTokenInfo> = z
     autoscopeState: d.autoscope_state,
     inferredScopes: d.inferred_scopes,
     backfillScopes: d.backfill_scopes,
+    effectiveScopes: d.effective_scopes,
+    disableAutoscoping: d.disable_autoscoping,
   }));
 
 export const unmarshalRevokeTokenRequestSchema: z.ZodType<RevokeTokenRequest> =
@@ -284,11 +335,16 @@ export const unmarshalUpdateTokenRequestSchema: z.ZodType<UpdateTokenRequest> =
         )
         .nullish()
         .transform(v => v ?? undefined),
+      disable_autoscoping: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       tokenId: d.token_id,
       token: d.token,
       updateMask: d.update_mask,
+      disableAutoscoping: d.disable_autoscoping,
     }));
 
 export const unmarshalUpdateTokenResponseSchema: z.ZodType<UpdateTokenResponse> =
@@ -300,12 +356,14 @@ export const marshalCreateTokenRequestSchema: z.ZodType = z
     comment: z.string().optional(),
     scopes: z.array(z.string()).optional(),
     autoscopeEnabled: z.boolean().optional(),
+    disableAutoscoping: z.boolean().optional(),
   })
   .transform(d => ({
     lifetime_seconds: d.lifetimeSeconds,
     comment: d.comment,
     scopes: d.scopes,
     autoscope_enabled: d.autoscopeEnabled,
+    disable_autoscoping: d.disableAutoscoping,
   }));
 
 export const marshalCreateTokenResponseSchema: z.ZodType = z
@@ -338,6 +396,8 @@ export const marshalPublicTokenInfoSchema: z.ZodType = z
     autoscopeState: z.string().optional(),
     inferredScopes: z.array(z.string()).optional(),
     backfillScopes: z.array(z.string()).optional(),
+    effectiveScopes: z.array(z.string()).optional(),
+    disableAutoscoping: z.boolean().optional(),
   })
   .transform(d => ({
     token_id: d.tokenId,
@@ -348,6 +408,8 @@ export const marshalPublicTokenInfoSchema: z.ZodType = z
     autoscope_state: d.autoscopeState,
     inferred_scopes: d.inferredScopes,
     backfill_scopes: d.backfillScopes,
+    effective_scopes: d.effectiveScopes,
+    disable_autoscoping: d.disableAutoscoping,
   }));
 
 export const marshalRevokeTokenRequestSchema: z.ZodType = z
@@ -368,11 +430,13 @@ export const marshalUpdateTokenRequestSchema: z.ZodType = z
       .any()
       .transform((m: FieldMask) => m.toString())
       .optional(),
+    disableAutoscoping: z.boolean().optional(),
   })
   .transform(d => ({
     token_id: d.tokenId,
     token: d.token,
     update_mask: d.updateMask,
+    disable_autoscoping: d.disableAutoscoping,
   }));
 
 export const marshalUpdateTokenResponseSchema: z.ZodType = z.object({});
@@ -382,6 +446,8 @@ const publicTokenInfoFieldMaskSchema: FieldMaskSchema = {
   backfillScopes: {wire: 'backfill_scopes'},
   comment: {wire: 'comment'},
   creationTime: {wire: 'creation_time'},
+  disableAutoscoping: {wire: 'disable_autoscoping'},
+  effectiveScopes: {wire: 'effective_scopes'},
   expiryTime: {wire: 'expiry_time'},
   inferredScopes: {wire: 'inferred_scopes'},
   scopes: {wire: 'scopes'},

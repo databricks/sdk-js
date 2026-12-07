@@ -8,6 +8,7 @@ export {SchemasClient} from './client';
 
 export {
   CatalogType,
+  SchemaInfo_SchemaSecretStorage_StorageType,
   CreateSchemaRequest,
   DeleteSchemaRequest,
   DeleteSchemaResponse,
@@ -16,5 +17,6 @@ export {
   ListSchemasRequest,
   ListSchemasResponse,
   SchemaInfo,
+  SchemaInfo_SchemaSecretStorage,
   UpdateSchemaRequest,
 } from './model';

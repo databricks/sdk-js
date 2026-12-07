@@ -690,28 +690,32 @@ export interface CleanRoomAsset_VolumeLocalDetails {
   localName?: string | undefined;
 }
 
+/**
+ * An auto-approval rule approves matching notebooks on behalf of its owner without a manual review.
+ * A notebook matches when its author and designated runner match the rule.
+ */
 export interface CleanRoomAutoApprovalRule {
   /** The name of the clean room this auto-approval rule belongs to. */
   cleanRoomName?: string | undefined;
   /** A generated UUID identifying the rule. */
   ruleId?: string | undefined;
-  /** The owner of the rule to whom the rule applies. */
+  /** The alias identifies the caller's collaborator, on whose behalf the rule creates approvals. */
   ruleOwnerCollaboratorAlias?: string | undefined;
   /** The auto-approved notebook authors. For 2P, this can only be the other collaborator. */
   authors?:
     | {
         $case: 'authorCollaboratorAlias';
         /**
-         * Collaborator alias of the author covered by the rule.
-         * Only one of `author_collaborator_alias` and `author_scope` can be set.
+         * The alias identifies the notebook author covered by the rule. The author must be a different
+         * collaborator from the rule owner. Set either author_collaborator_alias or author_scope.
          */
         authorCollaboratorAlias: string;
       }
     | {
         $case: 'authorScope';
         /**
-         * Scope of authors covered by the rule.
-         * Only one of `author_collaborator_alias` and `author_scope` can be set.
+         * The scope determines which authors the rule covers. ANY_AUTHOR covers all other collaborators and
+         * requires a clean room with at least three collaborators.
          */
         authorScope: CleanRoomAutoApprovalRule_AuthorScope;
       }
@@ -720,7 +724,7 @@ export interface CleanRoomAutoApprovalRule {
   runners?:
     | {
         $case: 'runnerCollaboratorAlias';
-        /** Collaborator alias of the runner covered by the rule. */
+        /** The alias identifies the single collaborator designated to run matching notebooks. */
         runnerCollaboratorAlias: string;
       }
     | undefined;
@@ -1014,38 +1018,56 @@ export interface CreateCleanRoomAssetRequest {
 }
 
 export interface CreateCleanRoomAssetReviewRequest {
-  /** Name of the clean room */
+  /** The name identifies the clean room containing the asset. */
   cleanRoomName?: string | undefined;
-  /** Name of the asset */
+  /** The name identifies the asset within the clean room. For notebooks, this is the notebook file name. */
   name?: string | undefined;
-  /** Asset type. Can either be NOTEBOOK_FILE or JAR_ANALYSIS. */
+  /** Reviews support NOTEBOOK_FILE and JAR_ANALYSIS assets. */
   assetType?: CleanRoomAsset_AssetType | undefined;
   review?:
-    | {$case: 'notebookReview'; notebookReview: NotebookVersionReview}
-    | {$case: 'jarAnalysisReview'; jarAnalysisReview: JarAnalysisVersionReview}
+    | {
+        $case: 'notebookReview';
+        /**
+         * The review applies to a NOTEBOOK_FILE asset.
+         * Exactly one of notebook_review and jar_analysis_review must be set.
+         */
+        notebookReview: NotebookVersionReview;
+      }
+    | {
+        $case: 'jarAnalysisReview';
+        /** The review applies to a JAR_ANALYSIS asset. */
+        jarAnalysisReview: JarAnalysisVersionReview;
+      }
     | undefined;
 }
 
 export interface CreateCleanRoomAssetReviewResponse {
-  /** All existing notebook approvals or rejections */
+  /** The list contains each collaborator's latest review for the notebook version. */
   notebookReviews?: CleanRoomNotebookReview[] | undefined;
-  /** All existing jar analysis approvals or rejections */
+  /** The list contains each collaborator's latest review for the JAR analysis version. */
   jarAnalysisReviews?: CleanRoomJarAnalysisReview[] | undefined;
   reviewState?:
     | {
         $case: 'notebookReviewState';
-        /** Top-level status derived from all reviews */
+        /**
+         * The state combines all notebook reviews. Any rejection makes the state REJECTED; otherwise,
+         * the state is APPROVED if all collaborators have approved, or PENDING if approvals are missing.
+         */
         notebookReviewState: CleanRoomNotebookReview_NotebookReviewState;
       }
     | {
         $case: 'jarAnalysisReviewState';
-        /** top-level status derived from all reviews */
+        /**
+         * The state combines all JAR analysis reviews. Any rejection makes the state REJECTED; otherwise,
+         * the state is APPROVED if all collaborators have approved, or PENDING if approvals are missing.
+         */
         jarAnalysisReviewState: CleanRoomJarAnalysisReview_JarAnalysisReviewState;
       }
     | undefined;
 }
 
 export interface CreateCleanRoomAutoApprovalRuleRequest {
+  /** The rule specifies the author selector and designated runner alias for automatic approvals. */
   autoApprovalRule?: CleanRoomAutoApprovalRule | undefined;
 }
 
@@ -1081,7 +1103,9 @@ export interface DeleteCleanRoomAssetRequest {
 export interface DeleteCleanRoomAssetResponse {}
 
 export interface DeleteCleanRoomAutoApprovalRuleRequest {
+  /** The name identifies the clean room containing the rule. */
   cleanRoomName?: string | undefined;
+  /** The UUID identifies the auto-approval rule owned by the caller's collaborator. */
   ruleId?: string | undefined;
 }
 
@@ -1169,18 +1193,23 @@ export interface GetCleanRoomAssetRequest {
 }
 
 export interface GetCleanRoomAssetRevisionRequest {
-  /** Name of the clean room. */
+  /** The name identifies the clean room containing the asset. */
   cleanRoomName?: string | undefined;
-  /** Name of the asset. */
+  /** The name identifies the asset within the clean room. For notebooks, this is the notebook file name. */
   name?: string | undefined;
-  /** Asset type. Only NOTEBOOK_FILE is supported. */
+  /** The type identifies the asset whose revisions are being retrieved. NOTEBOOK_FILE identifies a notebook. */
   assetType?: CleanRoomAsset_AssetType | undefined;
-  /** Revision etag to fetch. If not provided, the latest revision will be returned. */
+  /**
+   * The opaque etag identifies the stored version to retrieve.
+   * Use an etag returned by the list asset revisions method.
+   */
   etag?: string | undefined;
 }
 
 export interface GetCleanRoomAutoApprovalRuleRequest {
+  /** The name identifies the clean room containing the rule. */
   cleanRoomName?: string | undefined;
+  /** The UUID identifies the auto-approval rule owned by the caller's collaborator. */
   ruleId?: string | undefined;
 }
 
@@ -1190,24 +1219,24 @@ export interface GetCleanRoomRequest {
 }
 
 export interface JarAnalysisVersionReview {
-  /** Etag identifying the jar analysis version, with its value being a hash of an internally-generated UUID */
+  /** The etag identifies the latest JAR analysis version to review. */
   etag?: string | undefined;
-  /** Review outcome */
+  /** The decision is APPROVED to approve the JAR analysis or REJECTED to reject it. */
   reviewState?: CleanRoomJarAnalysisReview_JarAnalysisReviewState | undefined;
-  /** Review comment */
+  /** The comment explains the review decision. */
   comment?: string | undefined;
 }
 
 export interface ListCleanRoomAssetRevisionsRequest {
-  /** Name of the clean room. */
+  /** The name identifies the clean room containing the asset. */
   cleanRoomName?: string | undefined;
-  /** Name of the asset. */
+  /** The name identifies the asset within the clean room. For notebooks, this is the notebook file name. */
   name?: string | undefined;
-  /** Asset type. Only NOTEBOOK_FILE is supported. */
+  /** The type identifies the asset whose revisions are being retrieved. NOTEBOOK_FILE identifies a notebook. */
   assetType?: CleanRoomAsset_AssetType | undefined;
-  /** Maximum number of asset revisions to return. Defaults to 10. */
+  /** The value limits the number of asset revisions to return. The default is 10. */
   pageSize?: number | undefined;
-  /** Opaque pagination token to go to next page based on the previous query. */
+  /** The token comes from next_page_token in the previous response. Omit it to retrieve the first page. */
   pageToken?: string | undefined;
 }
 
@@ -1234,10 +1263,11 @@ export interface ListCleanRoomAssetsResponse {
 }
 
 export interface ListCleanRoomAutoApprovalRulesRequest {
+  /** The name identifies the clean room containing the rule. */
   cleanRoomName?: string | undefined;
-  /** Maximum number of auto-approval rules to return. Defaults to 100. */
+  /** The value limits the number of rules to return. The default is 100, and the value must be greater than zero. */
   pageSize?: number | undefined;
-  /** Opaque pagination token to go to next page based on previous query. */
+  /** The token comes from next_page_token in the previous response. Omit it to retrieve the first page. */
   pageToken?: string | undefined;
 }
 
@@ -1311,11 +1341,11 @@ export interface ListCleanRoomsResponse {
 }
 
 export interface NotebookVersionReview {
-  /** Etag identifying the notebook version */
+  /** The etag identifies the latest notebook version to review. */
   etag?: string | undefined;
-  /** Review outcome */
+  /** The decision is APPROVED to approve the notebook or REJECTED to reject it. */
   reviewState?: CleanRoomNotebookReview_NotebookReviewState | undefined;
-  /** Review comment */
+  /** The comment explains the review decision. */
   comment?: string | undefined;
 }
 

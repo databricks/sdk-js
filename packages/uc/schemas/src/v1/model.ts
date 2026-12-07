@@ -59,6 +59,21 @@ export type CatalogType =
   | (typeof CatalogType)[keyof typeof CatalogType]
   | (string & {});
 
+/** Identifies where the schema's secrets are stored. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const SchemaInfo_SchemaSecretStorage_StorageType = {
+  /** In an update, this value without a connection name resets storage to the managed default. */
+  STORAGE_TYPE_UNSPECIFIED: 'STORAGE_TYPE_UNSPECIFIED',
+  /** Secrets are stored and managed by Databricks. */
+  STORAGE_TYPE_MANAGED: 'STORAGE_TYPE_MANAGED',
+  /** Secrets are imported through an external secret-manager connection. */
+  STORAGE_TYPE_EXTERNAL: 'STORAGE_TYPE_EXTERNAL',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type SchemaInfo_SchemaSecretStorage_StorageType =
+  | (typeof SchemaInfo_SchemaSecretStorage_StorageType)[keyof typeof SchemaInfo_SchemaSecretStorage_StorageType]
+  | (string & {});
+
 export interface CreateSchemaRequest {
   /** Name of schema, relative to parent catalog. */
   name?: string | undefined;
@@ -121,6 +136,22 @@ export interface CreateSchemaRequest {
    * their own value inherit the parent catalog's value.
    */
   customMaxRetentionHours?: bigint | undefined;
+  /**
+   * Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+   * defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create.
+   * A full GetSchema returns the external binding or a recorded explicit MANAGED selection.
+   * It omits an implicit managed default.
+   *
+   * On update, omitting this field preserves the binding. An empty object or
+   * STORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default.
+   * To request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED.
+   * Switching from managed to external checks that the schema's secret store is empty.
+   * After switching between external connections, earlier imports can remain visible until
+   * reconciliation. Switching to managed hides imported Unity Catalog entries. Reads can remove
+   * those entries, and remaining entries can prevent switching back. Reimport creates new entries
+   * with new IDs, so direct grants must be reapplied. Values remain in the external secret manager.
+   */
+  secretStorage?: SchemaInfo_SchemaSecretStorage | undefined;
   /** A map of key-value properties attached to the securable. */
   properties?: Record<string, string> | undefined;
   /** A map of key-value properties attached to the securable. */
@@ -254,10 +285,39 @@ export interface SchemaInfo {
    * their own value inherit the parent catalog's value.
    */
   customMaxRetentionHours?: bigint | undefined;
+  /**
+   * Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+   * defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create.
+   * A full GetSchema returns the external binding or a recorded explicit MANAGED selection.
+   * It omits an implicit managed default.
+   *
+   * On update, omitting this field preserves the binding. An empty object or
+   * STORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default.
+   * To request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED.
+   * Switching from managed to external checks that the schema's secret store is empty.
+   * After switching between external connections, earlier imports can remain visible until
+   * reconciliation. Switching to managed hides imported Unity Catalog entries. Reads can remove
+   * those entries, and remaining entries can prevent switching back. Reimport creates new entries
+   * with new IDs, so direct grants must be reapplied. Values remain in the external secret manager.
+   */
+  secretStorage?: SchemaInfo_SchemaSecretStorage | undefined;
   /** A map of key-value properties attached to the securable. */
   properties?: Record<string, string> | undefined;
   /** A map of key-value properties attached to the securable. */
   options?: Record<string, string> | undefined;
+}
+
+/** Configures how secrets in a schema are stored. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface SchemaInfo_SchemaSecretStorage {
+  /**
+   * To bind external storage, set storage_type to STORAGE_TYPE_EXTERNAL and supply the
+   * secret-manager connection name. Omit the name for managed storage. Reads return the
+   * connection's current name when available. Updates resolve a supplied name at update time.
+   */
+  connectionName?: string | undefined;
+  /** Whether secrets are managed by Databricks or imported from an external secret manager. */
+  storageType?: SchemaInfo_SchemaSecretStorage_StorageType | undefined;
 }
 
 export interface UpdateSchemaRequest {
@@ -326,6 +386,22 @@ export interface UpdateSchemaRequest {
    * their own value inherit the parent catalog's value.
    */
   customMaxRetentionHours?: bigint | undefined;
+  /**
+   * Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+   * defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create.
+   * A full GetSchema returns the external binding or a recorded explicit MANAGED selection.
+   * It omits an implicit managed default.
+   *
+   * On update, omitting this field preserves the binding. An empty object or
+   * STORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default.
+   * To request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED.
+   * Switching from managed to external checks that the schema's secret store is empty.
+   * After switching between external connections, earlier imports can remain visible until
+   * reconciliation. Switching to managed hides imported Unity Catalog entries. Reads can remove
+   * those entries, and remaining entries can prevent switching back. Reimport creates new entries
+   * with new IDs, so direct grants must be reapplied. Values remain in the external secret manager.
+   */
+  secretStorage?: SchemaInfo_SchemaSecretStorage | undefined;
   /** A map of key-value properties attached to the securable. */
   properties?: Record<string, string> | undefined;
   /** A map of key-value properties attached to the securable. */
@@ -410,6 +486,10 @@ export const unmarshalCreateSchemaRequestSchema: z.ZodType<CreateSchemaRequest> 
         .transform(v => BigInt(v))
         .nullish()
         .transform(v => v ?? undefined),
+      secret_storage: z
+        .lazy(() => unmarshalSchemaInfo_SchemaSecretStorageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       properties: z
         .record(z.string(), z.string())
         .nullish()
@@ -439,6 +519,7 @@ export const unmarshalCreateSchemaRequestSchema: z.ZodType<CreateSchemaRequest> 
       schemaId: d.schema_id,
       browseOnly: d.browse_only,
       customMaxRetentionHours: d.custom_max_retention_hours,
+      secretStorage: d.secret_storage,
       properties: d.properties,
       options: d.options,
     }));
@@ -623,6 +704,10 @@ export const unmarshalSchemaInfoSchema: z.ZodType<SchemaInfo> = z
       .transform(v => BigInt(v))
       .nullish()
       .transform(v => v ?? undefined),
+    secret_storage: z
+      .lazy(() => unmarshalSchemaInfo_SchemaSecretStorageSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     properties: z
       .record(z.string(), z.string())
       .nullish()
@@ -652,9 +737,28 @@ export const unmarshalSchemaInfoSchema: z.ZodType<SchemaInfo> = z
     schemaId: d.schema_id,
     browseOnly: d.browse_only,
     customMaxRetentionHours: d.custom_max_retention_hours,
+    secretStorage: d.secret_storage,
     properties: d.properties,
     options: d.options,
   }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSchemaInfo_SchemaSecretStorageSchema: z.ZodType<SchemaInfo_SchemaSecretStorage> =
+  z
+    .object({
+      connection_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      storage_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      connectionName: d.connection_name,
+      storageType: d.storage_type,
+    }));
 
 export const unmarshalUpdateSchemaRequestSchema: z.ZodType<UpdateSchemaRequest> =
   z
@@ -742,6 +846,10 @@ export const unmarshalUpdateSchemaRequestSchema: z.ZodType<UpdateSchemaRequest> 
         .transform(v => BigInt(v))
         .nullish()
         .transform(v => v ?? undefined),
+      secret_storage: z
+        .lazy(() => unmarshalSchemaInfo_SchemaSecretStorageSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
       properties: z
         .record(z.string(), z.string())
         .nullish()
@@ -773,6 +881,7 @@ export const unmarshalUpdateSchemaRequestSchema: z.ZodType<UpdateSchemaRequest> 
       schemaId: d.schema_id,
       browseOnly: d.browse_only,
       customMaxRetentionHours: d.custom_max_retention_hours,
+      secretStorage: d.secret_storage,
       properties: d.properties,
       options: d.options,
     }));
@@ -799,6 +908,9 @@ export const marshalCreateSchemaRequestSchema: z.ZodType = z
     schemaId: z.string().optional(),
     browseOnly: z.boolean().optional(),
     customMaxRetentionHours: z.bigint().optional(),
+    secretStorage: z
+      .lazy(() => marshalSchemaInfo_SchemaSecretStorageSchema)
+      .optional(),
     properties: z.record(z.string(), z.string()).optional(),
     options: z.record(z.string(), z.string()).optional(),
   })
@@ -822,6 +934,7 @@ export const marshalCreateSchemaRequestSchema: z.ZodType = z
     schema_id: d.schemaId,
     browse_only: d.browseOnly,
     custom_max_retention_hours: d.customMaxRetentionHours,
+    secret_storage: d.secretStorage,
     properties: d.properties,
     options: d.options,
   }));
@@ -906,6 +1019,9 @@ export const marshalSchemaInfoSchema: z.ZodType = z
     schemaId: z.string().optional(),
     browseOnly: z.boolean().optional(),
     customMaxRetentionHours: z.bigint().optional(),
+    secretStorage: z
+      .lazy(() => marshalSchemaInfo_SchemaSecretStorageSchema)
+      .optional(),
     properties: z.record(z.string(), z.string()).optional(),
     options: z.record(z.string(), z.string()).optional(),
   })
@@ -929,8 +1045,20 @@ export const marshalSchemaInfoSchema: z.ZodType = z
     schema_id: d.schemaId,
     browse_only: d.browseOnly,
     custom_max_retention_hours: d.customMaxRetentionHours,
+    secret_storage: d.secretStorage,
     properties: d.properties,
     options: d.options,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSchemaInfo_SchemaSecretStorageSchema: z.ZodType = z
+  .object({
+    connectionName: z.string().optional(),
+    storageType: z.string().optional(),
+  })
+  .transform(d => ({
+    connection_name: d.connectionName,
+    storage_type: d.storageType,
   }));
 
 export const marshalUpdateSchemaRequestSchema: z.ZodType = z
@@ -957,6 +1085,9 @@ export const marshalUpdateSchemaRequestSchema: z.ZodType = z
     schemaId: z.string().optional(),
     browseOnly: z.boolean().optional(),
     customMaxRetentionHours: z.bigint().optional(),
+    secretStorage: z
+      .lazy(() => marshalSchemaInfo_SchemaSecretStorageSchema)
+      .optional(),
     properties: z.record(z.string(), z.string()).optional(),
     options: z.record(z.string(), z.string()).optional(),
   })
@@ -982,6 +1113,7 @@ export const marshalUpdateSchemaRequestSchema: z.ZodType = z
     schema_id: d.schemaId,
     browse_only: d.browseOnly,
     custom_max_retention_hours: d.customMaxRetentionHours,
+    secret_storage: d.secretStorage,
     properties: d.properties,
     options: d.options,
   }));
@@ -1074,6 +1206,19 @@ export const SchemaInfo = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): SchemaInfo =>
     unmarshalSchemaInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts SchemaInfo_SchemaSecretStorage messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SchemaInfo_SchemaSecretStorage = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SchemaInfo_SchemaSecretStorage): string =>
+    jsonBigint.stringify(
+      marshalSchemaInfo_SchemaSecretStorageSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SchemaInfo_SchemaSecretStorage =>
+    unmarshalSchemaInfo_SchemaSecretStorageSchema.parse(parseJson(json)),
 };
 
 /** Converts UpdateSchemaRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

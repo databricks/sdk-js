@@ -518,8 +518,8 @@ export interface EndpointScalingInfo {
   /**
    * Estimated time at which the in-progress scaling change will complete, in milliseconds
    * since the Unix epoch. The estimate may change as the scaling change progresses. Unset
-   * when no scaling change is in progress, when no estimate is available, or when the change
-   * is delayed (see `delayed_reason`).
+   * when no scaling change is in progress, when no current estimate is available, or when the
+   * change is delayed (see `delayed_reason`).
    */
   estimatedCompletionTimestamp?: bigint | undefined;
   /**
@@ -641,10 +641,10 @@ export interface MapStringValueEntry {
 /** Metric specification */
 export interface Metric {
   /**
-   * Metric name. Supported metrics include: `EndpointHealthStatus`, `EndpointConcurrency`,
-   * `IndexRequestCount`, `IndexRequestLatency`, `IndexRequestErrorSourceCount`,
-   * `IndexRequestGuidanceCount`, `IndexRequestGuidancePeakRate`, `IndexIngestedRows`, and
-   * `IndexEmbeddedRows`.
+   * Metric name. Supported metrics include: `EndpointHealthStatus`, `IndexRequestCount`,
+   * `IndexRequestLatency`, `IndexRequestErrorSourceCount`, `IndexRequestGuidanceCount`,
+   * `IndexRequestGuidancePeakRate`, `IndexIngestedRows`, and `IndexEmbeddedRows`. Availability
+   * depends on the endpoint type and region.
    * An unknown name is rejected with an error that lists the available metric names.
    */
   name?: string | undefined;
@@ -2833,7 +2833,7 @@ export const marshalFailedStatusSchema: z.ZodType = z
     lastProcessedCommitVersion: z.bigint().optional(),
     lastProcessedCommitTimestamp: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     errorCode: z.string().optional(),
   })
@@ -3144,11 +3144,11 @@ export const marshalRetrieveUserVisibleMetricsRequestSchema: z.ZodType = z
     name: z.string().optional(),
     startTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     endTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     granularityInSeconds: z.number().int().optional(),
     metrics: z.array(z.lazy(() => marshalMetricSchema)).optional(),
@@ -3375,6 +3375,21 @@ export const marshalVectorIndexStatusSchema: z.ZodType = z
     ready: d.ready,
     index_url: d.indexUrl,
   }));
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
+}
 
 /** Converts ColumnInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.

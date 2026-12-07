@@ -125,22 +125,24 @@ export interface DeleteKnowledgeSourceRequest {
 
 /**
  * An example associated with a Knowledge Assistant.
- * Contains a question and guidelines for how the assistant should respond.
+ * An example is a sample question with guidelines for answering it. The assistant uses its
+ * examples to steer how it answers matching questions.
  */
 export interface Example {
   /**
-   * Full resource name:
-   * knowledge-assistants/{knowledge_assistant_id}/examples/{example_id}
+   * The resource name of the example.
+   * Format: knowledge-assistants/{knowledge_assistant_id}/examples/{example_id}
+   * The server assigns the name when the example is created.
    */
   name?: string | undefined;
-  /** The example question. */
+  /** The sample question the example teaches the assistant to answer. */
   question?: string | undefined;
   /**
-   * Guidelines for answering the question. Optional — examples may be created
-   * with just a question; the front-end form does not require guidelines.
+   * Guidelines for answering the question. Guidelines are optional: an example can be
+   * created with just a question.
    */
   guidelines?: string[] | undefined;
-  /** The universally unique identifier (UUID) of the example. */
+  /** The universally unique identifier (UUID) of the example. It is the last segment of `name`. */
   exampleId?: string | undefined;
   /** Timestamp when this example was created. */
   createTime?: Temporal.Instant | undefined;
@@ -247,10 +249,11 @@ export interface KnowledgeAssistant {
 }
 
 /**
- * KnowledgeSource represents a source of knowledge for the KnowledgeAssistant.
- * Used in create/update requests and returned in Get/List responses.
- * Note: REQUIRED annotations below represent create-time requirements.
- * For updates, required fields are determined by the update mask.
+ * A source of knowledge that a Knowledge Assistant uses to answer questions.
+ * The supported source types are a Vector Search index, a Unity Catalog volume path
+ * containing files, and a Unity Catalog table containing file content.
+ * The REQUIRED annotations on the fields describe create-time requirements; for updates,
+ * the fields listed in update_mask determine what changes.
  */
 export interface KnowledgeSource {
   /**
@@ -272,19 +275,41 @@ export interface KnowledgeSource {
   description?: string | undefined;
   /**
    * The type of the source: "index", "files", or "file_table".
+   * It must match the spec field that is set in the same request.
    * Required when creating a Knowledge Source.
    * When updating a Knowledge Source, this field is ignored.
    */
   sourceType?: string | undefined;
   /** Specification for the knowledge source type. */
   spec?:
-    | {$case: 'index'; index: IndexSpec}
-    | {$case: 'files'; files: FilesSpec}
-    | {$case: 'fileTable'; fileTable: FileTableSpec}
+    | {
+        $case: 'index';
+        /** Specification for a Vector Search index source. */
+        index: IndexSpec;
+      }
+    | {
+        $case: 'files';
+        /** Specification for a Unity Catalog volume path that contains files. */
+        files: FilesSpec;
+      }
+    | {
+        $case: 'fileTable';
+        /** Specification for a Unity Catalog table that contains file content. */
+        fileTable: FileTableSpec;
+      }
     | undefined;
+  /**
+   * The ingestion state of the knowledge source.
+   * The server sets this field as it ingests the source's content.
+   */
   state?: KnowledgeSource_State | undefined;
+  /** The ID of the knowledge source. It is the last segment of `name`. */
   id?: string | undefined;
-  /** Timestamp representing the cutoff before which content in this knowledge source is being ingested. */
+  /**
+   * The ingestion cutoff: the timestamp through which content in this knowledge source has
+   * been ingested. The server sets this field as ingestion progresses; it is not the time
+   * the source was created.
+   */
   knowledgeCutoffTime?: Temporal.Instant | undefined;
   /** Timestamp when this knowledge source was created. */
   createTime?: Temporal.Instant | undefined;
@@ -349,12 +374,26 @@ export interface ListKnowledgeSourcesRequest {
    * Format: knowledge-assistants/{knowledge_assistant_id}
    */
   parent?: string | undefined;
+  /**
+   * The maximum number of knowledge sources to return.
+   * If unspecified, at most 100 knowledge sources will be returned.
+   * The maximum value is 100; values above 100 will be coerced to 100.
+   */
   pageSize?: number | undefined;
+  /**
+   * A page token, received from a previous `ListKnowledgeSources` call.
+   * Provide this to retrieve the subsequent page.
+   * If unspecified, the first page will be returned.
+   */
   pageToken?: string | undefined;
 }
 
 export interface ListKnowledgeSourcesResponse {
   knowledgeSources?: KnowledgeSource[] | undefined;
+  /**
+   * A token that can be sent as `page_token` to retrieve the next page.
+   * If this field is omitted, there are no subsequent pages.
+   */
   nextPageToken?: string | undefined;
 }
 
@@ -1024,11 +1063,11 @@ export const marshalExampleSchema: z.ZodType = z
     exampleId: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     updateTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -1105,7 +1144,7 @@ export const marshalKnowledgeAssistantSchema: z.ZodType = z
     creator: z.string().optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     endpointName: z.string().optional(),
     experimentId: z.string().optional(),
@@ -1151,11 +1190,11 @@ export const marshalKnowledgeSourceSchema: z.ZodType = z
     id: z.string().optional(),
     knowledgeCutoffTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     createTime: z
       .any()
-      .transform((d: Temporal.Instant) => d.toString())
+      .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
   })
   .transform(d => ({
@@ -1394,6 +1433,21 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
 }
 
 /** Converts CreateExampleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
