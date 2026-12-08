@@ -854,10 +854,7 @@ export interface ListProjectFilesRequest {
    * `projects/123`.
    */
   parent?: string | undefined;
-  /**
-   * The maximum number of files to return, at most 500. If omitted, zero, or negative, the server
-   * chooses.
-   */
+  /** The maximum number of files to return. Defaults to 500 if omitted, zero, or negative. */
   pageSize?: number | undefined;
   /**
    * The `next_page_token` from a previous response. Omit it for the first page. Use it only with

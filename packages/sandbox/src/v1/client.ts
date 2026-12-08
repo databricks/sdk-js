@@ -789,7 +789,10 @@ export class SandboxClient {
     return resp;
   }
 
-  /** Lists the tracked command executions (running and completed) in a sandbox. */
+  /**
+   * Lists the tracked command executions (running and completed) in a sandbox,
+   * newest first.
+   */
   async listCommands(
     req: ListCommandsRequest,
     options?: CallOptions
