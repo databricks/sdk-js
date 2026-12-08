@@ -328,11 +328,12 @@ export interface GetSandboxRequest {
   name?: string | undefined;
 }
 
-/** Request to list tracked command executions. */
+/** Request to list tracked command executions, newest first. */
 export interface ListCommandsRequest {
   /**
    * Maximum number of commands to return. The server may return fewer.
-   * If unspecified, the server returns all commands.
+   * If unspecified or 0, the server chooses a default. The server coerces
+   * larger values to its maximum.
    */
   pageSize?: number | undefined;
   /**
