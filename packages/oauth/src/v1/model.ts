@@ -1,5 +1,6 @@
 // Code generated from API definition by Databricks SDK Generator. DO NOT EDIT.
 
+import {Temporal} from '@js-temporal/polyfill';
 import JSONBig from 'json-bigint';
 import {z} from 'zod';
 
@@ -158,6 +159,8 @@ export interface CustomOAuthAppIntegration {
    * Must be a subset of scopes.
    */
   userAuthorizedScopes?: string[] | undefined;
+  /** The principal id of the service principal associated with this OAuth app. */
+  principalId?: bigint | undefined;
 }
 
 export interface CustomOAuthAppIntegrationSecret {
@@ -170,6 +173,13 @@ export interface CustomOAuthAppIntegrationSecret {
    * It is only returned in this response and cannot be retrieved later, so store it securely.
    */
   clientSecret?: string | undefined;
+  /** The principal id of the service principal associated with this OAuth app. */
+  principalId?: bigint | undefined;
+  /**
+   * The expiration time of the client secret.
+   * If not present, the secret does not expire.
+   */
+  clientSecretExpireTime?: Temporal.Instant | undefined;
 }
 
 export interface DeleteCustomOAuthAppIntegrationRequest {
@@ -525,6 +535,11 @@ export const unmarshalCustomOAuthAppIntegrationSchema: z.ZodType<CustomOAuthAppI
         .array(z.string())
         .nullish()
         .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       integrationId: d.integration_id,
@@ -538,6 +553,7 @@ export const unmarshalCustomOAuthAppIntegrationSchema: z.ZodType<CustomOAuthAppI
       createTime: d.create_time,
       creatorUsername: d.creator_username,
       userAuthorizedScopes: d.user_authorized_scopes,
+      principalId: d.principal_id,
     }));
 
 export const unmarshalCustomOAuthAppIntegrationSecretSchema: z.ZodType<CustomOAuthAppIntegrationSecret> =
@@ -555,11 +571,23 @@ export const unmarshalCustomOAuthAppIntegrationSecretSchema: z.ZodType<CustomOAu
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      principal_id: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      client_secret_expire_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       integrationId: d.integration_id,
       clientId: d.client_id,
       clientSecret: d.client_secret,
+      principalId: d.principal_id,
+      clientSecretExpireTime: d.client_secret_expire_time,
     }));
 
 export const unmarshalDeleteCustomOAuthAppIntegrationRequestSchema: z.ZodType<DeleteCustomOAuthAppIntegrationRequest> =
@@ -1064,6 +1092,7 @@ export const marshalCustomOAuthAppIntegrationSchema: z.ZodType = z
     createTime: z.string().optional(),
     creatorUsername: z.string().optional(),
     userAuthorizedScopes: z.array(z.string()).optional(),
+    principalId: z.bigint().optional(),
   })
   .transform(d => ({
     integration_id: d.integrationId,
@@ -1077,6 +1106,7 @@ export const marshalCustomOAuthAppIntegrationSchema: z.ZodType = z
     create_time: d.createTime,
     creator_username: d.creatorUsername,
     user_authorized_scopes: d.userAuthorizedScopes,
+    principal_id: d.principalId,
   }));
 
 export const marshalCustomOAuthAppIntegrationSecretSchema: z.ZodType = z
@@ -1084,11 +1114,18 @@ export const marshalCustomOAuthAppIntegrationSecretSchema: z.ZodType = z
     integrationId: z.string().optional(),
     clientId: z.string().optional(),
     clientSecret: z.string().optional(),
+    principalId: z.bigint().optional(),
+    clientSecretExpireTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
   })
   .transform(d => ({
     integration_id: d.integrationId,
     client_id: d.clientId,
     client_secret: d.clientSecret,
+    principal_id: d.principalId,
+    client_secret_expire_time: d.clientSecretExpireTime,
   }));
 
 export const marshalDeleteCustomOAuthAppIntegrationRequestSchema: z.ZodType = z
@@ -1339,6 +1376,21 @@ export const marshalUpdatePublishedOAuthAppIntegrationRequestSchema: z.ZodType =
 
 export const marshalUpdatePublishedOAuthAppIntegrationResponseSchema: z.ZodType =
   z.object({});
+
+// Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+function timestampToWire(t: Temporal.Instant): string {
+  const nanos = t.epochNanoseconds;
+  return t.toString({
+    fractionalSecondDigits:
+      nanos % 1_000_000_000n === 0n
+        ? 0
+        : nanos % 1_000_000n === 0n
+          ? 3
+          : nanos % 1_000n === 0n
+            ? 6
+            : 9,
+  });
+}
 
 /** Converts CreateCustomOAuthAppIntegrationRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.

@@ -2632,12 +2632,6 @@ export interface SawtoothWindow {
   windowDuration?: Temporal.Duration | undefined;
   /** Delay is not currently supported for Sawtooth windows. */
   delay?: Temporal.Duration | undefined;
-  /**
-   * How often the batch-computed part of the window refreshes. The served window covers between
-   * window_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h,
-   * 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.
-   */
-  step?: Temporal.Duration | undefined;
 }
 
 export interface SchemaConfig {
@@ -6131,22 +6125,10 @@ export const unmarshalSawtoothWindowSchema: z.ZodType<SawtoothWindow> = z
       )
       .nullish()
       .transform(v => v ?? undefined),
-    step: z
-      .string()
-      .transform(s =>
-        Temporal.Duration.from(
-          s.startsWith('-')
-            ? '-PT' + s.slice(1).toUpperCase()
-            : 'PT' + s.toUpperCase()
-        )
-      )
-      .nullish()
-      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     windowDuration: d.window_duration,
     delay: d.delay,
-    step: d.step,
   }));
 
 export const unmarshalSchemaConfigSchema: z.ZodType<SchemaConfig> = z
@@ -8857,15 +8839,10 @@ export const marshalSawtoothWindowSchema: z.ZodType = z
       .any()
       .transform((d: Temporal.Duration) => durationToWire(d))
       .optional(),
-    step: z
-      .any()
-      .transform((d: Temporal.Duration) => durationToWire(d))
-      .optional(),
   })
   .transform(d => ({
     window_duration: d.windowDuration,
     delay: d.delay,
-    step: d.step,
   }));
 
 export const marshalSchemaConfigSchema: z.ZodType = z
@@ -9962,7 +9939,6 @@ const rollingWindowFieldMaskSchema: FieldMaskSchema = {
 
 const sawtoothWindowFieldMaskSchema: FieldMaskSchema = {
   delay: {wire: 'delay'},
-  step: {wire: 'step'},
   windowDuration: {wire: 'window_duration'},
 };
 
