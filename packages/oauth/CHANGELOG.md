@@ -1,5 +1,11 @@
 # Version changelog
 
+## Release v0.54.0 (2026-12-09)
+
+### API Changes
+* Add `principalId` field for `v1.CustomOAuthAppIntegration`.
+* Add `principalId` and `clientSecretExpireTime` fields for `v1.CustomOAuthAppIntegrationSecret`.
+
 ## Release v0.53.0 (2026-12-03)
 
 ### New Features and Improvements
