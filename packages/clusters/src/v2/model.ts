@@ -2958,6 +2958,7 @@ export interface EventDetails {
    * A termination reason:
    * * On a TERMINATED event, this is the reason of the termination.
    * * On a RESIZE_COMPLETE event, this indicates the reason that we failed to acquire some nodes.
+   * * On a RESTARTING event, this is the reason of a restart initiated by Databricks, if any.
    */
   reason?: TerminationReason | undefined;
   /** The user that caused the event to occur. (Empty if it was done by the control plane.) */

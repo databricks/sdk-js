@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.60.0 (2026-12-09)
+
+### API Changes
+* [Breaking] Remove `step` field for `v1.SawtoothWindow`.
+
 ## Release v0.59.1 (2026-12-07)
 
 ### Bug Fixes
