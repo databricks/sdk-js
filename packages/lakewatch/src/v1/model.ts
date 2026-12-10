@@ -318,7 +318,10 @@ export interface AutoLoader {
    * URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it
    * to discover new files through the queue. If unset, new files are discovered through the
    * file events of the source's Unity Catalog external location when it has them configured,
-   * and by directory listing otherwise. Cannot be changed after creation.
+   * and by directory listing otherwise. A datasource that reads content appended to files it
+   * has already ingested uses directory listing when this field is unset, since appends raise
+   * no file events; a set queue is still used.
+   * Cannot be changed after creation.
    */
   queueUrl?: string | undefined;
   /**
@@ -808,6 +811,20 @@ export interface ExportConfig {
    * workspace. Kept so configs stored by older builds still round-trip.
    */
   workspaceId?: string | undefined;
+}
+
+/** Timing for a datasource schedule that runs when new files arrive at the datasource's location. */
+export interface FileArrivalSchedule {
+  /**
+   * Minimum time since the trigger last fired before it starts another run, as a duration string
+   * (e.g. `10m`). Must be at least `1m`.
+   */
+  minTimeBetweenTriggers?: string | undefined;
+  /**
+   * How long no new files must arrive before a run starts, as a duration string (e.g. `5m`).
+   * Each new file restarts the wait. Must be at least `1m` when set; unset means no wait.
+   */
+  waitAfterLastChange?: string | undefined;
 }
 
 export interface GetAlertConfigRequest {
@@ -1756,6 +1773,14 @@ export interface Schedule {
         $case: 'continuous';
         /** Run continuously (sentinel — must be `true` when set in this branch). */
         continuous: boolean;
+      }
+    | {
+        $case: 'fileArrival';
+        /**
+         * Run when new files arrive at the datasource's location. Only datasource schedules accept
+         * this timing.
+         */
+        fileArrival: FileArrivalSchedule;
       }
     | undefined;
   /**
@@ -2727,6 +2752,23 @@ export const unmarshalExportConfigSchema: z.ZodType<ExportConfig> = z
                 : undefined,
     workspaceId: d.workspace_id,
   }));
+
+export const unmarshalFileArrivalScheduleSchema: z.ZodType<FileArrivalSchedule> =
+  z
+    .object({
+      min_time_between_triggers: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      wait_after_last_change: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      minTimeBetweenTriggers: d.min_time_between_triggers,
+      waitAfterLastChange: d.wait_after_last_change,
+    }));
 
 export const unmarshalGetAlertConfigRequestSchema: z.ZodType<GetAlertConfigRequest> =
   z
@@ -3880,6 +3922,10 @@ export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
       .boolean()
       .nullish()
       .transform(v => v ?? undefined),
+    file_arrival: z
+      .lazy(() => unmarshalFileArrivalScheduleSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     compute_group: z
       .string()
       .nullish()
@@ -3891,9 +3937,12 @@ export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
   })
   .refine(
     d =>
-      [d.at_least_every, d.cron_expression, d.continuous].filter(
-        v => v !== undefined
-      ).length <= 1,
+      [
+        d.at_least_every,
+        d.cron_expression,
+        d.continuous,
+        d.file_arrival,
+      ].filter(v => v !== undefined).length <= 1,
     {message: 'Schedule.Timing: multiple oneof members set'}
   )
   .transform(d => ({
@@ -3907,7 +3956,9 @@ export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
             }
           : d.continuous !== undefined
             ? {$case: 'continuous' as const, continuous: d.continuous}
-            : undefined,
+            : d.file_arrival !== undefined
+              ? {$case: 'fileArrival' as const, fileArrival: d.file_arrival}
+              : undefined,
     computeGroup: d.compute_group,
     enabled: d.enabled,
   }));
@@ -4642,6 +4693,16 @@ export const marshalExportConfigSchema: z.ZodType = z
     workspace_id: d.workspaceId,
   }));
 
+export const marshalFileArrivalScheduleSchema: z.ZodType = z
+  .object({
+    minTimeBetweenTriggers: z.string().optional(),
+    waitAfterLastChange: z.string().optional(),
+  })
+  .transform(d => ({
+    min_time_between_triggers: d.minTimeBetweenTriggers,
+    wait_after_last_change: d.waitAfterLastChange,
+  }));
+
 export const marshalGetAlertConfigRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -5293,6 +5354,10 @@ export const marshalScheduleSchema: z.ZodType = z
           cronExpression: z.string(),
         }),
         z.object({$case: z.literal('continuous'), continuous: z.boolean()}),
+        z.object({
+          $case: z.literal('fileArrival'),
+          fileArrival: z.lazy(() => marshalFileArrivalScheduleSchema),
+        }),
       ])
       .optional(),
     computeGroup: z.string().optional(),
@@ -5306,6 +5371,9 @@ export const marshalScheduleSchema: z.ZodType = z
       cron_expression: d.timing.cronExpression,
     }),
     ...(d.timing?.$case === 'continuous' && {continuous: d.timing.continuous}),
+    ...(d.timing?.$case === 'fileArrival' && {
+      file_arrival: d.timing.fileArrival,
+    }),
     compute_group: d.computeGroup,
     enabled: d.enabled,
   }));
@@ -5679,6 +5747,11 @@ const exportConfigFieldMaskSchema: FieldMaskSchema = {
   workspaceId: {wire: 'workspace_id'},
 };
 
+const fileArrivalScheduleFieldMaskSchema: FieldMaskSchema = {
+  minTimeBetweenTriggers: {wire: 'min_time_between_triggers'},
+  waitAfterLastChange: {wire: 'wait_after_last_change'},
+};
+
 const jiraExportConfigFieldMaskSchema: FieldMaskSchema = {
   apiTokenUcSecret: {wire: 'api_token_uc_secret'},
   defaultIssueType: {wire: 'default_issue_type'},
@@ -5833,6 +5906,10 @@ const scheduleFieldMaskSchema: FieldMaskSchema = {
   continuous: {wire: 'continuous'},
   cronExpression: {wire: 'cron_expression'},
   enabled: {wire: 'enabled'},
+  fileArrival: {
+    wire: 'file_arrival',
+    children: () => fileArrivalScheduleFieldMaskSchema,
+  },
 };
 
 const serviceNowExportConfigFieldMaskSchema: FieldMaskSchema = {
@@ -6156,6 +6233,17 @@ export const ExportConfig = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ExportConfig =>
     unmarshalExportConfigSchema.parse(parseJson(json)),
+};
+
+/** Converts FileArrivalSchedule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FileArrivalSchedule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FileArrivalSchedule): string =>
+    jsonBigint.stringify(marshalFileArrivalScheduleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FileArrivalSchedule =>
+    unmarshalFileArrivalScheduleSchema.parse(parseJson(json)),
 };
 
 /** Converts GetAlertConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

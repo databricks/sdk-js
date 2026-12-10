@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.61.0 (2026-12-10)
+
+### API Changes
+* Add `stepDuration`, `stepPolicy` and `effectiveStepDuration` fields for `v1.SawtoothWindow`.
+
 ## Release v0.60.0 (2026-12-09)
 
 ### API Changes

@@ -1,6 +1,11 @@
 # Version changelog
 
 
+## Release v0.2.0 (2026-12-10)
+
+### API Changes
+* Add `fileArrival` field for `v1.Schedule`.
+
 ## Release v0.1.1 (2026-12-07)
 
 ### Bug Fixes

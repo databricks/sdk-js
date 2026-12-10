@@ -1,5 +1,7 @@
 # Version changelog
 
+## Release v0.55.1 (2026-12-10)
+
 ## Release v0.55.0 (2026-12-03)
 
 ### New Features and Improvements

@@ -37,6 +37,7 @@ export {
   Envelope,
   ExistingTable,
   ExportConfig,
+  FileArrivalSchedule,
   GetAlertConfigRequest,
   GetBuiltinParserRequest,
   GetBuiltinParserVersionRequest,

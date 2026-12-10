@@ -767,6 +767,19 @@ export type PurgeFeatureEntitiesResult_State =
   | (typeof PurgeFeatureEntitiesResult_State)[keyof typeof PurgeFeatureEntitiesResult_State]
   | (string & {});
 
+/** Controls how the sawtooth window's refresh step is selected. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const SawtoothWindow_StepPolicy = {
+  /** Default. The step is step_duration, or 24 hours when that is unset. */
+  STEP_POLICY_UNSPECIFIED: 'STEP_POLICY_UNSPECIFIED',
+  /** Reserved. Requests that set it are not yet accepted. */
+  AUTO: 'AUTO',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type SawtoothWindow_StepPolicy =
+  | (typeof SawtoothWindow_StepPolicy)[keyof typeof SawtoothWindow_StepPolicy]
+  | (string & {});
+
 /** Supported serialization formats for a schema registry schema. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const SchemaLocator_Format = {
@@ -2632,6 +2645,19 @@ export interface SawtoothWindow {
   windowDuration?: Temporal.Duration | undefined;
   /** Delay is not currently supported for Sawtooth windows. */
   delay?: Temporal.Duration | undefined;
+  /**
+   * How often the batch-computed part of the window refreshes. The served window covers between
+   * window_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h,
+   * 6h, 8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.
+   */
+  stepDuration?: Temporal.Duration | undefined;
+  /** How the step is chosen. The value is returned exactly as it was sent at creation. */
+  stepPolicy?: SawtoothWindow_StepPolicy | undefined;
+  /**
+   * The step in use, resolved when the feature was created. Always populated on read. Features
+   * created before this field existed report their step_duration, or 24 hours when that is unset.
+   */
+  effectiveStepDuration?: Temporal.Duration | undefined;
 }
 
 export interface SchemaConfig {
@@ -6125,10 +6151,39 @@ export const unmarshalSawtoothWindowSchema: z.ZodType<SawtoothWindow> = z
       )
       .nullish()
       .transform(v => v ?? undefined),
+    step_duration: z
+      .string()
+      .transform(s =>
+        Temporal.Duration.from(
+          s.startsWith('-')
+            ? '-PT' + s.slice(1).toUpperCase()
+            : 'PT' + s.toUpperCase()
+        )
+      )
+      .nullish()
+      .transform(v => v ?? undefined),
+    step_policy: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_step_duration: z
+      .string()
+      .transform(s =>
+        Temporal.Duration.from(
+          s.startsWith('-')
+            ? '-PT' + s.slice(1).toUpperCase()
+            : 'PT' + s.toUpperCase()
+        )
+      )
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     windowDuration: d.window_duration,
     delay: d.delay,
+    stepDuration: d.step_duration,
+    stepPolicy: d.step_policy,
+    effectiveStepDuration: d.effective_step_duration,
   }));
 
 export const unmarshalSchemaConfigSchema: z.ZodType<SchemaConfig> = z
@@ -8839,10 +8894,22 @@ export const marshalSawtoothWindowSchema: z.ZodType = z
       .any()
       .transform((d: Temporal.Duration) => durationToWire(d))
       .optional(),
+    stepDuration: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
+    stepPolicy: z.string().optional(),
+    effectiveStepDuration: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
   })
   .transform(d => ({
     window_duration: d.windowDuration,
     delay: d.delay,
+    step_duration: d.stepDuration,
+    step_policy: d.stepPolicy,
+    effective_step_duration: d.effectiveStepDuration,
   }));
 
 export const marshalSchemaConfigSchema: z.ZodType = z
@@ -9939,6 +10006,9 @@ const rollingWindowFieldMaskSchema: FieldMaskSchema = {
 
 const sawtoothWindowFieldMaskSchema: FieldMaskSchema = {
   delay: {wire: 'delay'},
+  effectiveStepDuration: {wire: 'effective_step_duration'},
+  stepDuration: {wire: 'step_duration'},
+  stepPolicy: {wire: 'step_policy'},
   windowDuration: {wire: 'window_duration'},
 };
 

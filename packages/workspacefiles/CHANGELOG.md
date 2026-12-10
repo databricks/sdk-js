@@ -1,6 +1,12 @@
 # Version changelog
 
 
+## Release v0.3.0 (2026-12-10)
+
+### API Changes
+* Add `@databricks/sdk-workspacefiles/v2` package.
+* Add `listObjects` method for `v2.WorkspaceFilesClient`.
+
 ## Release v0.2.0 (2026-12-03)
 
 ### New Features and Improvements
