@@ -53,7 +53,7 @@
     "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
   },
   "dependencies": {
-    "@azure/identity": "^4.13.3",
+    "@azure/identity": "^4.14.1",
     "@databricks/sdk-core": ">=0.53.0 <1.0.0",
     "zod": "^4.3.6"
   }
