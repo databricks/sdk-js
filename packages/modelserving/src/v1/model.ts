@@ -1166,15 +1166,15 @@ export interface ServedModel {
   minProvisionedThroughput?: number | undefined;
   /** The maximum tokens per second that the endpoint can scale up to. */
   maxProvisionedThroughput?: number | undefined;
-  /** The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. */
+  /** The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead. */
   minProvisionedConcurrency?: number | undefined;
-  /** The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. */
+  /** The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead. */
   maxProvisionedConcurrency?: number | undefined;
   /** The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match. */
   minReplicas?: number | undefined;
   /** The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match. */
   maxReplicas?: number | undefined;
-  /** The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are "Small" (4 - 4 provisioned concurrency), "Medium" (8 - 16 provisioned concurrency), and "Large" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified. */
+  /** The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: "Small" (4 - 4), "Medium" (8 - 16) and "Large" (16 - 64). GPU sizes are in replicas: typically "Small" (1), "Medium" (1 - 4) and "Large" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas. */
   workloadSize?: string | undefined;
   /** The number of model units provisioned. */
   provisionedModelUnits?: bigint | undefined;
@@ -1184,7 +1184,7 @@ export interface ServedModel {
    * maintains fixed capacity at provisioned_model_units.
    */
   burstScalingEnabled?: boolean | undefined;
-  /** Whether the compute resources for the served entity should scale down to zero. */
+  /** Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset. */
   scaleToZeroEnabled?: boolean | undefined;
   /** The name of the model in Databricks Model Registry to be served or, if the model resides in Unity Catalog, the full name of the model in the form of **catalog_name.schema_name.model_name**. */
   modelName?: string | undefined;

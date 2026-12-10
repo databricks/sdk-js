@@ -2346,7 +2346,7 @@ export interface CreateJobRequest {
   parentPath?: string | undefined;
   /**
    * List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
-   * the same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the "Multiple Triggers" feature preview.
+   * the same request as the legacy `schedule`, `trigger`, or `continuous` fields.
    */
   triggers?: TriggerConfiguration[] | undefined;
   /**
@@ -3673,7 +3673,7 @@ export interface JobSettings {
   parentPath?: string | undefined;
   /**
    * List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
-   * the same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the "Multiple Triggers" feature preview.
+   * the same request as the legacy `schedule`, `trigger`, or `continuous` fields.
    */
   triggers?: TriggerConfiguration[] | undefined;
   /**
@@ -4240,7 +4240,7 @@ export interface PowerBiTable {
 }
 
 export interface PowerBiTask {
-  /** The tables to be exported to Power BI */
+  /** The tables to publish to the semantic model, or, for a data refresh, the tables to refresh. */
   tables?: PowerBiTable[] | undefined;
   /** The SQL warehouse ID to use as the Power BI data source */
   warehouseId?: string | undefined;

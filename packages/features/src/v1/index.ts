@@ -26,6 +26,7 @@ export {
   MaterializedFeature_PipelineScheduleState,
   PurgeFeatureEntitiesMetadata_State,
   PurgeFeatureEntitiesResult_State,
+  SawtoothWindow_StepPolicy,
   SchemaLocator_Format,
   StreamingMode_StreamingModeType,
   TableTrigger_TableTriggerCondition,

@@ -2012,7 +2012,11 @@ export interface UpdateModelProviderServiceRequest {
    * it. `config.pricing` is not a supported mask path. The provider type is
    * immutable. A `config` or `config.provider` replacement that carries no
    * authentication material preserves the existing authentication binding;
-   * input-only plaintext does not need to be read back and re-sent.
+   * input-only plaintext does not need to be read back and re-sent for metadata-only
+   * updates. When destination credential re-entry enforcement is enabled, changing
+   * the destination while retaining an owned bearer Connection requires explicitly
+   * re-entering the credential in the provider configuration. Re-entering the same
+   * credential is allowed.
    */
   updateMask?: FieldMask<ModelProviderService> | undefined;
   /**
