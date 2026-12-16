@@ -554,6 +554,8 @@ export const AccessControlRequest_JobPermission = {
   CAN_MANAGE_RUN: 'CAN_MANAGE_RUN',
   IS_OWNER: 'IS_OWNER',
   CAN_MANAGE: 'CAN_MANAGE',
+  /** Edit the asset configuration; does not grant delete, move, or manage-permissions. */
+  CAN_EDIT: 'CAN_EDIT',
 } as const;
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
 export type AccessControlRequest_JobPermission =
@@ -1651,7 +1653,7 @@ export interface BaseRun {
   schedule?: CronSchedule | undefined;
   /** A snapshot of the job’s cluster specification when this run was created. */
   clusterSpec?: ClusterSpec | undefined;
-  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
+  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. For serverless runs, cluster and Spark context identifiers are not returned; `cluster_instance` may be absent or empty. */
   clusterInstance?: ClusterInstance | undefined;
   /** Job-level parameters used in the run. Each entry carries the parameter's name, its default, and the value used in this run. */
   jobParameters?: Run_JobLevelParameters[] | undefined;
@@ -1705,16 +1707,16 @@ export interface BaseRun {
   /**
    * The actual performance target used by the serverless run during execution. This can differ from the client-set performance target on the request depending on whether the performance mode is supported by the job type.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   effectivePerformanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
   /** The id of the usage policy used by this run for cost attribution purposes. */
@@ -1824,13 +1826,13 @@ export interface ClusterInstance {
   /**
    * The canonical identifier for the cluster used by a run. This field is always available for runs on existing clusters. For runs on new clusters, it becomes available once the cluster is created. This value can be used to view logs by browsing to `/#setting/sparkui/$cluster_id/driver-logs`. The logs continue to be available after the run completes.
    *
-   * The response won’t include this field if the identifier is not available yet.
+   * The response won’t include this field if the identifier is not available yet. For serverless runs, the cluster identifier is not returned.
    */
   clusterId?: string | undefined;
   /**
    * The canonical identifier for the Spark context used by a run. This field is filled in once the run begins execution. This value can be used to view the Spark UI by browsing to `/#setting/sparkui/$cluster_id/$spark_context_id`. The Spark UI continues to be available after the run has completed.
    *
-   * The response won’t include this field if the identifier is not available yet.
+   * The response won’t include this field if the identifier is not available yet. For serverless runs, the Spark context identifier is not returned.
    */
   sparkContextId?: string | undefined;
 }
@@ -2326,16 +2328,16 @@ export interface CreateJobRequest {
    * The performance mode on a serverless job. This field determines the level of compute performance or cost-efficiency for the run.
    * The performance target does not apply to tasks that run on Serverless GPU compute.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   performanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
   /**
@@ -3103,7 +3105,7 @@ export interface GetRunResponse {
   schedule?: CronSchedule | undefined;
   /** A snapshot of the job’s cluster specification when this run was created. */
   clusterSpec?: ClusterSpec | undefined;
-  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
+  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. For serverless runs, cluster and Spark context identifiers are not returned; `cluster_instance` may be absent or empty. */
   clusterInstance?: ClusterInstance | undefined;
   /** Job-level parameters used in the run. Each entry carries the parameter's name, its default, and the value used in this run. */
   jobParameters?: Run_JobLevelParameters[] | undefined;
@@ -3157,16 +3159,16 @@ export interface GetRunResponse {
   /**
    * The actual performance target used by the serverless run during execution. This can differ from the client-set performance target on the request depending on whether the performance mode is supported by the job type.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   effectivePerformanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
   /** The id of the usage policy used by this run for cost attribution purposes. */
@@ -3353,7 +3355,7 @@ export interface JobCompletionTriggerConfiguration {
   ifStatus?: JobCompletionTriggerConfiguration_IfStatus | undefined;
 }
 
-/** An upstream job to monitor. */
+/** An upstream job to monitor by ID. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export interface JobCompletionTriggerConfiguration_MonitoredJob {
   /**
@@ -3653,16 +3655,16 @@ export interface JobSettings {
    * The performance mode on a serverless job. This field determines the level of compute performance or cost-efficiency for the run.
    * The performance target does not apply to tasks that run on Serverless GPU compute.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   performanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
   /**
@@ -4344,9 +4346,9 @@ export interface Repair {
   /**
    * The actual performance target used by the serverless run during execution. This can differ from the client-set performance target on the request depending on whether the performance mode is supported by the job type.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   effectivePerformanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
 }
@@ -4367,16 +4369,16 @@ export interface RepairRunRequest {
   /**
    * The performance mode on a serverless job. The performance target determines the level of compute performance or cost-efficiency for the run. This field overrides the performance target defined on the job level.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   performanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
   /** Controls whether the pipeline should perform a full refresh */
@@ -4647,7 +4649,7 @@ export interface Run {
   schedule?: CronSchedule | undefined;
   /** A snapshot of the job’s cluster specification when this run was created. */
   clusterSpec?: ClusterSpec | undefined;
-  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
+  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. For serverless runs, cluster and Spark context identifiers are not returned; `cluster_instance` may be absent or empty. */
   clusterInstance?: ClusterInstance | undefined;
   /** Job-level parameters used in the run. Each entry carries the parameter's name, its default, and the value used in this run. */
   jobParameters?: Run_JobLevelParameters[] | undefined;
@@ -4701,16 +4703,16 @@ export interface Run {
   /**
    * The actual performance target used by the serverless run during execution. This can differ from the client-set performance target on the request depending on whether the performance mode is supported by the job type.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   effectivePerformanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
   /** The id of the usage policy used by this run for cost attribution purposes. */
@@ -4874,16 +4876,16 @@ export interface RunNowRequest {
   /**
    * The performance mode on a serverless job. The performance target determines the level of compute performance or cost-efficiency for the run. This field overrides the performance target defined on the job level.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   performanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
   /** Controls whether the pipeline should perform a full refresh */
@@ -5065,7 +5067,7 @@ export interface RunTask {
   state?: RunState | undefined;
   /** The URL to the detail page of the task run. */
   runPageUrl?: string | undefined;
-  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. */
+  /** The cluster used for this run. If the run is specified to use a new cluster, this field is set once the Jobs service has requested a cluster for the run. For serverless runs, cluster and Spark context identifiers are not returned; `cluster_instance` may be absent or empty. */
   clusterInstance?: ClusterInstance | undefined;
   /** The sequence number of this run attempt for a triggered job run. The initial attempt of a run has an attempt_number of 0. If the initial run attempt fails, and the job has a retry policy (`max_retries` > 0), subsequent runs are created with an `original_attempt_run_id` of the original attempt’s ID and an incrementing `attempt_number`. Runs are retried only until they succeed, and the maximum `attempt_number` is the same as the `max_retries` value for the job. */
   attemptNumber?: number | undefined;
@@ -5078,9 +5080,9 @@ export interface RunTask {
   /**
    * The actual performance target used by the serverless run during execution. This can differ from the client-set performance target on the request depending on whether the performance mode is supported by the job type.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   effectivePerformanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
@@ -5971,16 +5973,16 @@ export interface SubmitRunRequest {
    * The performance mode on a serverless one-time run. This field determines the level of compute performance or cost-efficiency for the run.
    * The performance target does not apply to tasks that run on Serverless GPU compute.
    *
-   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-   * * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-   * * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+   * * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+   * * `STANDARD`: Starts in a few minutes with standard execution times.
+   * * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
    */
   performanceTarget?: PerformanceTarget_PerformanceTarget | undefined;
   /**
    * The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-   * Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-   * supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-   * uses the default cost-optimized performance level without additional cost-saving optimizations.
+   * Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+   * `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+   * additional cost-saving optimizations.
    */
   durationTarget?: string | undefined;
 }
@@ -19266,8 +19268,20 @@ function durationToWire(d: Temporal.Duration): string {
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n

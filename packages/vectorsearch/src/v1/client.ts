@@ -117,7 +117,10 @@ export class VectorSearchClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -494,7 +497,10 @@ export class VectorSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}`;
-    const body = marshalRequest(req, marshalPatchEndpointRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalPatchEndpointRequestSchema
+    );
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -527,7 +533,7 @@ export class VectorSearchClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/budget-policy`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalPatchEndpointBudgetPolicyRequestSchema
     );
     let resp: PatchEndpointBudgetPolicyResponse | undefined;
@@ -567,7 +573,10 @@ export class VectorSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/query`;
-    const body = marshalRequest(req, marshalQueryVectorIndexRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalQueryVectorIndexRequestSchema
+    );
     let resp: QueryVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -600,7 +609,7 @@ export class VectorSearchClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/query-next-page`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalQueryVectorIndexNextPageRequestSchema
     );
     let resp: QueryVectorIndexResponse | undefined;
@@ -638,7 +647,7 @@ export class VectorSearchClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/metrics`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalRetrieveUserVisibleMetricsRequestSchema
     );
     let resp: RetrieveUserVisibleMetricsResponse | undefined;
@@ -678,7 +687,10 @@ export class VectorSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/scan`;
-    const body = marshalRequest(req, marshalScanVectorIndexRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalScanVectorIndexRequestSchema
+    );
     let resp: ScanVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -710,7 +722,10 @@ export class VectorSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/start`;
-    const body = marshalRequest(req, marshalStartEndpointRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalStartEndpointRequestSchema
+    );
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -745,7 +760,10 @@ export class VectorSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/stop`;
-    const body = marshalRequest(req, marshalStopEndpointRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalStopEndpointRequestSchema
+    );
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -780,7 +798,10 @@ export class VectorSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/sync`;
-    const body = marshalRequest(req, marshalSyncVectorIndexRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalSyncVectorIndexRequestSchema
+    );
     let resp: SyncVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -813,7 +834,7 @@ export class VectorSearchClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/endpoints/${encodePathVariable(req.name)}/tags`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalUpdateEndpointCustomTagsRequestSchema
     );
     let resp: UpdateEndpointCustomTagsResponse | undefined;
@@ -854,7 +875,10 @@ export class VectorSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/vector-search/indexes/${encodePathVariable(req.name)}/upsert-data`;
-    const body = marshalRequest(req, marshalUpsertDataVectorIndexRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalUpsertDataVectorIndexRequestSchema
+    );
     let resp: UpsertDataVectorIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

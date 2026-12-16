@@ -101,7 +101,10 @@ export class AccessManagementClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -210,7 +213,12 @@ export class AccessManagementClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/permissionassignments/principals/${String(req.principalId ?? '')}`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        accountId: undefined,
+        workspaceId: undefined,
+        principalId: undefined,
+      },
       marshalUpdateWorkspacePermissionAssignmentRequestSchema
     );
     let resp: WorkspacePermissionAssignmentOutput | undefined;
@@ -417,7 +425,10 @@ export class AccessManagementClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/access-control/rule-sets`;
-    const body = marshalRequest(req, marshalUpdateRuleSetRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined},
+      marshalUpdateRuleSetRequestSchema
+    );
     let resp: RuleSet | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -740,7 +751,10 @@ export class AccessManagementClient {
   ): Promise<PermissionsResponse> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/permissions/${encodePathVariable(req.requestObjectType ?? '')}/${encodePathVariable(req.requestObjectId ?? '')}`;
-    const body = marshalRequest(req, marshalSetObjectPermissionsRequestSchema);
+    const body = marshalRequest(
+      {...req, requestObjectType: undefined, requestObjectId: undefined},
+      marshalSetObjectPermissionsRequestSchema
+    );
     let resp: PermissionsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -770,7 +784,7 @@ export class AccessManagementClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/permissions/${encodePathVariable(req.requestObjectType ?? '')}/${encodePathVariable(req.requestObjectId ?? '')}`;
     const body = marshalRequest(
-      req,
+      {...req, requestObjectType: undefined, requestObjectId: undefined},
       marshalUpdateObjectPermissionsRequestSchema
     );
     let resp: PermissionsResponse | undefined;

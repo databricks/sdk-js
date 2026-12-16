@@ -65,7 +65,10 @@ export class WorkspaceBindingsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -193,7 +196,7 @@ export class WorkspaceBindingsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/workspace-bindings/catalogs/${encodePathVariable(req.catalogName)}`;
     const body = marshalRequest(
-      req,
+      {...req, catalogName: undefined},
       marshalUpdateCatalogWorkspaceBindingsRequestSchema
     );
     let resp: UpdateCatalogWorkspaceBindingsResponse | undefined;
@@ -237,7 +240,7 @@ export class WorkspaceBindingsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/bindings/${encodePathVariable(req.securableType)}/${encodePathVariable(req.securableFullName)}`;
     const body = marshalRequest(
-      req,
+      {...req, securableType: undefined, securableFullName: undefined},
       marshalUpdateWorkspaceBindingsRequestSchema
     );
     let resp: UpdateWorkspaceBindingsResponse | undefined;

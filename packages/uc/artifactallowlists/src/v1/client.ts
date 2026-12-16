@@ -55,13 +55,17 @@ export class ArtifactAllowlistsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
 
   /**
    * Get the artifact allowlist of a certain artifact type.
+   * If no allowlist is set for the artifact type, the response contains no artifact matchers.
    * The caller must be a metastore admin or have the **MANAGE ALLOWLIST** privilege
    * on the metastore.
    */
@@ -104,7 +108,10 @@ export class ArtifactAllowlistsClient {
   ): Promise<ArtifactAllowlistInfo> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/artifact-allowlists/${encodePathVariable(req.artifactType ?? '')}`;
-    const body = marshalRequest(req, marshalSetArtifactAllowlistRequestSchema);
+    const body = marshalRequest(
+      {...req, artifactType: undefined},
+      marshalSetArtifactAllowlistRequestSchema
+    );
     let resp: ArtifactAllowlistInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

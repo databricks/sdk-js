@@ -25,6 +25,7 @@ export {
   GetMetadataRequest,
   GetMetadataResponse,
   GetSandboxRequest,
+  IdentitySpec,
   ListCommandsRequest,
   ListCommandsResponse,
   ListDirectoryContentsRequest,

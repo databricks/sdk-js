@@ -67,7 +67,10 @@ export class GlobalInitScriptsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -220,7 +223,7 @@ export class GlobalInitScriptsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/global-init-scripts/${encodePathVariable(req.scriptId)}`;
     const body = marshalRequest(
-      req,
+      {...req, scriptId: undefined},
       marshalUpdateGlobalInitScriptRequestSchema
     );
     let resp: UpdateGlobalInitScriptResponse | undefined;

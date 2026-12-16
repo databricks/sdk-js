@@ -39,8 +39,12 @@ import type {
   GetRecipientSharePermissionsResponse,
   GetSharePermissionsResponse,
   GetShareRequest,
+  ListAssetGlobalDistributionStatusesRequest,
+  ListAssetGlobalDistributionStatusesResponse,
   ListFederationPoliciesRequest,
   ListFederationPoliciesResponse,
+  ListProviderShareAssetGlobalDistributionStatusesRequest,
+  ListProviderShareAssetGlobalDistributionStatusesResponse,
   ListProviderShareAssetsRequest,
   ListProviderShareAssetsResponse,
   ListProviderSharesRequest,
@@ -50,12 +54,16 @@ import type {
   ListRecipientSharePermissionsRequest,
   ListRecipientsRequest,
   ListRecipientsResponse,
+  ListShareGlobalDistributionRegionsRequest,
+  ListShareGlobalDistributionRegionsResponse,
   ListSharePermissionsRequest,
   ListSharesRequest,
   ListSharesResponse,
   ProviderInfo,
   ProviderShare,
   RecipientInfo,
+  RefreshShareGlobalDistributionRequest,
+  RefreshShareGlobalDistributionResponse,
   RetrieveTokenRequest,
   RetrieveTokenResponse,
   RotateRecipientTokenRequest,
@@ -71,6 +79,7 @@ import {
   marshalCreateRecipientRequestSchema,
   marshalCreateShareRequestSchema,
   marshalFederationPolicySchema,
+  marshalRefreshShareGlobalDistributionRequestSchema,
   marshalRotateRecipientTokenRequestSchema,
   marshalUpdateProviderRequestSchema,
   marshalUpdateRecipientRequestSchema,
@@ -83,14 +92,18 @@ import {
   unmarshalGetActivationUrlInfoResponseSchema,
   unmarshalGetRecipientSharePermissionsResponseSchema,
   unmarshalGetSharePermissionsResponseSchema,
+  unmarshalListAssetGlobalDistributionStatusesResponseSchema,
   unmarshalListFederationPoliciesResponseSchema,
+  unmarshalListProviderShareAssetGlobalDistributionStatusesResponseSchema,
   unmarshalListProviderShareAssetsResponseSchema,
   unmarshalListProviderSharesResponseSchema,
   unmarshalListProvidersResponseSchema,
   unmarshalListRecipientsResponseSchema,
+  unmarshalListShareGlobalDistributionRegionsResponseSchema,
   unmarshalListSharesResponseSchema,
   unmarshalProviderInfoSchema,
   unmarshalRecipientInfoSchema,
+  unmarshalRefreshShareGlobalDistributionResponseSchema,
   unmarshalRetrieveTokenResponseSchema,
   unmarshalShareInfoSchema,
   unmarshalUpdateSharePermissionsResponseSchema,
@@ -123,7 +136,10 @@ export class SharingClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -580,6 +596,59 @@ export class SharingClient {
   }
 
   /**
+   * Lists the global distribution status of every asset in a share for one region. Requires the
+   * same privileges as GetShare.
+   */
+  async listAssetGlobalDistributionStatuses(
+    req: ListAssetGlobalDistributionStatusesRequest,
+    options?: CallOptions
+  ): Promise<ListAssetGlobalDistributionStatusesResponse> {
+    if (req.shareName === undefined) {
+      throw new Error('path parameter "share_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/data-sharing/shares/${encodePathVariable(req.shareName)}/asset-global-distribution-statuses`;
+    const params = new URLSearchParams();
+    if (req.cloud !== undefined) {
+      params.append('cloud', req.cloud);
+    }
+    if (req.region !== undefined) {
+      params.append('region', req.region);
+    }
+    if (req.pageSize !== undefined) {
+      params.append('page_size', String(req.pageSize));
+    }
+    if (req.pageToken !== undefined) {
+      params.append('page_token', req.pageToken);
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
+    let resp: ListAssetGlobalDistributionStatusesResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('GET', fullUrl, headers, callSignal);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(
+        respBody,
+        unmarshalListAssetGlobalDistributionStatusesResponseSchema
+      );
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  /**
    * Lists federation policies for an OIDC_FEDERATION recipient for sharing data from <Databricks> to non-<Databricks> recipients.
    * The caller must have read access to the recipient.
    */
@@ -641,6 +710,58 @@ export class SharingClient {
       }
       pageReq.pageToken = resp.nextPageToken;
     }
+  }
+
+  /**
+   * Lists the global distribution status of every table and view in a share the caller receives, as
+   * copied to the caller's metastore region. Requires the same privileges as GetProvider.
+   */
+  async listProviderShareAssetGlobalDistributionStatuses(
+    req: ListProviderShareAssetGlobalDistributionStatusesRequest,
+    options?: CallOptions
+  ): Promise<ListProviderShareAssetGlobalDistributionStatusesResponse> {
+    if (req.providerName === undefined) {
+      throw new Error('path parameter "provider_name" is required');
+    }
+    if (req.shareName === undefined) {
+      throw new Error('path parameter "share_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/data-sharing/providers/${encodePathVariable(req.providerName)}/shares/${encodePathVariable(req.shareName)}/asset-global-distribution-statuses`;
+    const params = new URLSearchParams();
+    if (req.pageSize !== undefined) {
+      params.append('page_size', String(req.pageSize));
+    }
+    if (req.pageToken !== undefined) {
+      params.append('page_token', req.pageToken);
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
+    let resp:
+      | ListProviderShareAssetGlobalDistributionStatusesResponse
+      | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('GET', fullUrl, headers, callSignal);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(
+        respBody,
+        unmarshalListProviderShareAssetGlobalDistributionStatusesResponseSchema
+      );
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
   }
 
   /**
@@ -902,6 +1023,9 @@ export class SharingClient {
     if (req.pageToken !== undefined) {
       params.append('page_token', req.pageToken);
     }
+    if (req.parentRecipientName !== undefined) {
+      params.append('parent_recipient_name', req.parentRecipientName);
+    }
     params.sort();
     const query = params.toString();
     const fullUrl = query !== '' ? `${url}?${query}` : url;
@@ -941,6 +1065,50 @@ export class SharingClient {
       }
       pageReq.pageToken = resp.nextPageToken;
     }
+  }
+
+  /** Lists the regions a share is distributed to. Requires the same privileges as GetShare. */
+  async listShareGlobalDistributionRegions(
+    req: ListShareGlobalDistributionRegionsRequest,
+    options?: CallOptions
+  ): Promise<ListShareGlobalDistributionRegionsResponse> {
+    if (req.shareName === undefined) {
+      throw new Error('path parameter "share_name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/data-sharing/shares/${encodePathVariable(req.shareName)}/global-distribution-regions`;
+    const params = new URLSearchParams();
+    if (req.pageSize !== undefined) {
+      params.append('page_size', String(req.pageSize));
+    }
+    if (req.pageToken !== undefined) {
+      params.append('page_token', req.pageToken);
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
+    let resp: ListShareGlobalDistributionRegionsResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('GET', fullUrl, headers, callSignal);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(
+        respBody,
+        unmarshalListShareGlobalDistributionRegionsResponseSchema
+      );
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
   }
 
   /**
@@ -1049,6 +1217,47 @@ export class SharingClient {
   }
 
   /**
+   * Starts an on-demand Global Distribution refresh for a share. Returns once the refresh is
+   * accepted, without waiting for it to finish.
+   */
+  async refreshShareGlobalDistribution(
+    req: RefreshShareGlobalDistributionRequest,
+    options?: CallOptions
+  ): Promise<RefreshShareGlobalDistributionResponse> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.1/unity-catalog/${encodePathVariable(req.name)}/refresh-global-distribution`;
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalRefreshShareGlobalDistributionRequestSchema
+    );
+    let resp: RefreshShareGlobalDistributionResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/json'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('POST', url, headers, callSignal, body);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(
+        respBody,
+        unmarshalRefreshShareGlobalDistributionResponseSchema
+      );
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  /**
    * Retrieve access token with an activation url.
    * This is a public API without any authentication.
    */
@@ -1098,7 +1307,10 @@ export class SharingClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/recipients/${encodePathVariable(req.name)}/rotate-token`;
-    const body = marshalRequest(req, marshalRotateRecipientTokenRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalRotateRecipientTokenRequestSchema
+    );
     let resp: RecipientInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1133,7 +1345,10 @@ export class SharingClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/providers/${encodePathVariable(req.nameArg)}`;
-    const body = marshalRequest(req, marshalUpdateProviderRequestSchema);
+    const body = marshalRequest(
+      {...req, nameArg: undefined},
+      marshalUpdateProviderRequestSchema
+    );
     let resp: ProviderInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1168,7 +1383,10 @@ export class SharingClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/recipients/${encodePathVariable(req.nameArg)}`;
-    const body = marshalRequest(req, marshalUpdateRecipientRequestSchema);
+    const body = marshalRequest(
+      {...req, nameArg: undefined},
+      marshalUpdateRecipientRequestSchema
+    );
     let resp: RecipientInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1216,7 +1434,10 @@ export class SharingClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/shares/${encodePathVariable(req.nameArg)}`;
-    const body = marshalRequest(req, marshalUpdateShareRequestSchema);
+    const body = marshalRequest(
+      {...req, nameArg: undefined},
+      marshalUpdateShareRequestSchema
+    );
     let resp: ShareInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1256,7 +1477,7 @@ export class SharingClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/shares/${encodePathVariable(req.name)}/permissions`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalUpdateSharePermissionsRequestSchema
     );
     let resp: UpdateSharePermissionsResponse | undefined;

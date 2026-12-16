@@ -98,6 +98,34 @@ export type EndpointType =
   | (typeof EndpointType)[keyof typeof EndpointType]
   | (string & {});
 
+/** Type of guidance that can apply to an endpoint. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const GuidanceType = {
+  /** Default value; no guidance type. */
+  GUIDANCE_TYPE_UNSPECIFIED: 'GUIDANCE_TYPE_UNSPECIFIED',
+  /** Introduces the Target QPS setting. */
+  EDUCATION: 'EDUCATION',
+  /** Query traffic close to the per-workspace route rate limit. */
+  WORKSPACE_ROUTE_LIMIT: 'WORKSPACE_ROUTE_LIMIT',
+  /** Query traffic authenticated with a personal access token. */
+  PAT_AUTH: 'PAT_AUTH',
+  /** Hybrid queries or queries returning more than 10 results. */
+  EXPENSIVE_QUERY_SHAPE: 'EXPENSIVE_QUERY_SHAPE',
+  /** Embedding generation limiting query throughput. */
+  EMBEDDING_BOTTLENECK: 'EMBEDDING_BOTTLENECK',
+  /** Target QPS is unset, and queries were throttled or there is enough query traffic history. */
+  TARGET_QPS_NOT_SET: 'TARGET_QPS_NOT_SET',
+  /** Throttled queries while Target QPS is set. */
+  RAISE_TARGET_QPS: 'RAISE_TARGET_QPS',
+  /** Target QPS higher than the endpoint's recent peak traffic needs. */
+  REDUCE_TARGET_QPS: 'REDUCE_TARGET_QPS',
+  /** Query traffic close to the endpoint's Target QPS. */
+  NEAR_TARGET_QPS: 'NEAR_TARGET_QPS',
+} as const;
+export type GuidanceType =
+  | (typeof GuidanceType)[keyof typeof GuidanceType]
+  | (string & {});
+
 /**
  * The subtype of the AI Search index, determining the indexing and retrieval strategy.
  * - `VECTOR`: Not a supported create value — do not select it. Use `HYBRID` (vector + hybrid
@@ -544,6 +572,7 @@ export interface Endpoint {
    */
   usagePolicyId?: string | undefined;
   /**
+   * Deprecated: use `target_qps` to size the endpoint by query throughput instead.
    * The client-supplied desired number of replicas for the endpoint, applied at
    * create/update time. Mutually exclusive with `target_qps`.
    */
@@ -554,6 +583,79 @@ export interface Endpoint {
    * value in `scaling_info.requested_target_qps`.
    */
   targetQps?: number | undefined;
+  /**
+   * Guidance for this endpoint: the guidance types that can apply to it and when Target QPS was
+   * last changed. Returned by `GetEndpoint` and `UpdateEndpoint` when endpoint guidance is available
+   * in the workspace; unset otherwise.
+   */
+  guidance?: EndpointGuidance | undefined;
+}
+
+/** Guidance that applies to an AI Search endpoint. */
+export interface EndpointGuidance {
+  /**
+   * Guidance types that can apply to this endpoint's type. Empty for Storage Optimized endpoints.
+   * When the endpoint's Target QPS can't be read, the Target QPS types (`TARGET_QPS_NOT_SET`,
+   * `RAISE_TARGET_QPS`, `REDUCE_TARGET_QPS` and `NEAR_TARGET_QPS`) are left out.
+   */
+  applicableTypes?: GuidanceType[] | undefined;
+  /**
+   * When Target QPS was last changed. Unset when it has never been changed or the time is not
+   * available.
+   */
+  targetQpsUpdateTime?: Temporal.Instant | undefined;
+}
+
+/** An endpoint metric, optionally narrowed by labels or a percentile. */
+export interface EndpointMetric {
+  /**
+   * Metric name, such as `IndexRequestCount` or `IndexRequestLatency`. An unknown name fails the
+   * request with an error that lists the available names. Not every metric is available on every
+   * endpoint; requesting one that isn't fails the request.
+   */
+  name?: string | undefined;
+  /**
+   * Labels that restrict the metric to matching series and split it by their values. Endpoint-level
+   * metrics, such as `EndpointHealthStatus`, and peak metrics accept no labels.
+   */
+  labels?: EndpointMetricLabel[] | undefined;
+  /**
+   * Percentile, required for the latency metrics `IndexRequestLatency` and
+   * `IndexRequestPhaseLatency`. One of 0.5, 0.75, 0.9, 0.95, or 0.99.
+   */
+  percentile?: number | undefined;
+}
+
+/** A label that narrows and splits an endpoint metric. */
+export interface EndpointMetricLabel {
+  /**
+   * Label name, such as `index_name`, `request_path`, `query_type` or `response_code`. Supported
+   * labels depend on the metric.
+   */
+  name?: string | undefined;
+  /**
+   * In a request, an RE2 regular expression the label value must fully match. The label also
+   * splits the result by its values, so `.+` returns one series per value. `operation` and
+   * `reason` accept only `.+`, `.*`, or their values joined by `|`, such as `UPDATE|DELETE`. In a
+   * response, the label value of the series.
+   */
+  value?: string | undefined;
+}
+
+/** One data point of an endpoint metric series. */
+export interface EndpointMetricPoint {
+  /** Time of the data point. */
+  sampleTime?: Temporal.Instant | undefined;
+  /** Value of the metric at `sample_time`. */
+  value?: number | undefined;
+}
+
+/** One time series of an endpoint metric. */
+export interface EndpointMetricSeries {
+  /** The metric this series was computed for, with the label values that identify the series. */
+  metric?: EndpointMetric | undefined;
+  /** Data points of the series, in time order. */
+  points?: EndpointMetricPoint[] | undefined;
 }
 
 /**
@@ -786,6 +888,53 @@ export interface ListIndexesResponse {
   nextPageToken?: string | undefined;
 }
 
+/** Request to read the metrics of an AI Search endpoint over a time range. */
+export interface MetricsEndpointRequest {
+  /**
+   * Full resource name of the endpoint.
+   * Format: `workspaces/{workspace_id}/endpoints/{endpoint_id}`
+   */
+  name?: string | undefined;
+  /** Start of the time range, rounded down to the minute. Must be within the last 169 hours. */
+  startTime?: Temporal.Instant | undefined;
+  /**
+   * End of the time range, rounded down to the minute. Defaults to the current time. Must be later
+   * than `start_time`.
+   */
+  endTime?: Temporal.Instant | undefined;
+  /**
+   * Requested interval between data points, in whole seconds. Defaults to 60 seconds, which is also
+   * the minimum. The server may return a finer or coarser interval, such as one point per hour for
+   * peak metrics; read the interval from the returned points.
+   */
+  granularity?: Temporal.Duration | undefined;
+  /**
+   * Metrics to read. Must not be empty. Each entry names a metric and optionally narrows it with
+   * labels or a percentile.
+   */
+  metrics?: EndpointMetric[] | undefined;
+  /**
+   * Maximum number of series to return in one page. Must not be negative. Defaults to 100; values
+   * above 1000 are reduced to 1000.
+   */
+  pageSize?: number | undefined;
+  /**
+   * Page token from a previous response. If not provided, returns the first page. All other
+   * request fields except `page_size` must match the request that returned the token. Later pages
+   * keep the end time of the first page, so a read without `end_time` covers one time range across
+   * pages.
+   */
+  pageToken?: string | undefined;
+}
+
+/** The metric series read for an AI Search endpoint over the requested time range. */
+export interface MetricsEndpointResponse {
+  /** One series for each requested metric and each combination of label values it was split by. */
+  series?: EndpointMetricSeries[] | undefined;
+  /** A token that can be used to get the next page of results. Empty when there are no more results. */
+  nextPageToken?: string | undefined;
+}
+
 /**
  * Request to query (search) an AI Search index. The legacy `num_results` count is exposed as
  * `max_results`; v1 returns up to `max_results` rows in a single response (no cursor pagination
@@ -985,7 +1134,8 @@ export interface UpdateEndpointRequest {
   /**
    * Comma-separated list of `Endpoint` fields to update. The updatable fields are
    * `budget_policy_id`, `usage_policy_id`, `custom_tags`, `replica_count`, and `target_qps`.
-   * The server rejects nested paths and unknown fields.
+   * `target_qps` cannot be updated together with `replica_count` or with `throughput_info` that
+   * requests replicas. The server rejects nested paths and unknown fields.
    */
   updateMask?: FieldMask<Endpoint> | undefined;
 }
@@ -1314,6 +1464,10 @@ export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
       .int()
       .nullish()
       .transform(v => v ?? undefined),
+    guidance: z
+      .lazy(() => unmarshalEndpointGuidanceSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1333,7 +1487,100 @@ export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
     usagePolicyId: d.usage_policy_id,
     replicaCount: d.replica_count,
     targetQps: d.target_qps,
+    guidance: d.guidance,
   }));
+
+export const unmarshalEndpointGuidanceSchema: z.ZodType<EndpointGuidance> = z
+  .object({
+    applicable_types: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    target_qps_update_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    applicableTypes: d.applicable_types,
+    targetQpsUpdateTime: d.target_qps_update_time,
+  }));
+
+export const unmarshalEndpointMetricSchema: z.ZodType<EndpointMetric> = z
+  .object({
+    name: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    labels: z
+      .array(z.lazy(() => unmarshalEndpointMetricLabelSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
+    percentile: z
+      .union([z.number(), z.bigint()])
+      .transform(v => Number(v))
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    name: d.name,
+    labels: d.labels,
+    percentile: d.percentile,
+  }));
+
+export const unmarshalEndpointMetricLabelSchema: z.ZodType<EndpointMetricLabel> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      value: d.value,
+    }));
+
+export const unmarshalEndpointMetricPointSchema: z.ZodType<EndpointMetricPoint> =
+  z
+    .object({
+      sample_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      value: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sampleTime: d.sample_time,
+      value: d.value,
+    }));
+
+export const unmarshalEndpointMetricSeriesSchema: z.ZodType<EndpointMetricSeries> =
+  z
+    .object({
+      metric: z
+        .lazy(() => unmarshalEndpointMetricSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      points: z
+        .array(z.lazy(() => unmarshalEndpointMetricPointSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      metric: d.metric,
+      points: d.points,
+    }));
 
 export const unmarshalEndpointScalingInfoSchema: z.ZodType<EndpointScalingInfo> =
   z
@@ -1674,6 +1921,75 @@ export const unmarshalListIndexesResponseSchema: z.ZodType<ListIndexesResponse> 
     })
     .transform(d => ({
       indexes: d.indexes,
+      nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalMetricsEndpointRequestSchema: z.ZodType<MetricsEndpointRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      start_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      end_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      granularity: z
+        .string()
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      metrics: z
+        .array(z.lazy(() => unmarshalEndpointMetricSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      startTime: d.start_time,
+      endTime: d.end_time,
+      granularity: d.granularity,
+      metrics: d.metrics,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalMetricsEndpointResponseSchema: z.ZodType<MetricsEndpointResponse> =
+  z
+    .object({
+      series: z
+        .array(z.lazy(() => unmarshalEndpointMetricSeriesSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      series: d.series,
       nextPageToken: d.next_page_token,
     }));
 
@@ -2146,6 +2462,7 @@ export const marshalEndpointSchema: z.ZodType = z
     usagePolicyId: z.string().optional(),
     replicaCount: z.number().int().optional(),
     targetQps: z.number().int().optional(),
+    guidance: z.lazy(() => marshalEndpointGuidanceSchema).optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -2165,6 +2482,65 @@ export const marshalEndpointSchema: z.ZodType = z
     usage_policy_id: d.usagePolicyId,
     replica_count: d.replicaCount,
     target_qps: d.targetQps,
+    guidance: d.guidance,
+  }));
+
+export const marshalEndpointGuidanceSchema: z.ZodType = z
+  .object({
+    applicableTypes: z.array(z.string()).optional(),
+    targetQpsUpdateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+  })
+  .transform(d => ({
+    applicable_types: d.applicableTypes,
+    target_qps_update_time: d.targetQpsUpdateTime,
+  }));
+
+export const marshalEndpointMetricSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    labels: z.array(z.lazy(() => marshalEndpointMetricLabelSchema)).optional(),
+    percentile: z.number().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    labels: d.labels,
+    percentile: d.percentile,
+  }));
+
+export const marshalEndpointMetricLabelSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    value: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    value: d.value,
+  }));
+
+export const marshalEndpointMetricPointSchema: z.ZodType = z
+  .object({
+    sampleTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    value: z.number().optional(),
+  })
+  .transform(d => ({
+    sample_time: d.sampleTime,
+    value: d.value,
+  }));
+
+export const marshalEndpointMetricSeriesSchema: z.ZodType = z
+  .object({
+    metric: z.lazy(() => marshalEndpointMetricSchema).optional(),
+    points: z.array(z.lazy(() => marshalEndpointMetricPointSchema)).optional(),
+  })
+  .transform(d => ({
+    metric: d.metric,
+    points: d.points,
   }));
 
 export const marshalEndpointScalingInfoSchema: z.ZodType = z
@@ -2351,6 +2727,45 @@ export const marshalListIndexesResponseSchema: z.ZodType = z
   })
   .transform(d => ({
     indexes: d.indexes,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalMetricsEndpointRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    startTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    endTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    granularity: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
+    metrics: z.array(z.lazy(() => marshalEndpointMetricSchema)).optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    start_time: d.startTime,
+    end_time: d.endTime,
+    granularity: d.granularity,
+    metrics: d.metrics,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalMetricsEndpointResponseSchema: z.ZodType = z
+  .object({
+    series: z.array(z.lazy(() => marshalEndpointMetricSeriesSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    series: d.series,
     next_page_token: d.nextPageToken,
   }));
 
@@ -2541,6 +2956,7 @@ const endpointFieldMaskSchema: FieldMaskSchema = {
     children: () => endpointStatusFieldMaskSchema,
   },
   endpointType: {wire: 'endpoint_type'},
+  guidance: {wire: 'guidance', children: () => endpointGuidanceFieldMaskSchema},
   id: {wire: 'id'},
   indexCount: {wire: 'index_count'},
   lastUpdatedUser: {wire: 'last_updated_user'},
@@ -2562,6 +2978,11 @@ const endpointFieldMaskSchema: FieldMaskSchema = {
 export function endpointFieldMask(...paths: string[]): FieldMask<Endpoint> {
   return FieldMask.build<Endpoint>(paths, endpointFieldMaskSchema);
 }
+
+const endpointGuidanceFieldMaskSchema: FieldMaskSchema = {
+  applicableTypes: {wire: 'applicable_types'},
+  targetQpsUpdateTime: {wire: 'target_qps_update_time'},
+};
 
 const endpointScalingInfoFieldMaskSchema: FieldMaskSchema = {
   delayedReason: {wire: 'delayed_reason'},
@@ -2623,9 +3044,65 @@ function fieldMaskFromWire<T>(
   return FieldMask.build<T>(paths, schema);
 }
 
+// Returns a duration's total nanoseconds. A day counts as 24 hours, as in Temporal without
+// a reference date. Throws a RangeError on years, months, or weeks, and on more seconds
+// than a ProtoJSON duration holds.
+export function checkDuration(d: Temporal.Duration): bigint {
+  if (d.years !== 0 || d.months !== 0 || d.weeks !== 0) {
+    throw new RangeError(
+      `Duration ${d.toString()} has years, months, or weeks, which a JSON duration cannot hold`
+    );
+  }
+  const nanos =
+    (((BigInt(d.days) * 24n + BigInt(d.hours)) * 60n + BigInt(d.minutes)) *
+      60n +
+      BigInt(d.seconds)) *
+      1_000_000_000n +
+    BigInt(d.milliseconds) * 1_000_000n +
+    BigInt(d.microseconds) * 1_000n +
+    BigInt(d.nanoseconds);
+  if ((nanos < 0n ? -nanos : nanos) / 1_000_000_000n > 315_576_000_000n) {
+    throw new RangeError(
+      `Duration ${d.toString()} is longer than the 315576000000 seconds of a JSON duration`
+    );
+  }
+  return nanos;
+}
+
+// Writes a duration as ProtoJSON does: its total seconds, with 0, 3, 6, or 9 fractional
+// digits.
+function durationToWire(d: Temporal.Duration): string {
+  const nanos = checkDuration(d);
+  const abs = nanos < 0n ? -nanos : nanos;
+  const seconds = abs / 1_000_000_000n;
+  const fraction = (abs % 1_000_000_000n).toString().padStart(9, '0');
+  let text = seconds.toString();
+  if (fraction !== '000000000') {
+    text +=
+      '.' +
+      fraction.slice(
+        0,
+        fraction.endsWith('000000') ? 3 : fraction.endsWith('000') ? 6 : 9
+      );
+  }
+  return (nanos < 0n ? '-' : '') + text + 's';
+}
+
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n
@@ -2770,6 +3247,61 @@ export const Endpoint = {
     unmarshalEndpointSchema.parse(parseJson(json)),
 };
 
+/** Converts EndpointGuidance messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointGuidance = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointGuidance): string =>
+    jsonBigint.stringify(marshalEndpointGuidanceSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointGuidance =>
+    unmarshalEndpointGuidanceSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointMetric messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointMetric = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointMetric): string =>
+    jsonBigint.stringify(marshalEndpointMetricSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointMetric =>
+    unmarshalEndpointMetricSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointMetricLabel messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointMetricLabel = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointMetricLabel): string =>
+    jsonBigint.stringify(marshalEndpointMetricLabelSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointMetricLabel =>
+    unmarshalEndpointMetricLabelSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointMetricPoint messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointMetricPoint = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointMetricPoint): string =>
+    jsonBigint.stringify(marshalEndpointMetricPointSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointMetricPoint =>
+    unmarshalEndpointMetricPointSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointMetricSeries messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointMetricSeries = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointMetricSeries): string =>
+    jsonBigint.stringify(marshalEndpointMetricSeriesSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointMetricSeries =>
+    unmarshalEndpointMetricSeriesSchema.parse(parseJson(json)),
+};
+
 /** Converts EndpointScalingInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const EndpointScalingInfo = {
@@ -2900,6 +3432,28 @@ export const ListIndexesResponse = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ListIndexesResponse =>
     unmarshalListIndexesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts MetricsEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetricsEndpointRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetricsEndpointRequest): string =>
+    jsonBigint.stringify(marshalMetricsEndpointRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MetricsEndpointRequest =>
+    unmarshalMetricsEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts MetricsEndpointResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const MetricsEndpointResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: MetricsEndpointResponse): string =>
+    jsonBigint.stringify(marshalMetricsEndpointResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): MetricsEndpointResponse =>
+    unmarshalMetricsEndpointResponseSchema.parse(parseJson(json)),
 };
 
 /** Converts QueryIndexRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

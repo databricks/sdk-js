@@ -167,6 +167,21 @@ export type AutoLoader_Format =
   | (typeof AutoLoader_Format)[keyof typeof AutoLoader_Format]
   | (string & {});
 
+/** Describes how a Content Library rule runs. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ContentLibraryRule_RuleType = {
+  /** Never sent. The field is left unset instead. */
+  RULE_TYPE_UNSPECIFIED: 'RULE_TYPE_UNSPECIFIED',
+  /** A rule that runs on a schedule, such as batch SQL or a notebook. */
+  SCHEDULED: 'SCHEDULED',
+  /** A rule that runs continuously on a stream of incoming data instead of on a schedule. */
+  STREAMING: 'STREAMING',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type ContentLibraryRule_RuleType =
+  | (typeof ContentLibraryRule_RuleType)[keyof typeof ContentLibraryRule_RuleType]
+  | (string & {});
+
 /** Configured scheduling / existence of the job or pipeline. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ResourceStatus_Lifecycle = {
@@ -318,9 +333,9 @@ export interface AutoLoader {
    * URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it
    * to discover new files through the queue. If unset, new files are discovered through the
    * file events of the source's Unity Catalog external location when it has them configured,
-   * and by directory listing otherwise. A datasource that reads content appended to files it
-   * has already ingested uses directory listing when this field is unset, since appends raise
-   * no file events; a set queue is still used.
+   * and by directory listing otherwise. A datasource that sets `update_mode` can't set this
+   * field; one that reads content appended to files it has already ingested uses directory
+   * listing, since appends raise no file events.
    * Cannot be changed after creation.
    */
   queueUrl?: string | undefined;
@@ -455,6 +470,148 @@ export interface CommonConfig {
 }
 
 /**
+ * A rule in the Content Library. List omits `template`, `revision` and `release_notes`, while
+ * GetContentLibraryRule always returns `template` and `revision`.
+ */
+export interface ContentLibraryRule {
+  /** Resource name. Format: `content-library/rules/{content_resource_id}`. */
+  name?: string | undefined;
+  /** The immutable UUID identifies the authored rule. */
+  contentResourceId?: string | undefined;
+  /**
+   * The rule's authored name in the Content Library. A rule created from it may have a different
+   * name.
+   */
+  resource?: string | undefined;
+  /**
+   * How the rule runs: on a schedule or on a stream. List includes this field but omits
+   * `template.streaming`.
+   */
+  ruleType?: ContentLibraryRule_RuleType | undefined;
+  /** Name shown in the library. */
+  displayName?: string | undefined;
+  /** Free-form severity label. Unset when no severity is provided. */
+  severity?: string | undefined;
+  /**
+   * MITRE ATT&CK tactics. An independent flattened list, not paired with technique IDs; use
+   * `template.mitre` for the authored groupings.
+   */
+  mitreTactics?: string[] | undefined;
+  /** MITRE ATT&CK technique IDs, such as `T1078`. They are flattened independently of `mitre_tactics`. */
+  mitreTechniqueIds?: string[] | undefined;
+  /** Parser IDs the rule uses. Flat union of the parser IDs in `template.table_parameters`. */
+  parserIds?: string[] | undefined;
+  /** Template for creating a rule. List omits it; GetContentLibraryRule always returns it. */
+  template?: ContentLibraryRuleTemplate | undefined;
+  /**
+   * Published MITRE ATT&CK technique names. The list is flattened independently from the authored
+   * mappings and is not paired by position with `mitre_technique_ids`. Names can be present without
+   * IDs. Empty when the publisher indexed no technique names.
+   */
+  mitreTechniques?: string[] | undefined;
+  /**
+   * The rule's own revision in the Content Library. It goes up only when this rule's published
+   * content changes. Set by GetContentLibraryRule; List omits it.
+   */
+  revision?: number | undefined;
+  /**
+   * Release notes for `revision`, when the publisher wrote them. Set by GetContentLibraryRule;
+   * List omits it.
+   */
+  releaseNotes?: string | undefined;
+}
+
+/**
+ * Fields for creating a rule from a Content Library rule. The rule name and severity are in
+ * `ContentLibraryRule.resource` and `ContentLibraryRule.severity`, respectively. Queries may
+ * contain `{{table.<name>}}` placeholders.
+ */
+export interface ContentLibraryRuleTemplate {
+  /**
+   * Default Unity Catalog catalog of the authored rule. When unset, a client can supply it when
+   * creating a rule.
+   */
+  catalogName?: string | undefined;
+  /**
+   * Default Unity Catalog schema of the authored rule. When unset, a client can supply it when
+   * creating a rule.
+   */
+  schemaName?: string | undefined;
+  /** Signal quality for this rule. */
+  fidelity?: RuleFidelity | undefined;
+  /**
+   * When the rule executes. Set for scheduled rules. A streaming rule carries only `enabled`, and
+   * an omitted schedule means enabled.
+   */
+  schedule?: RuleSchedule | undefined;
+  /** The input data the rule operates on. Exactly one source is set. */
+  source?:
+    | {
+        $case: 'batch';
+        /** Scheduled detection (also known as batch detection) input. */
+        batch: RuleInputBatch;
+      }
+    | {
+        $case: 'streaming';
+        /** Native streaming rule input: one source table filtered by one stateless row predicate. */
+        streaming: RuleInputStreaming;
+      }
+    | undefined;
+  /** What to record in each signal. */
+  output?: RuleOutput | undefined;
+  /** Batch-SQL table parameters this rule declares, keyed by placeholder name. */
+  tableParameters?: Record<string, ContentLibraryTableParameter> | undefined;
+  /** Free-form description. */
+  description?: string | undefined;
+  /** Free-form rule category. */
+  category?: string | undefined;
+  /** Long-form description of what this rule detects. */
+  objective?: string | undefined;
+  /**
+   * Up to 64 MITRE ATT&CK mappings, as authored. Each mapping groups a tactic with its technique
+   * and sub-technique, which the flattened `mitre_tactics` and `mitre_technique_ids` lists on
+   * `ContentLibraryRule` do not keep.
+   */
+  mitre?: RuleMitreMapping[] | undefined;
+  /**
+   * Ordered reference URLs carried from the authored rule metadata: at most three, of up to 512
+   * characters each.
+   */
+  references?: string[] | undefined;
+  /**
+   * Long-form operational guidance carried from the authored rule metadata, of up to 4096
+   * characters. Supports Markdown; analysts and the investigation agent follow it when triaging
+   * this rule's alerts.
+   */
+  runbook?: string | undefined;
+  /** Free-form key/value annotations carried from the authored rule. */
+  annotations?: Record<string, string> | undefined;
+  /** Signal deduplication mode. */
+  deduplication?: RuleDeduplication | undefined;
+  /** Time window for deduplication, such as `1h`, `24h`, `7d`, or `automatic`. */
+  deduplicationTimeWindow?: string | undefined;
+  /**
+   * Time-range configuration for scheduled detections. If unset, the execution time range is
+   * extended by a fixed `15m` lookback.
+   */
+  timerange?: RuleTimeRange | undefined;
+  /**
+   * If set, the authored rule ships muted: its signals do not open new alerts until the given
+   * time. A far-future time marks a signal-only or experimental rule. To keep a created rule
+   * muted, a client must send this value to CreateRule.
+   */
+  suppressUntilTime?: Temporal.Instant | undefined;
+}
+
+/** One table placeholder a library rule declares. */
+export interface ContentLibraryTableParameter {
+  /** Friendly label for the placeholder. */
+  displayName?: string | undefined;
+  /** Parser IDs whose tables may satisfy this placeholder. Always non-empty. */
+  parserIds?: string[] | undefined;
+}
+
+/**
  * Reference to the ContentPack (and pack version) a resource was originally
  * installed from.
  */
@@ -492,6 +649,67 @@ export interface CreateRuleRequest {
    * `etag`, …) are ignored on the request.
    */
   rule?: Rule | undefined;
+}
+
+/** Promotes the object in a Cribl event's `_raw` field to the event body. */
+export interface CriblEnvelope {
+  /** Format-specific configuration for `_raw`. Must be specified explicitly. */
+  inputFormat?: CriblEnvelope_InputFormat | undefined;
+  /**
+   * Whether to retain every field outside `_raw` under `data.lw_header`.
+   * The event in `_raw` remains at the root. When retained, this header replaces
+   * an existing `lw_header` field in that event. Must be set explicitly.
+   */
+  headerRetention?: boolean | undefined;
+}
+
+/** Format of the event held in `_raw`. Exactly one variant must be set. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface CriblEnvelope_InputFormat {
+  kind?:
+    | {
+        $case: 'jsonObject';
+        /** `_raw` is already a JSON object. */
+        jsonObject: CriblEnvelope_InputFormat_JsonObject;
+      }
+    | {
+        $case: 'jsonString';
+        /** `_raw` is a string containing an encoded JSON object. */
+        jsonString: CriblEnvelope_InputFormat_JsonString;
+      }
+    | {
+        $case: 'xml';
+        /** `_raw` is a single XML event with XML-specific options. */
+        xml: CriblEnvelope_InputFormat_Xml;
+      }
+    | {
+        $case: 'csv';
+        /** `_raw` is a single CSV row with from_csv options. */
+        csv: CriblEnvelope_InputFormat_Csv;
+      }
+    | undefined;
+}
+
+/** `_raw` contains one CSV row. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface CriblEnvelope_InputFormat_Csv {
+  /** Parsing options supported by the from_csv function. */
+  options?: Record<string, string> | undefined;
+}
+
+/** `_raw` is already a JSON object. */
+// eslint-disable-next-line @typescript-eslint/naming-convention, @typescript-eslint/no-empty-object-type -- Proto-style nested message name.
+export interface CriblEnvelope_InputFormat_JsonObject {}
+
+/** `_raw` contains one JSON object encoded as a string. */
+// eslint-disable-next-line @typescript-eslint/naming-convention, @typescript-eslint/no-empty-object-type -- Proto-style nested message name.
+export interface CriblEnvelope_InputFormat_JsonString {}
+
+/** `_raw` contains one XML event. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface CriblEnvelope_InputFormat_Xml {
+  /** Auto Loader XML parsing options. */
+  options?: Record<string, string> | undefined;
 }
 
 /**
@@ -736,6 +954,7 @@ export interface Envelope {
   kind?:
     | {$case: 'jsonArray'; jsonArray: JsonArrayEnvelope}
     | {$case: 'cloudWatchLogs'; cloudWatchLogs: CloudWatchLogsEnvelope}
+    | {$case: 'cribl'; cribl: CriblEnvelope}
     | undefined;
 }
 
@@ -802,7 +1021,6 @@ export interface ExportConfig {
   destination?:
     | {$case: 'webhook'; webhook: WebhookExportConfig}
     | {$case: 'jira'; jira: JiraExportConfig}
-    | {$case: 'slack'; slack: SlackExportConfig}
     | {$case: 'tines'; tines: TinesExportConfig}
     | {$case: 'serviceNow'; serviceNow: ServiceNowExportConfig}
     | undefined;
@@ -848,6 +1066,12 @@ export interface GetBuiltinParserVersionRequest {
 }
 
 export interface GetCommonConfigRequest {
+  name?: string | undefined;
+}
+
+/** Request for one Content Library rule. */
+export interface GetContentLibraryRuleRequest {
+  /** Resource name. Format: `content-library/rules/{content_resource_id}`. */
   name?: string | undefined;
 }
 
@@ -914,7 +1138,8 @@ export interface JiraExportConfig {
 export interface JsonArrayEnvelope {
   /**
    * Name of the root-level key that holds the array of events, for example
-   * `Records`. Nested paths are not supported.
+   * `Records`. Leave empty or omit when the document itself is a JSON array.
+   * Nested paths are not supported.
    */
   path?: string | undefined;
 }
@@ -982,6 +1207,25 @@ export interface ListBuiltinParsersResponse {
    * so a short or even empty page does not mean the end; keep paging until this
    * token is empty, which is the only reliable end-of-results signal.
    */
+  nextPageToken?: string | undefined;
+}
+
+/** Request to list Content Library rules. */
+export interface ListContentLibraryRulesRequest {
+  /**
+   * Maximum number of rules to return. 0 uses the server default, and a value above 1000 is
+   * coerced to 1000. The server may return fewer.
+   */
+  pageSize?: number | undefined;
+  /** Page token from a previous ListContentLibraryRules response. */
+  pageToken?: string | undefined;
+}
+
+/** A page of Content Library rules. */
+export interface ListContentLibraryRulesResponse {
+  /** Contains the rules on this page. List omits `template`. */
+  contentLibraryRules?: ContentLibraryRule[] | undefined;
+  /** Cursor for the next page, absent on the final page. */
   nextPageToken?: string | undefined;
 }
 
@@ -1817,25 +2061,6 @@ export interface ServiceNowExportConfig {
   clientSecretUcSecret?: string | undefined;
 }
 
-export interface SlackExportConfig {
-  /**
-   * Channel the alert is posted to: a channel ID (e.g. `C0123456789`) or a channel
-   * name without the leading `#` (e.g. `soc-alerts`). The value is stored as sent, so
-   * a leading `#`, surrounding whitespace, or a value naming more than one channel is
-   * rejected. For private channels, prefer the channel ID — Slack does not guarantee
-   * name resolution for those.
-   *
-   * The Slack app must be a member of the channel and hold the `chat:write` scope.
-   */
-  channel?: string | undefined;
-  /**
-   * Three-level Unity Catalog name (`catalog.schema.secret`) of the secret holding
-   * the Slack bot token. Only the name is stored; the token is read when an alert is
-   * exported, so rotating the secret takes effect without editing this config.
-   */
-  botTokenUcSecret?: string | undefined;
-}
-
 /** Stateless row predicate for a streaming detection rule. */
 export interface StreamingPredicate {
   /**
@@ -1927,6 +2152,13 @@ export interface UnityCatalogConnection {
    * omitted. Always populated.
    */
   effectiveStartTime?: Temporal.Instant | undefined;
+  /**
+   * Whether to ingest retained history, supported by `box_audit_logs` and
+   * `crowdstrike_event_stream`. New datasources default to false and start at first ingestion;
+   * true backfills retained events. Existing datasources without a stored choice keep the
+   * connector's default. Cannot be changed after creation.
+   */
+  ingestHistoricalData?: boolean | undefined;
 }
 
 export interface UpdateAlertConfigRequest {
@@ -2284,6 +2516,210 @@ export const unmarshalCommonConfigSchema: z.ZodType<CommonConfig> = z
     perResourcePermissionsEnabled: d.per_resource_permissions_enabled,
   }));
 
+export const unmarshalContentLibraryRuleSchema: z.ZodType<ContentLibraryRule> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      content_resource_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      resource: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      rule_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      severity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mitre_tactics: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      mitre_technique_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      parser_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      template: z
+        .lazy(() => unmarshalContentLibraryRuleTemplateSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      mitre_techniques: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      revision: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      release_notes: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      contentResourceId: d.content_resource_id,
+      resource: d.resource,
+      ruleType: d.rule_type,
+      displayName: d.display_name,
+      severity: d.severity,
+      mitreTactics: d.mitre_tactics,
+      mitreTechniqueIds: d.mitre_technique_ids,
+      parserIds: d.parser_ids,
+      template: d.template,
+      mitreTechniques: d.mitre_techniques,
+      revision: d.revision,
+      releaseNotes: d.release_notes,
+    }));
+
+export const unmarshalContentLibraryRuleTemplateSchema: z.ZodType<ContentLibraryRuleTemplate> =
+  z
+    .object({
+      catalog_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schema_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      fidelity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      schedule: z
+        .lazy(() => unmarshalRuleScheduleSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      batch: z
+        .lazy(() => unmarshalRuleInputBatchSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      streaming: z
+        .lazy(() => unmarshalRuleInputStreamingSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      output: z
+        .lazy(() => unmarshalRuleOutputSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      table_parameters: z
+        .record(
+          z.string(),
+          z.lazy(() => unmarshalContentLibraryTableParameterSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      description: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      category: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      objective: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mitre: z
+        .array(z.lazy(() => unmarshalRuleMitreMappingSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      references: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      runbook: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      annotations: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      deduplication: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deduplication_time_window: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      timerange: z
+        .lazy(() => unmarshalRuleTimeRangeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      suppress_until_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d => [d.batch, d.streaming].filter(v => v !== undefined).length <= 1,
+      {message: 'ContentLibraryRuleTemplate.Source: multiple oneof members set'}
+    )
+    .transform(d => ({
+      catalogName: d.catalog_name,
+      schemaName: d.schema_name,
+      fidelity: d.fidelity,
+      schedule: d.schedule,
+      source:
+        d.batch !== undefined
+          ? {$case: 'batch' as const, batch: d.batch}
+          : d.streaming !== undefined
+            ? {$case: 'streaming' as const, streaming: d.streaming}
+            : undefined,
+      output: d.output,
+      tableParameters: d.table_parameters,
+      description: d.description,
+      category: d.category,
+      objective: d.objective,
+      mitre: d.mitre,
+      references: d.references,
+      runbook: d.runbook,
+      annotations: d.annotations,
+      deduplication: d.deduplication,
+      deduplicationTimeWindow: d.deduplication_time_window,
+      timerange: d.timerange,
+      suppressUntilTime: d.suppress_until_time,
+    }));
+
+export const unmarshalContentLibraryTableParameterSchema: z.ZodType<ContentLibraryTableParameter> =
+  z
+    .object({
+      display_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      parser_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      displayName: d.display_name,
+      parserIds: d.parser_ids,
+    }));
+
 export const unmarshalContentPackReferenceSchema: z.ZodType<ContentPackReference> =
   z
     .object({
@@ -2352,6 +2788,97 @@ export const unmarshalCreateRuleRequestSchema: z.ZodType<CreateRuleRequest> = z
   .transform(d => ({
     rule: d.rule,
   }));
+
+export const unmarshalCriblEnvelopeSchema: z.ZodType<CriblEnvelope> = z
+  .object({
+    input_format: z
+      .lazy(() => unmarshalCriblEnvelope_InputFormatSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    header_retention: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    inputFormat: d.input_format,
+    headerRetention: d.header_retention,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCriblEnvelope_InputFormatSchema: z.ZodType<CriblEnvelope_InputFormat> =
+  z
+    .object({
+      json_object: z
+        .lazy(() => unmarshalCriblEnvelope_InputFormat_JsonObjectSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      json_string: z
+        .lazy(() => unmarshalCriblEnvelope_InputFormat_JsonStringSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      xml: z
+        .lazy(() => unmarshalCriblEnvelope_InputFormat_XmlSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      csv: z
+        .lazy(() => unmarshalCriblEnvelope_InputFormat_CsvSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.json_object, d.json_string, d.xml, d.csv].filter(
+          v => v !== undefined
+        ).length <= 1,
+      {message: 'CriblEnvelope_InputFormat.Kind: multiple oneof members set'}
+    )
+    .transform(d => ({
+      kind:
+        d.json_object !== undefined
+          ? {$case: 'jsonObject' as const, jsonObject: d.json_object}
+          : d.json_string !== undefined
+            ? {$case: 'jsonString' as const, jsonString: d.json_string}
+            : d.xml !== undefined
+              ? {$case: 'xml' as const, xml: d.xml}
+              : d.csv !== undefined
+                ? {$case: 'csv' as const, csv: d.csv}
+                : undefined,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCriblEnvelope_InputFormat_CsvSchema: z.ZodType<CriblEnvelope_InputFormat_Csv> =
+  z
+    .object({
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      options: d.options,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCriblEnvelope_InputFormat_JsonObjectSchema: z.ZodType<CriblEnvelope_InputFormat_JsonObject> =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCriblEnvelope_InputFormat_JsonStringSchema: z.ZodType<CriblEnvelope_InputFormat_JsonString> =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCriblEnvelope_InputFormat_XmlSchema: z.ZodType<CriblEnvelope_InputFormat_Xml> =
+  z
+    .object({
+      options: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      options: d.options,
+    }));
 
 export const unmarshalDatasourceSchema: z.ZodType<Datasource> = z
   .object({
@@ -2638,11 +3165,15 @@ export const unmarshalEnvelopeSchema: z.ZodType<Envelope> = z
       .lazy(() => unmarshalCloudWatchLogsEnvelopeSchema)
       .nullish()
       .transform(v => v ?? undefined),
+    cribl: z
+      .lazy(() => unmarshalCriblEnvelopeSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
-      [d.json_array, d.cloud_watch_logs].filter(v => v !== undefined).length <=
-      1,
+      [d.json_array, d.cloud_watch_logs, d.cribl].filter(v => v !== undefined)
+        .length <= 1,
     {message: 'Envelope.Kind: multiple oneof members set'}
   )
   .transform(d => ({
@@ -2654,7 +3185,9 @@ export const unmarshalEnvelopeSchema: z.ZodType<Envelope> = z
               $case: 'cloudWatchLogs' as const,
               cloudWatchLogs: d.cloud_watch_logs,
             }
-          : undefined,
+          : d.cribl !== undefined
+            ? {$case: 'cribl' as const, cribl: d.cribl}
+            : undefined,
   }));
 
 export const unmarshalExistingTableSchema: z.ZodType<ExistingTable> = z
@@ -2712,10 +3245,6 @@ export const unmarshalExportConfigSchema: z.ZodType<ExportConfig> = z
       .lazy(() => unmarshalJiraExportConfigSchema)
       .nullish()
       .transform(v => v ?? undefined),
-    slack: z
-      .lazy(() => unmarshalSlackExportConfigSchema)
-      .nullish()
-      .transform(v => v ?? undefined),
     tines: z
       .lazy(() => unmarshalTinesExportConfigSchema)
       .nullish()
@@ -2731,9 +3260,8 @@ export const unmarshalExportConfigSchema: z.ZodType<ExportConfig> = z
   })
   .refine(
     d =>
-      [d.webhook, d.jira, d.slack, d.tines, d.service_now].filter(
-        v => v !== undefined
-      ).length <= 1,
+      [d.webhook, d.jira, d.tines, d.service_now].filter(v => v !== undefined)
+        .length <= 1,
     {message: 'ExportConfig.Destination: multiple oneof members set'}
   )
   .transform(d => ({
@@ -2743,13 +3271,11 @@ export const unmarshalExportConfigSchema: z.ZodType<ExportConfig> = z
         ? {$case: 'webhook' as const, webhook: d.webhook}
         : d.jira !== undefined
           ? {$case: 'jira' as const, jira: d.jira}
-          : d.slack !== undefined
-            ? {$case: 'slack' as const, slack: d.slack}
-            : d.tines !== undefined
-              ? {$case: 'tines' as const, tines: d.tines}
-              : d.service_now !== undefined
-                ? {$case: 'serviceNow' as const, serviceNow: d.service_now}
-                : undefined,
+          : d.tines !== undefined
+            ? {$case: 'tines' as const, tines: d.tines}
+            : d.service_now !== undefined
+              ? {$case: 'serviceNow' as const, serviceNow: d.service_now}
+              : undefined,
     workspaceId: d.workspace_id,
   }));
 
@@ -2807,6 +3333,18 @@ export const unmarshalGetBuiltinParserVersionRequestSchema: z.ZodType<GetBuiltin
     }));
 
 export const unmarshalGetCommonConfigRequestSchema: z.ZodType<GetCommonConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalGetContentLibraryRuleRequestSchema: z.ZodType<GetContentLibraryRuleRequest> =
   z
     .object({
       name: z
@@ -3007,6 +3545,41 @@ export const unmarshalListBuiltinParsersResponseSchema: z.ZodType<ListBuiltinPar
     })
     .transform(d => ({
       builtinParsers: d.builtin_parsers,
+      nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListContentLibraryRulesRequestSchema: z.ZodType<ListContentLibraryRulesRequest> =
+  z
+    .object({
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListContentLibraryRulesResponseSchema: z.ZodType<ListContentLibraryRulesResponse> =
+  z
+    .object({
+      content_library_rules: z
+        .array(z.lazy(() => unmarshalContentLibraryRuleSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      contentLibraryRules: d.content_library_rules,
       nextPageToken: d.next_page_token,
     }));
 
@@ -3985,22 +4558,6 @@ export const unmarshalServiceNowExportConfigSchema: z.ZodType<ServiceNowExportCo
       clientSecretUcSecret: d.client_secret_uc_secret,
     }));
 
-export const unmarshalSlackExportConfigSchema: z.ZodType<SlackExportConfig> = z
-  .object({
-    channel: z
-      .string()
-      .nullish()
-      .transform(v => v ?? undefined),
-    bot_token_uc_secret: z
-      .string()
-      .nullish()
-      .transform(v => v ?? undefined),
-  })
-  .transform(d => ({
-    channel: d.channel,
-    botTokenUcSecret: d.bot_token_uc_secret,
-  }));
-
 export const unmarshalStreamingPredicateSchema: z.ZodType<StreamingPredicate> =
   z
     .object({
@@ -4091,6 +4648,10 @@ export const unmarshalUnityCatalogConnectionSchema: z.ZodType<UnityCatalogConnec
         .transform(s => Temporal.Instant.from(s))
         .nullish()
         .transform(v => v ?? undefined),
+      ingest_historical_data: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       connectionName: d.connection_name,
@@ -4098,6 +4659,7 @@ export const unmarshalUnityCatalogConnectionSchema: z.ZodType<UnityCatalogConnec
       configuration: d.configuration,
       startTime: d.start_time,
       effectiveStartTime: d.effective_start_time,
+      ingestHistoricalData: d.ingest_historical_data,
     }));
 
 export const unmarshalUpdateAlertConfigRequestSchema: z.ZodType<UpdateAlertConfigRequest> =
@@ -4410,6 +4972,110 @@ export const marshalCommonConfigSchema: z.ZodType = z
     per_resource_permissions_enabled: d.perResourcePermissionsEnabled,
   }));
 
+export const marshalContentLibraryRuleSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    contentResourceId: z.string().optional(),
+    resource: z.string().optional(),
+    ruleType: z.string().optional(),
+    displayName: z.string().optional(),
+    severity: z.string().optional(),
+    mitreTactics: z.array(z.string()).optional(),
+    mitreTechniqueIds: z.array(z.string()).optional(),
+    parserIds: z.array(z.string()).optional(),
+    template: z.lazy(() => marshalContentLibraryRuleTemplateSchema).optional(),
+    mitreTechniques: z.array(z.string()).optional(),
+    revision: z.number().int().optional(),
+    releaseNotes: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    content_resource_id: d.contentResourceId,
+    resource: d.resource,
+    rule_type: d.ruleType,
+    display_name: d.displayName,
+    severity: d.severity,
+    mitre_tactics: d.mitreTactics,
+    mitre_technique_ids: d.mitreTechniqueIds,
+    parser_ids: d.parserIds,
+    template: d.template,
+    mitre_techniques: d.mitreTechniques,
+    revision: d.revision,
+    release_notes: d.releaseNotes,
+  }));
+
+export const marshalContentLibraryRuleTemplateSchema: z.ZodType = z
+  .object({
+    catalogName: z.string().optional(),
+    schemaName: z.string().optional(),
+    fidelity: z.string().optional(),
+    schedule: z.lazy(() => marshalRuleScheduleSchema).optional(),
+    source: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('batch'),
+          batch: z.lazy(() => marshalRuleInputBatchSchema),
+        }),
+        z.object({
+          $case: z.literal('streaming'),
+          streaming: z.lazy(() => marshalRuleInputStreamingSchema),
+        }),
+      ])
+      .optional(),
+    output: z.lazy(() => marshalRuleOutputSchema).optional(),
+    tableParameters: z
+      .record(
+        z.string(),
+        z.lazy(() => marshalContentLibraryTableParameterSchema)
+      )
+      .optional(),
+    description: z.string().optional(),
+    category: z.string().optional(),
+    objective: z.string().optional(),
+    mitre: z.array(z.lazy(() => marshalRuleMitreMappingSchema)).optional(),
+    references: z.array(z.string()).optional(),
+    runbook: z.string().optional(),
+    annotations: z.record(z.string(), z.string()).optional(),
+    deduplication: z.string().optional(),
+    deduplicationTimeWindow: z.string().optional(),
+    timerange: z.lazy(() => marshalRuleTimeRangeSchema).optional(),
+    suppressUntilTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+  })
+  .transform(d => ({
+    catalog_name: d.catalogName,
+    schema_name: d.schemaName,
+    fidelity: d.fidelity,
+    schedule: d.schedule,
+    ...(d.source?.$case === 'batch' && {batch: d.source.batch}),
+    ...(d.source?.$case === 'streaming' && {streaming: d.source.streaming}),
+    output: d.output,
+    table_parameters: d.tableParameters,
+    description: d.description,
+    category: d.category,
+    objective: d.objective,
+    mitre: d.mitre,
+    references: d.references,
+    runbook: d.runbook,
+    annotations: d.annotations,
+    deduplication: d.deduplication,
+    deduplication_time_window: d.deduplicationTimeWindow,
+    timerange: d.timerange,
+    suppress_until_time: d.suppressUntilTime,
+  }));
+
+export const marshalContentLibraryTableParameterSchema: z.ZodType = z
+  .object({
+    displayName: z.string().optional(),
+    parserIds: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    display_name: d.displayName,
+    parser_ids: d.parserIds,
+  }));
+
 export const marshalContentPackReferenceSchema: z.ZodType = z
   .object({
     uuid: z.string().optional(),
@@ -4452,6 +5118,79 @@ export const marshalCreateRuleRequestSchema: z.ZodType = z
   })
   .transform(d => ({
     rule: d.rule,
+  }));
+
+export const marshalCriblEnvelopeSchema: z.ZodType = z
+  .object({
+    inputFormat: z
+      .lazy(() => marshalCriblEnvelope_InputFormatSchema)
+      .optional(),
+    headerRetention: z.boolean().optional(),
+  })
+  .transform(d => ({
+    input_format: d.inputFormat,
+    header_retention: d.headerRetention,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCriblEnvelope_InputFormatSchema: z.ZodType = z
+  .object({
+    kind: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('jsonObject'),
+          jsonObject: z.lazy(
+            () => marshalCriblEnvelope_InputFormat_JsonObjectSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('jsonString'),
+          jsonString: z.lazy(
+            () => marshalCriblEnvelope_InputFormat_JsonStringSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('xml'),
+          xml: z.lazy(() => marshalCriblEnvelope_InputFormat_XmlSchema),
+        }),
+        z.object({
+          $case: z.literal('csv'),
+          csv: z.lazy(() => marshalCriblEnvelope_InputFormat_CsvSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.kind?.$case === 'jsonObject' && {json_object: d.kind.jsonObject}),
+    ...(d.kind?.$case === 'jsonString' && {json_string: d.kind.jsonString}),
+    ...(d.kind?.$case === 'xml' && {xml: d.kind.xml}),
+    ...(d.kind?.$case === 'csv' && {csv: d.kind.csv}),
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCriblEnvelope_InputFormat_CsvSchema: z.ZodType = z
+  .object({
+    options: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    options: d.options,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCriblEnvelope_InputFormat_JsonObjectSchema: z.ZodType =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCriblEnvelope_InputFormat_JsonStringSchema: z.ZodType =
+  z.object({});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCriblEnvelope_InputFormat_XmlSchema: z.ZodType = z
+  .object({
+    options: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    options: d.options,
   }));
 
 export const marshalDatasourceSchema: z.ZodType = z
@@ -4622,6 +5361,10 @@ export const marshalEnvelopeSchema: z.ZodType = z
           $case: z.literal('cloudWatchLogs'),
           cloudWatchLogs: z.lazy(() => marshalCloudWatchLogsEnvelopeSchema),
         }),
+        z.object({
+          $case: z.literal('cribl'),
+          cribl: z.lazy(() => marshalCriblEnvelopeSchema),
+        }),
       ])
       .optional(),
   })
@@ -4630,6 +5373,7 @@ export const marshalEnvelopeSchema: z.ZodType = z
     ...(d.kind?.$case === 'cloudWatchLogs' && {
       cloud_watch_logs: d.kind.cloudWatchLogs,
     }),
+    ...(d.kind?.$case === 'cribl' && {cribl: d.kind.cribl}),
   }));
 
 export const marshalExistingTableSchema: z.ZodType = z
@@ -4666,10 +5410,6 @@ export const marshalExportConfigSchema: z.ZodType = z
           jira: z.lazy(() => marshalJiraExportConfigSchema),
         }),
         z.object({
-          $case: z.literal('slack'),
-          slack: z.lazy(() => marshalSlackExportConfigSchema),
-        }),
-        z.object({
           $case: z.literal('tines'),
           tines: z.lazy(() => marshalTinesExportConfigSchema),
         }),
@@ -4685,7 +5425,6 @@ export const marshalExportConfigSchema: z.ZodType = z
     enabled: d.enabled,
     ...(d.destination?.$case === 'webhook' && {webhook: d.destination.webhook}),
     ...(d.destination?.$case === 'jira' && {jira: d.destination.jira}),
-    ...(d.destination?.$case === 'slack' && {slack: d.destination.slack}),
     ...(d.destination?.$case === 'tines' && {tines: d.destination.tines}),
     ...(d.destination?.$case === 'serviceNow' && {
       service_now: d.destination.serviceNow,
@@ -4728,6 +5467,14 @@ export const marshalGetBuiltinParserVersionRequestSchema: z.ZodType = z
   }));
 
 export const marshalGetCommonConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalGetContentLibraryRuleRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
   })
@@ -4852,6 +5599,28 @@ export const marshalListBuiltinParsersResponseSchema: z.ZodType = z
   })
   .transform(d => ({
     builtin_parsers: d.builtinParsers,
+    next_page_token: d.nextPageToken,
+  }));
+
+export const marshalListContentLibraryRulesRequestSchema: z.ZodType = z
+  .object({
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListContentLibraryRulesResponseSchema: z.ZodType = z
+  .object({
+    contentLibraryRules: z
+      .array(z.lazy(() => marshalContentLibraryRuleSchema))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    content_library_rules: d.contentLibraryRules,
     next_page_token: d.nextPageToken,
   }));
 
@@ -5390,16 +6159,6 @@ export const marshalServiceNowExportConfigSchema: z.ZodType = z
     client_secret_uc_secret: d.clientSecretUcSecret,
   }));
 
-export const marshalSlackExportConfigSchema: z.ZodType = z
-  .object({
-    channel: z.string().optional(),
-    botTokenUcSecret: z.string().optional(),
-  })
-  .transform(d => ({
-    channel: d.channel,
-    bot_token_uc_secret: d.botTokenUcSecret,
-  }));
-
 export const marshalStreamingPredicateSchema: z.ZodType = z
   .object({
     expression: z.string().optional(),
@@ -5453,6 +6212,7 @@ export const marshalUnityCatalogConnectionSchema: z.ZodType = z
       .any()
       .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
+    ingestHistoricalData: z.boolean().optional(),
   })
   .transform(d => ({
     connection_name: d.connectionName,
@@ -5460,6 +6220,7 @@ export const marshalUnityCatalogConnectionSchema: z.ZodType = z
     configuration: d.configuration,
     start_time: d.startTime,
     effective_start_time: d.effectiveStartTime,
+    ingest_historical_data: d.ingestHistoricalData,
   }));
 
 export const marshalUpdateAlertConfigRequestSchema: z.ZodType = z
@@ -5638,6 +6399,50 @@ const contentPackReferenceFieldMaskSchema: FieldMaskSchema = {
   version: {wire: 'version'},
 };
 
+const criblEnvelopeFieldMaskSchema: FieldMaskSchema = {
+  headerRetention: {wire: 'header_retention'},
+  inputFormat: {
+    wire: 'input_format',
+    children: () => criblEnvelope_InputFormatFieldMaskSchema,
+  },
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const criblEnvelope_InputFormatFieldMaskSchema: FieldMaskSchema = {
+  csv: {
+    wire: 'csv',
+    children: () => criblEnvelope_InputFormat_CsvFieldMaskSchema,
+  },
+  jsonObject: {
+    wire: 'json_object',
+    children: () => criblEnvelope_InputFormat_JsonObjectFieldMaskSchema,
+  },
+  jsonString: {
+    wire: 'json_string',
+    children: () => criblEnvelope_InputFormat_JsonStringFieldMaskSchema,
+  },
+  xml: {
+    wire: 'xml',
+    children: () => criblEnvelope_InputFormat_XmlFieldMaskSchema,
+  },
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const criblEnvelope_InputFormat_CsvFieldMaskSchema: FieldMaskSchema = {
+  options: {wire: 'options'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const criblEnvelope_InputFormat_JsonObjectFieldMaskSchema: FieldMaskSchema = {};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const criblEnvelope_InputFormat_JsonStringFieldMaskSchema: FieldMaskSchema = {};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const criblEnvelope_InputFormat_XmlFieldMaskSchema: FieldMaskSchema = {
+  options: {wire: 'options'},
+};
+
 const datasourceFieldMaskSchema: FieldMaskSchema = {
   annotations: {wire: 'annotations'},
   autoloader: {wire: 'autoloader', children: () => autoLoaderFieldMaskSchema},
@@ -5715,6 +6520,7 @@ const envelopeFieldMaskSchema: FieldMaskSchema = {
     wire: 'cloud_watch_logs',
     children: () => cloudWatchLogsEnvelopeFieldMaskSchema,
   },
+  cribl: {wire: 'cribl', children: () => criblEnvelopeFieldMaskSchema},
   jsonArray: {
     wire: 'json_array',
     children: () => jsonArrayEnvelopeFieldMaskSchema,
@@ -5738,7 +6544,6 @@ const exportConfigFieldMaskSchema: FieldMaskSchema = {
     wire: 'service_now',
     children: () => serviceNowExportConfigFieldMaskSchema,
   },
-  slack: {wire: 'slack', children: () => slackExportConfigFieldMaskSchema},
   tines: {wire: 'tines', children: () => tinesExportConfigFieldMaskSchema},
   webhook: {
     wire: 'webhook',
@@ -5918,11 +6723,6 @@ const serviceNowExportConfigFieldMaskSchema: FieldMaskSchema = {
   instanceId: {wire: 'instance_id'},
 };
 
-const slackExportConfigFieldMaskSchema: FieldMaskSchema = {
-  botTokenUcSecret: {wire: 'bot_token_uc_secret'},
-  channel: {wire: 'channel'},
-};
-
 const streamingPredicateFieldMaskSchema: FieldMaskSchema = {
   expression: {wire: 'expression'},
 };
@@ -5948,6 +6748,7 @@ const unityCatalogConnectionFieldMaskSchema: FieldMaskSchema = {
   connectionName: {wire: 'connection_name'},
   connector: {wire: 'connector'},
   effectiveStartTime: {wire: 'effective_start_time'},
+  ingestHistoricalData: {wire: 'ingest_historical_data'},
   startTime: {wire: 'start_time'},
 };
 
@@ -5986,8 +6787,20 @@ function fieldMaskFromWire<T>(
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n
@@ -6066,6 +6879,43 @@ export const CommonConfig = {
     unmarshalCommonConfigSchema.parse(parseJson(json)),
 };
 
+/** Converts ContentLibraryRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContentLibraryRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContentLibraryRule): string =>
+    jsonBigint.stringify(marshalContentLibraryRuleSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ContentLibraryRule =>
+    unmarshalContentLibraryRuleSchema.parse(parseJson(json)),
+};
+
+/** Converts ContentLibraryRuleTemplate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContentLibraryRuleTemplate = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContentLibraryRuleTemplate): string =>
+    jsonBigint.stringify(
+      marshalContentLibraryRuleTemplateSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ContentLibraryRuleTemplate =>
+    unmarshalContentLibraryRuleTemplateSchema.parse(parseJson(json)),
+};
+
+/** Converts ContentLibraryTableParameter messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ContentLibraryTableParameter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ContentLibraryTableParameter): string =>
+    jsonBigint.stringify(
+      marshalContentLibraryTableParameterSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ContentLibraryTableParameter =>
+    unmarshalContentLibraryTableParameterSchema.parse(parseJson(json)),
+};
+
 /** Converts ContentPackReference messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const ContentPackReference = {
@@ -6121,6 +6971,80 @@ export const CreateRuleRequest = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): CreateRuleRequest =>
     unmarshalCreateRuleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CriblEnvelope messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CriblEnvelope = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CriblEnvelope): string =>
+    jsonBigint.stringify(marshalCriblEnvelopeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CriblEnvelope =>
+    unmarshalCriblEnvelopeSchema.parse(parseJson(json)),
+};
+
+/** Converts CriblEnvelope_InputFormat messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CriblEnvelope_InputFormat = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CriblEnvelope_InputFormat): string =>
+    jsonBigint.stringify(marshalCriblEnvelope_InputFormatSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CriblEnvelope_InputFormat =>
+    unmarshalCriblEnvelope_InputFormatSchema.parse(parseJson(json)),
+};
+
+/** Converts CriblEnvelope_InputFormat_Csv messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CriblEnvelope_InputFormat_Csv = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CriblEnvelope_InputFormat_Csv): string =>
+    jsonBigint.stringify(
+      marshalCriblEnvelope_InputFormat_CsvSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CriblEnvelope_InputFormat_Csv =>
+    unmarshalCriblEnvelope_InputFormat_CsvSchema.parse(parseJson(json)),
+};
+
+/** Converts CriblEnvelope_InputFormat_JsonObject messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CriblEnvelope_InputFormat_JsonObject = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CriblEnvelope_InputFormat_JsonObject): string =>
+    jsonBigint.stringify(
+      marshalCriblEnvelope_InputFormat_JsonObjectSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CriblEnvelope_InputFormat_JsonObject =>
+    unmarshalCriblEnvelope_InputFormat_JsonObjectSchema.parse(parseJson(json)),
+};
+
+/** Converts CriblEnvelope_InputFormat_JsonString messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CriblEnvelope_InputFormat_JsonString = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CriblEnvelope_InputFormat_JsonString): string =>
+    jsonBigint.stringify(
+      marshalCriblEnvelope_InputFormat_JsonStringSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CriblEnvelope_InputFormat_JsonString =>
+    unmarshalCriblEnvelope_InputFormat_JsonStringSchema.parse(parseJson(json)),
+};
+
+/** Converts CriblEnvelope_InputFormat_Xml messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CriblEnvelope_InputFormat_Xml = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CriblEnvelope_InputFormat_Xml): string =>
+    jsonBigint.stringify(
+      marshalCriblEnvelope_InputFormat_XmlSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CriblEnvelope_InputFormat_Xml =>
+    unmarshalCriblEnvelope_InputFormat_XmlSchema.parse(parseJson(json)),
 };
 
 /** Converts Datasource messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -6292,6 +7216,19 @@ export const GetCommonConfigRequest = {
     unmarshalGetCommonConfigRequestSchema.parse(parseJson(json)),
 };
 
+/** Converts GetContentLibraryRuleRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GetContentLibraryRuleRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GetContentLibraryRuleRequest): string =>
+    jsonBigint.stringify(
+      marshalGetContentLibraryRuleRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GetContentLibraryRuleRequest =>
+    unmarshalGetContentLibraryRuleRequestSchema.parse(parseJson(json)),
+};
+
 /** Converts GetDatasourceConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const GetDatasourceConfigRequest = {
@@ -6430,6 +7367,32 @@ export const ListBuiltinParsersResponse = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ListBuiltinParsersResponse =>
     unmarshalListBuiltinParsersResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListContentLibraryRulesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListContentLibraryRulesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListContentLibraryRulesRequest): string =>
+    jsonBigint.stringify(
+      marshalListContentLibraryRulesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListContentLibraryRulesRequest =>
+    unmarshalListContentLibraryRulesRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListContentLibraryRulesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListContentLibraryRulesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListContentLibraryRulesResponse): string =>
+    jsonBigint.stringify(
+      marshalListContentLibraryRulesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListContentLibraryRulesResponse =>
+    unmarshalListContentLibraryRulesResponseSchema.parse(parseJson(json)),
 };
 
 /** Converts ListDatasourcesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -6717,17 +7680,6 @@ export const ServiceNowExportConfig = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ServiceNowExportConfig =>
     unmarshalServiceNowExportConfigSchema.parse(parseJson(json)),
-};
-
-/** Converts SlackExportConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
-// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
-export const SlackExportConfig = {
-  /** Returns the JSON of the message. */
-  toJson: (message: SlackExportConfig): string =>
-    jsonBigint.stringify(marshalSlackExportConfigSchema.parse(message)),
-  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
-  fromJson: (json: string): SlackExportConfig =>
-    unmarshalSlackExportConfigSchema.parse(parseJson(json)),
 };
 
 /** Converts StreamingPredicate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

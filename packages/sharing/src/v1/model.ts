@@ -46,6 +46,30 @@ function withExactIntegers(value: unknown, numberText: unknown): unknown {
   return value;
 }
 
+/** Where a shared asset stands in Global Distribution for a region. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const AssetGlobalDistributionState = {
+  /**
+   * No state is reported: the asset has not been fully copied to the region yet, or Global
+   * Distribution does not copy it.
+   */
+  ASSET_GLOBAL_DISTRIBUTION_STATE_UNSPECIFIED:
+    'ASSET_GLOBAL_DISTRIBUTION_STATE_UNSPECIFIED',
+  /**
+   * The asset has been copied to the region. `last_replicated_time` holds the completion time of
+   * the latest copy.
+   */
+  REPLICATED: 'REPLICATED',
+  /**
+   * The asset is a view that reads no tables, so there is nothing to copy to the region for it.
+   * It never has a `last_replicated_time`.
+   */
+  NOTHING_TO_REPLICATE: 'NOTHING_TO_REPLICATE',
+} as const;
+export type AssetGlobalDistributionState =
+  | (typeof AssetGlobalDistributionState)[keyof typeof AssetGlobalDistributionState]
+  | (string & {});
+
 /**
  * UC supported column types
  * Copied from https://src.dev.databricks.com/databricks/universe@23a85902bb58695ab9293adc9f327b0714b55e72/-/blob/managed-catalog/api/messages/table.proto?L68
@@ -91,6 +115,11 @@ export const DeltaSharingAuthenticationType = {
   OIDC_FEDERATION: 'OIDC_FEDERATION',
   /** OAuth Client Credentials Grant based authentication. This option is for provider imports only. */
   OAUTH_CLIENT_CREDENTIALS: 'OAUTH_CLIENT_CREDENTIALS',
+  /**
+   * Email-based sharing. The recipient is invited by email and chooses an authentication method
+   * (TOKEN or DATABRICKS) when accepting the invite.
+   */
+  EMAIL: 'EMAIL',
 } as const;
 export type DeltaSharingAuthenticationType =
   | (typeof DeltaSharingAuthenticationType)[keyof typeof DeltaSharingAuthenticationType]
@@ -129,6 +158,21 @@ export type SharedSecurableKind =
   | (typeof SharedSecurableKind)[keyof typeof SharedSecurableKind]
   | (string & {});
 
+/** Possible effective enablement states for SecureConnect on a provider. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const EffectiveSecureConnectEnablement_Enum = {
+  /** Unspecified; defaults to disabled. */
+  ENUM_UNSPECIFIED: 'ENUM_UNSPECIFIED',
+  /** SecureConnect is disabled at the provider level for the recipient. */
+  DISABLED: 'DISABLED',
+  /** SecureConnect is enabled at the provider level for the recipient. */
+  ENABLED: 'ENABLED',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type EffectiveSecureConnectEnablement_Enum =
+  | (typeof EffectiveSecureConnectEnablement_Enum)[keyof typeof EffectiveSecureConnectEnablement_Enum]
+  | (string & {});
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const PartitionSpecification_Partition_PartitionValue_PartitionValueOp =
   {
@@ -138,6 +182,21 @@ export const PartitionSpecification_Partition_PartitionValue_PartitionValueOp =
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
 export type PartitionSpecification_Partition_PartitionValue_PartitionValueOp =
   | (typeof PartitionSpecification_Partition_PartitionValue_PartitionValueOp)[keyof typeof PartitionSpecification_Partition_PartitionValue_PartitionValueOp]
+  | (string & {});
+
+/** Possible enablement states for SecureConnect on a recipient. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const SecureConnectEnablement_Enum = {
+  /** Unspecified; defaults to disabled. */
+  ENUM_UNSPECIFIED: 'ENUM_UNSPECIFIED',
+  /** SecureConnect is disabled for the recipient. */
+  DISABLED: 'DISABLED',
+  /** SecureConnect is enabled for the recipient. */
+  ENABLED: 'ENABLED',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type SecureConnectEnablement_Enum =
+  | (typeof SecureConnectEnablement_Enum)[keyof typeof SecureConnectEnablement_Enum]
   | (string & {});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -175,6 +234,28 @@ export const UpdateShareRequest_SharedDataObjectUpdate_Action = {
 export type UpdateShareRequest_SharedDataObjectUpdate_Action =
   | (typeof UpdateShareRequest_SharedDataObjectUpdate_Action)[keyof typeof UpdateShareRequest_SharedDataObjectUpdate_Action]
   | (string & {});
+
+/** Global distribution freshness of one shared asset in one region. */
+export interface AssetGlobalDistributionStatus {
+  /** The name the asset is shared as within the share, for example "schema.table". */
+  sharedAs?: string | undefined;
+  /**
+   * Completion time of the last successful copy to the region; unset if the asset has never been
+   * fully copied there. For a view, the oldest last_replicated_time among its base tables, and
+   * unset if any base table has never been copied or the view reads no tables. The view's base
+   * tables are copied independently, so this is a lower bound rather than a consistent snapshot.
+   */
+  lastReplicatedTime?: Temporal.Instant | undefined;
+  /**
+   * Delta version of the table copy in the region after the last successful copy. Set only for
+   * tables; unset for views and other assets without a Delta version.
+   */
+  replicaTableVersion?: bigint | undefined;
+  /** Type of the shared asset, for example "TABLE" or "VIEW". */
+  dataObjectType?: string | undefined;
+  /** Where the asset stands in Global Distribution for the region. */
+  state?: AssetGlobalDistributionState | undefined;
+}
 
 export interface CreateFederationPolicyRequest {
   /** Name of the recipient. This is the name of the recipient for which the policy is being created. */
@@ -286,6 +367,22 @@ export interface CreateRecipientRequest {
   metastoreId?: string | undefined;
   /** Unique identifier of the recipient. */
   id?: string | undefined;
+  /**
+   * The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+   * creation and the metastore's `delta_sharing_secure_connect_enablement` is
+   * `NEW_RECIPIENTS_ENABLED`, it is set to `ENABLED`; otherwise it stays unset, which means
+   * disabled. Clean room recipients are created without it and follow the metastore's
+   * `clean_room_secure_connect_enablement`; setting `ENABLED` later opts a clean room recipient in,
+   * but `DISABLED` does not opt it out. Has no effect, and is returned unset, for accounts where
+   * this setting is not supported.
+   */
+  secureConnectEnablement?: SecureConnectEnablement_Enum | undefined;
+  /** The invited email address. Required when the __authentication_type__ is **EMAIL**, and only present for those recipients. */
+  email?: string | undefined;
+  /** Authentication types the invitee may choose from when activating. Each value must be **TOKEN** or **DATABRICKS**. Empty allows both. This field is only present when the __authentication_type__ is **EMAIL**. */
+  allowedAcceptanceTypes?: DeltaSharingAuthenticationType[] | undefined;
+  /** Optional allowlist of the data recipient's global metastore IDs permitted to accept the invite with the DATABRICKS acceptance type. Each ID is of the form __cloud__:__region__:__metastore-uuid__. Empty means any metastore is allowed. It has no effect when __allowed_acceptance_types__ doesn't allow **DATABRICKS**. This field is only present when the __authentication_type__ is **EMAIL**. */
+  allowedDataRecipientGlobalMetastoreIds?: string[] | undefined;
 }
 
 export interface CreateShareRequest {
@@ -359,6 +456,13 @@ export interface DependencyList {
   /** An array of Dependency. */
   dependencies?: Dependency[] | undefined;
 }
+
+/**
+ * Provider-level SecureConnect status computed for a recipient from the provider's settings.
+ * Share- and table-level settings are evaluated separately at access time.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface EffectiveSecureConnectEnablement {}
 
 export interface FederationPolicy {
   /**
@@ -517,6 +621,31 @@ export interface IpAccessList {
   allowedIpAddresses?: string[] | undefined;
 }
 
+/** Request to list the global distribution status of each asset in a share for one region. */
+export interface ListAssetGlobalDistributionStatusesRequest {
+  /** Name of the share. */
+  shareName?: string | undefined;
+  /** Cloud of the global distribution region: one of "aws", "azure", or "gcp". Case-insensitive. */
+  cloud?: string | undefined;
+  /** Cloud region the share is distributed to, for example "us-west-2". Case-insensitive. */
+  region?: string | undefined;
+  /** Maximum number of statuses to return, at most 100. If unset or 0, the server uses 100. */
+  pageSize?: number | undefined;
+  /** Token from a previous response's next_page_token, used to fetch the next page. */
+  pageToken?: string | undefined;
+}
+
+/** One page of asset global distribution statuses. */
+export interface ListAssetGlobalDistributionStatusesResponse {
+  /**
+   * One status per asset in the share, ordered by shared_as then data_object_type. Assets not yet
+   * copied to the region have no last_replicated_time; a page may be short even with a token.
+   */
+  assetGlobalDistributionStatuses?: AssetGlobalDistributionStatus[] | undefined;
+  /** Token to pass as page_token to fetch the next page. Absent if there are no more pages. */
+  nextPageToken?: string | undefined;
+}
+
 export interface ListFederationPoliciesRequest {
   /** Name of the recipient. This is the name of the recipient for which the policies are being listed. */
   recipientName?: string | undefined;
@@ -527,6 +656,45 @@ export interface ListFederationPoliciesRequest {
 export interface ListFederationPoliciesResponse {
   policies?: FederationPolicy[] | undefined;
   nextPageToken?: string | undefined;
+}
+
+/**
+ * Request to list the global distribution status of each table and view in a share the caller
+ * receives, in the caller's metastore region.
+ */
+export interface ListProviderShareAssetGlobalDistributionStatusesRequest {
+  /** Name of the provider that shares the share. */
+  providerName?: string | undefined;
+  /** Name of the share. */
+  shareName?: string | undefined;
+  /** Maximum number of statuses to return, at most 100. If unset or 0, the server uses 100. */
+  pageSize?: number | undefined;
+  /** Token from a previous response's next_page_token, used to fetch the next page. */
+  pageToken?: string | undefined;
+}
+
+/** One page of asset global distribution statuses for a received share. */
+export interface ListProviderShareAssetGlobalDistributionStatusesResponse {
+  /**
+   * One status per table or view in the share that has been copied to the caller's region or has
+   * nothing to copy, ordered by shared_as then data_object_type. Assets not yet copied are
+   * omitted, so a page may be short or empty even with a token. Empty when the share isn't
+   * globally distributed to the region.
+   */
+  assetGlobalDistributionStatuses?:
+    | ProviderShareAssetGlobalDistributionStatus[]
+    | undefined;
+  /** Token to pass as page_token to fetch the next page. Absent if there are no more pages. */
+  nextPageToken?: string | undefined;
+  /**
+   * Whether the share is globally distributed to the caller's region. True means every status on
+   * this page is conclusive, so assets missing from asset_global_distribution_statuses haven't been
+   * copied yet; false means the share isn't distributed there. Unset when nothing can be concluded:
+   * the provider couldn't say whether the share is distributed, its copy in the region is still
+   * being provisioned, an asset has no id to look up, or some view statuses couldn't be
+   * determined, so a missing asset may still be copied.
+   */
+  globalDistributionEnabled?: boolean | undefined;
 }
 
 /** Request to fetch the list of assets of a share that is shared with the recipient. */
@@ -656,6 +824,8 @@ export interface ListRecipientsRequest {
   maxResults?: number | undefined;
   /** Opaque pagination token to go to next page based on previous query. */
   pageToken?: string | undefined;
+  /** If set, the response is scoped to the child recipients of the named parent recipient. Child recipients are otherwise hidden from the default list response. Only applicable to email recipient parents — non-email recipients have no children to scope to. */
+  parentRecipientName?: string | undefined;
 }
 
 export interface ListRecipientsResponse {
@@ -665,6 +835,27 @@ export interface ListRecipientsResponse {
    * Opaque token to retrieve the next page of results. Absent if there are no more pages.
    * __page_token__ should be set to this value for the next request (for the next page of results).
    */
+  nextPageToken?: string | undefined;
+}
+
+/** Request to list the regions a share is distributed to. */
+export interface ListShareGlobalDistributionRegionsRequest {
+  /** Name of the share. */
+  shareName?: string | undefined;
+  /** Maximum number of regions to return, at most 100. If unset or 0, the server uses 100. */
+  pageSize?: number | undefined;
+  /** Token from a previous response's next_page_token, used to fetch the next page. */
+  pageToken?: string | undefined;
+}
+
+/** One page of ready regions a share is distributed to. */
+export interface ListShareGlobalDistributionRegionsResponse {
+  /**
+   * Ready regions the share is distributed to, sorted by cloud then region. A region still being
+   * set up is not listed.
+   */
+  shareGlobalDistributionRegions?: ShareGlobalDistributionRegion[] | undefined;
+  /** Token to pass as page_token to fetch the next page. Absent if there are no more pages. */
   nextPageToken?: string | undefined;
 }
 
@@ -789,18 +980,18 @@ export interface PartitionSpecification_Partition_PartitionValue {
   /** The name of the partition column. */
   name?: string | undefined;
   /**
-   * The value of the partition column. When this value is not set, it means `null` value.
-   * When this field is set, field `recipient_property_key` can not be set.
+   * The value of the partition column. For **EQUAL** and **LIKE**, an unset value means `null`.
+   * When this field is set, fields `recipient_property_key` and `in_values` can not be set.
    */
   value?: string | undefined;
   /**
    * The key of a Delta Sharing recipient's property. For example "databricks-account-id".
-   * When this field is set, field `value` can not be set.
+   * When this field is set, fields `value` and `in_values` can not be set.
    */
   recipientPropertyKey?: string | undefined;
   /**
    * The operator to apply for the value. **EQUAL** matches the partition value exactly;
-   * **LIKE** matches it against a SQL `LIKE` pattern.
+   * **LIKE** matches it against a SQL `LIKE` pattern; **IN** matches any of `in_values`.
    */
   op?:
     | PartitionSpecification_Partition_PartitionValue_PartitionValueOp
@@ -857,11 +1048,36 @@ export interface ProviderInfo {
   metastoreId?: string | undefined;
   /** The global UC metastore id of the data provider. This field is only present when the __authentication_type__ is **DATABRICKS**. The identifier is of format __cloud__:__region__:__metastore-uuid__. */
   dataProviderGlobalMetastoreId?: string | undefined;
+  /**
+   * Provider-level SecureConnect status for this recipient, from the last asynchronous computation
+   * of the provider's settings. Share- and table-level settings are not reflected. May lag
+   * provider-side changes. Set only for Databricks-to-Databricks providers, and unset until first
+   * computed.
+   */
+  effectiveSecureConnectEnablement?:
+    | EffectiveSecureConnectEnablement_Enum
+    | undefined;
 }
 
 export interface ProviderShare {
   /** The name of the Provider Share. */
   name?: string | undefined;
+}
+
+/** Global distribution freshness of one received asset in the caller's metastore region. */
+export interface ProviderShareAssetGlobalDistributionStatus {
+  /** The name the asset is shared as within the share, for example "schema.table". */
+  sharedAs?: string | undefined;
+  /**
+   * Completion time of the last successful copy to the region; unset for a view that reads no
+   * tables. For a view, the oldest last_replicated_time among its base tables, which are copied
+   * independently, so this is a lower bound rather than a consistent snapshot.
+   */
+  lastReplicatedTime?: Temporal.Instant | undefined;
+  /** Type of the shared asset, for example "TABLE" or "VIEW". */
+  dataObjectType?: string | undefined;
+  /** Where the asset stands in Global Distribution for the caller's region. */
+  state?: AssetGlobalDistributionState | undefined;
 }
 
 /**
@@ -945,6 +1161,22 @@ export interface RecipientInfo {
   metastoreId?: string | undefined;
   /** Unique identifier of the recipient. */
   id?: string | undefined;
+  /**
+   * The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+   * creation and the metastore's `delta_sharing_secure_connect_enablement` is
+   * `NEW_RECIPIENTS_ENABLED`, it is set to `ENABLED`; otherwise it stays unset, which means
+   * disabled. Clean room recipients are created without it and follow the metastore's
+   * `clean_room_secure_connect_enablement`; setting `ENABLED` later opts a clean room recipient in,
+   * but `DISABLED` does not opt it out. Has no effect, and is returned unset, for accounts where
+   * this setting is not supported.
+   */
+  secureConnectEnablement?: SecureConnectEnablement_Enum | undefined;
+  /** The invited email address. Required when the __authentication_type__ is **EMAIL**, and only present for those recipients. */
+  email?: string | undefined;
+  /** Authentication types the invitee may choose from when activating. Each value must be **TOKEN** or **DATABRICKS**. Empty allows both. This field is only present when the __authentication_type__ is **EMAIL**. */
+  allowedAcceptanceTypes?: DeltaSharingAuthenticationType[] | undefined;
+  /** Optional allowlist of the data recipient's global metastore IDs permitted to accept the invite with the DATABRICKS acceptance type. Each ID is of the form __cloud__:__region__:__metastore-uuid__. Empty means any metastore is allowed. It has no effect when __allowed_acceptance_types__ doesn't allow **DATABRICKS**. This field is only present when the __authentication_type__ is **EMAIL**. */
+  allowedDataRecipientGlobalMetastoreIds?: string[] | undefined;
 }
 
 export interface RecipientProfile {
@@ -971,6 +1203,24 @@ export interface RecipientTokenInfo {
   updatedAt?: bigint | undefined;
   /** Username of recipient token updater. */
   updatedBy?: string | undefined;
+}
+
+/**
+ * Requests an on-demand Global Distribution refresh for a share the caller can update.
+ * Returns after acceptance without waiting for the refresh to finish. Rate limited per share.
+ */
+export interface RefreshShareGlobalDistributionRequest {
+  /** The resource name of the share, in the format shares/{share_name}. */
+  name?: string | undefined;
+}
+
+/** Acknowledges submission of an asynchronous Global Distribution refresh. */
+export interface RefreshShareGlobalDistributionResponse {
+  /**
+   * Whether the refresh was accepted. The refresh runs asynchronously in the background; this
+   * response carries no per-region or per-table result.
+   */
+  accepted?: boolean | undefined;
 }
 
 export interface RegisteredModelAlias {
@@ -1007,9 +1257,21 @@ export interface RotateRecipientTokenRequest {
   existingTokenExpireInSeconds?: bigint | undefined;
 }
 
+/** Whether SecureConnect is enabled for a specific recipient. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface SecureConnectEnablement {}
+
 export interface Share {
   name?: string | undefined;
   id?: string | undefined;
+}
+
+/** One cloud region the share is distributed to. */
+export interface ShareGlobalDistributionRegion {
+  /** Cloud of the region, for example "aws". */
+  cloud?: string | undefined;
+  /** Cloud region, for example "us-west-2". */
+  region?: string | undefined;
 }
 
 /**
@@ -1349,6 +1611,22 @@ export interface UpdateRecipientRequest {
   metastoreId?: string | undefined;
   /** Unique identifier of the recipient. */
   id?: string | undefined;
+  /**
+   * The recipient-level SecureConnect setting. Share-level settings can override it. If unset at
+   * creation and the metastore's `delta_sharing_secure_connect_enablement` is
+   * `NEW_RECIPIENTS_ENABLED`, it is set to `ENABLED`; otherwise it stays unset, which means
+   * disabled. Clean room recipients are created without it and follow the metastore's
+   * `clean_room_secure_connect_enablement`; setting `ENABLED` later opts a clean room recipient in,
+   * but `DISABLED` does not opt it out. Has no effect, and is returned unset, for accounts where
+   * this setting is not supported.
+   */
+  secureConnectEnablement?: SecureConnectEnablement_Enum | undefined;
+  /** The invited email address. Required when the __authentication_type__ is **EMAIL**, and only present for those recipients. */
+  email?: string | undefined;
+  /** Authentication types the invitee may choose from when activating. Each value must be **TOKEN** or **DATABRICKS**. Empty allows both. This field is only present when the __authentication_type__ is **EMAIL**. */
+  allowedAcceptanceTypes?: DeltaSharingAuthenticationType[] | undefined;
+  /** Optional allowlist of the data recipient's global metastore IDs permitted to accept the invite with the DATABRICKS acceptance type. Each ID is of the form __cloud__:__region__:__metastore-uuid__. Empty means any metastore is allowed. It has no effect when __allowed_acceptance_types__ doesn't allow **DATABRICKS**. This field is only present when the __authentication_type__ is **EMAIL**. */
+  allowedDataRecipientGlobalMetastoreIds?: string[] | undefined;
 }
 
 export interface UpdateSharePermissionsRequest {
@@ -1430,6 +1708,40 @@ export interface Volume {
   /** The tags of the volume. */
   tags?: TagKeyValue[] | undefined;
 }
+
+export const unmarshalAssetGlobalDistributionStatusSchema: z.ZodType<AssetGlobalDistributionStatus> =
+  z
+    .object({
+      shared_as: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_replicated_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      replica_table_version: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sharedAs: d.shared_as,
+      lastReplicatedTime: d.last_replicated_time,
+      replicaTableVersion: d.replica_table_version,
+      dataObjectType: d.data_object_type,
+      state: d.state,
+    }));
 
 export const unmarshalCreateFederationPolicyRequestSchema: z.ZodType<CreateFederationPolicyRequest> =
   z
@@ -1613,6 +1925,22 @@ export const unmarshalCreateRecipientRequestSchema: z.ZodType<CreateRecipientReq
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allowed_acceptance_types: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      allowed_data_recipient_global_metastore_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1635,6 +1963,11 @@ export const unmarshalCreateRecipientRequestSchema: z.ZodType<CreateRecipientReq
       region: d.region,
       metastoreId: d.metastore_id,
       id: d.id,
+      secureConnectEnablement: d.secure_connect_enablement,
+      email: d.email,
+      allowedAcceptanceTypes: d.allowed_acceptance_types,
+      allowedDataRecipientGlobalMetastoreIds:
+        d.allowed_data_recipient_global_metastore_ids,
     }));
 
 export const unmarshalCreateShareRequestSchema: z.ZodType<CreateShareRequest> =
@@ -1791,6 +2124,9 @@ export const unmarshalDependencyListSchema: z.ZodType<DependencyList> = z
   .transform(d => ({
     dependencies: d.dependencies,
   }));
+
+export const unmarshalEffectiveSecureConnectEnablementSchema: z.ZodType<EffectiveSecureConnectEnablement> =
+  z.object({});
 
 export const unmarshalFederationPolicySchema: z.ZodType<FederationPolicy> = z
   .object({
@@ -2135,6 +2471,56 @@ export const unmarshalIpAccessListSchema: z.ZodType<IpAccessList> = z
     allowedIpAddresses: d.allowed_ip_addresses,
   }));
 
+export const unmarshalListAssetGlobalDistributionStatusesRequestSchema: z.ZodType<ListAssetGlobalDistributionStatusesRequest> =
+  z
+    .object({
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      shareName: d.share_name,
+      cloud: d.cloud,
+      region: d.region,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListAssetGlobalDistributionStatusesResponseSchema: z.ZodType<ListAssetGlobalDistributionStatusesResponse> =
+  z
+    .object({
+      asset_global_distribution_statuses: z
+        .array(z.lazy(() => unmarshalAssetGlobalDistributionStatusSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      assetGlobalDistributionStatuses: d.asset_global_distribution_statuses,
+      nextPageToken: d.next_page_token,
+    }));
+
 export const unmarshalListFederationPoliciesRequestSchema: z.ZodType<ListFederationPoliciesRequest> =
   z
     .object({
@@ -2173,6 +2559,60 @@ export const unmarshalListFederationPoliciesResponseSchema: z.ZodType<ListFedera
     .transform(d => ({
       policies: d.policies,
       nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListProviderShareAssetGlobalDistributionStatusesRequestSchema: z.ZodType<ListProviderShareAssetGlobalDistributionStatusesRequest> =
+  z
+    .object({
+      provider_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      providerName: d.provider_name,
+      shareName: d.share_name,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListProviderShareAssetGlobalDistributionStatusesResponseSchema: z.ZodType<ListProviderShareAssetGlobalDistributionStatusesResponse> =
+  z
+    .object({
+      asset_global_distribution_statuses: z
+        .array(
+          z.lazy(
+            () => unmarshalProviderShareAssetGlobalDistributionStatusSchema
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      global_distribution_enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      assetGlobalDistributionStatuses: d.asset_global_distribution_statuses,
+      nextPageToken: d.next_page_token,
+      globalDistributionEnabled: d.global_distribution_enabled,
     }));
 
 export const unmarshalListProviderShareAssetsRequestSchema: z.ZodType<ListProviderShareAssetsRequest> =
@@ -2378,11 +2818,16 @@ export const unmarshalListRecipientsRequestSchema: z.ZodType<ListRecipientsReque
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      parent_recipient_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       dataRecipientGlobalMetastoreId: d.data_recipient_global_metastore_id,
       maxResults: d.max_results,
       pageToken: d.page_token,
+      parentRecipientName: d.parent_recipient_name,
     }));
 
 export const unmarshalListRecipientsResponseSchema: z.ZodType<ListRecipientsResponse> =
@@ -2399,6 +2844,46 @@ export const unmarshalListRecipientsResponseSchema: z.ZodType<ListRecipientsResp
     })
     .transform(d => ({
       recipients: d.recipients,
+      nextPageToken: d.next_page_token,
+    }));
+
+export const unmarshalListShareGlobalDistributionRegionsRequestSchema: z.ZodType<ListShareGlobalDistributionRegionsRequest> =
+  z
+    .object({
+      share_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      shareName: d.share_name,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListShareGlobalDistributionRegionsResponseSchema: z.ZodType<ListShareGlobalDistributionRegionsResponse> =
+  z
+    .object({
+      share_global_distribution_regions: z
+        .array(z.lazy(() => unmarshalShareGlobalDistributionRegionSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      shareGlobalDistributionRegions: d.share_global_distribution_regions,
       nextPageToken: d.next_page_token,
     }));
 
@@ -2679,6 +3164,10 @@ export const unmarshalProviderInfoSchema: z.ZodType<ProviderInfo> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    effective_secure_connect_enablement: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2695,6 +3184,7 @@ export const unmarshalProviderInfoSchema: z.ZodType<ProviderInfo> = z
     region: d.region,
     metastoreId: d.metastore_id,
     dataProviderGlobalMetastoreId: d.data_provider_global_metastore_id,
+    effectiveSecureConnectEnablement: d.effective_secure_connect_enablement,
   }));
 
 export const unmarshalProviderShareSchema: z.ZodType<ProviderShare> = z
@@ -2707,6 +3197,34 @@ export const unmarshalProviderShareSchema: z.ZodType<ProviderShare> = z
   .transform(d => ({
     name: d.name,
   }));
+
+export const unmarshalProviderShareAssetGlobalDistributionStatusSchema: z.ZodType<ProviderShareAssetGlobalDistributionStatus> =
+  z
+    .object({
+      shared_as: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_replicated_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      data_object_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sharedAs: d.shared_as,
+      lastReplicatedTime: d.last_replicated_time,
+      dataObjectType: d.data_object_type,
+      state: d.state,
+    }));
 
 export const unmarshalRecipientInfoSchema: z.ZodType<RecipientInfo> = z
   .object({
@@ -2793,6 +3311,22 @@ export const unmarshalRecipientInfoSchema: z.ZodType<RecipientInfo> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    secure_connect_enablement: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    email: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    allowed_acceptance_types: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    allowed_data_recipient_global_metastore_ids: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -2815,6 +3349,11 @@ export const unmarshalRecipientInfoSchema: z.ZodType<RecipientInfo> = z
     region: d.region,
     metastoreId: d.metastore_id,
     id: d.id,
+    secureConnectEnablement: d.secure_connect_enablement,
+    email: d.email,
+    allowedAcceptanceTypes: d.allowed_acceptance_types,
+    allowedDataRecipientGlobalMetastoreIds:
+      d.allowed_data_recipient_global_metastore_ids,
   }));
 
 export const unmarshalRecipientProfileSchema: z.ZodType<RecipientProfile> = z
@@ -2882,6 +3421,30 @@ export const unmarshalRecipientTokenInfoSchema: z.ZodType<RecipientTokenInfo> =
       expirationTime: d.expiration_time,
       updatedAt: d.updated_at,
       updatedBy: d.updated_by,
+    }));
+
+export const unmarshalRefreshShareGlobalDistributionRequestSchema: z.ZodType<RefreshShareGlobalDistributionRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+    }));
+
+export const unmarshalRefreshShareGlobalDistributionResponseSchema: z.ZodType<RefreshShareGlobalDistributionResponse> =
+  z
+    .object({
+      accepted: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      accepted: d.accepted,
     }));
 
 export const unmarshalRegisteredModelAliasSchema: z.ZodType<RegisteredModelAlias> =
@@ -2960,6 +3523,9 @@ export const unmarshalRotateRecipientTokenRequestSchema: z.ZodType<RotateRecipie
       existingTokenExpireInSeconds: d.existing_token_expire_in_seconds,
     }));
 
+export const unmarshalSecureConnectEnablementSchema: z.ZodType<SecureConnectEnablement> =
+  z.object({});
+
 export const unmarshalShareSchema: z.ZodType<Share> = z
   .object({
     name: z
@@ -2975,6 +3541,23 @@ export const unmarshalShareSchema: z.ZodType<Share> = z
     name: d.name,
     id: d.id,
   }));
+
+export const unmarshalShareGlobalDistributionRegionSchema: z.ZodType<ShareGlobalDistributionRegion> =
+  z
+    .object({
+      cloud: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      region: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      cloud: d.cloud,
+      region: d.region,
+    }));
 
 export const unmarshalShareInfoSchema: z.ZodType<ShareInfo> = z
   .object({
@@ -3444,6 +4027,22 @@ export const unmarshalUpdateRecipientRequestSchema: z.ZodType<UpdateRecipientReq
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      email: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allowed_acceptance_types: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      allowed_data_recipient_global_metastore_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       nameArg: d.name_arg,
@@ -3468,6 +4067,11 @@ export const unmarshalUpdateRecipientRequestSchema: z.ZodType<UpdateRecipientReq
       region: d.region,
       metastoreId: d.metastore_id,
       id: d.id,
+      secureConnectEnablement: d.secure_connect_enablement,
+      email: d.email,
+      allowedAcceptanceTypes: d.allowed_acceptance_types,
+      allowedDataRecipientGlobalMetastoreIds:
+        d.allowed_data_recipient_global_metastore_ids,
     }));
 
 export const unmarshalUpdateSharePermissionsRequestSchema: z.ZodType<UpdateSharePermissionsRequest> =
@@ -3639,6 +4243,25 @@ export const unmarshalVolumeSchema: z.ZodType<Volume> = z
     tags: d.tags,
   }));
 
+export const marshalAssetGlobalDistributionStatusSchema: z.ZodType = z
+  .object({
+    sharedAs: z.string().optional(),
+    lastReplicatedTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    replicaTableVersion: z.bigint().optional(),
+    dataObjectType: z.string().optional(),
+    state: z.string().optional(),
+  })
+  .transform(d => ({
+    shared_as: d.sharedAs,
+    last_replicated_time: d.lastReplicatedTime,
+    replica_table_version: d.replicaTableVersion,
+    data_object_type: d.dataObjectType,
+    state: d.state,
+  }));
+
 export const marshalCreateFederationPolicyRequestSchema: z.ZodType = z
   .object({
     recipientName: z.string().optional(),
@@ -3705,6 +4328,10 @@ export const marshalCreateRecipientRequestSchema: z.ZodType = z
     region: z.string().optional(),
     metastoreId: z.string().optional(),
     id: z.string().optional(),
+    secureConnectEnablement: z.string().optional(),
+    email: z.string().optional(),
+    allowedAcceptanceTypes: z.array(z.string()).optional(),
+    allowedDataRecipientGlobalMetastoreIds: z.array(z.string()).optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -3727,6 +4354,11 @@ export const marshalCreateRecipientRequestSchema: z.ZodType = z
     region: d.region,
     metastore_id: d.metastoreId,
     id: d.id,
+    secure_connect_enablement: d.secureConnectEnablement,
+    email: d.email,
+    allowed_acceptance_types: d.allowedAcceptanceTypes,
+    allowed_data_recipient_global_metastore_ids:
+      d.allowedDataRecipientGlobalMetastoreIds,
   }));
 
 export const marshalCreateShareRequestSchema: z.ZodType = z
@@ -3822,6 +4454,9 @@ export const marshalDependencyListSchema: z.ZodType = z
   .transform(d => ({
     dependencies: d.dependencies,
   }));
+
+export const marshalEffectiveSecureConnectEnablementSchema: z.ZodType =
+  z.object({});
 
 export const marshalFederationPolicySchema: z.ZodType = z
   .object({
@@ -4024,6 +4659,36 @@ export const marshalIpAccessListSchema: z.ZodType = z
     allowed_ip_addresses: d.allowedIpAddresses,
   }));
 
+export const marshalListAssetGlobalDistributionStatusesRequestSchema: z.ZodType =
+  z
+    .object({
+      shareName: z.string().optional(),
+      cloud: z.string().optional(),
+      region: z.string().optional(),
+      pageSize: z.number().int().optional(),
+      pageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      share_name: d.shareName,
+      cloud: d.cloud,
+      region: d.region,
+      page_size: d.pageSize,
+      page_token: d.pageToken,
+    }));
+
+export const marshalListAssetGlobalDistributionStatusesResponseSchema: z.ZodType =
+  z
+    .object({
+      assetGlobalDistributionStatuses: z
+        .array(z.lazy(() => marshalAssetGlobalDistributionStatusSchema))
+        .optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      asset_global_distribution_statuses: d.assetGlobalDistributionStatuses,
+      next_page_token: d.nextPageToken,
+    }));
+
 export const marshalListFederationPoliciesRequestSchema: z.ZodType = z
   .object({
     recipientName: z.string().optional(),
@@ -4045,6 +4710,38 @@ export const marshalListFederationPoliciesResponseSchema: z.ZodType = z
     policies: d.policies,
     next_page_token: d.nextPageToken,
   }));
+
+export const marshalListProviderShareAssetGlobalDistributionStatusesRequestSchema: z.ZodType =
+  z
+    .object({
+      providerName: z.string().optional(),
+      shareName: z.string().optional(),
+      pageSize: z.number().int().optional(),
+      pageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      provider_name: d.providerName,
+      share_name: d.shareName,
+      page_size: d.pageSize,
+      page_token: d.pageToken,
+    }));
+
+export const marshalListProviderShareAssetGlobalDistributionStatusesResponseSchema: z.ZodType =
+  z
+    .object({
+      assetGlobalDistributionStatuses: z
+        .array(
+          z.lazy(() => marshalProviderShareAssetGlobalDistributionStatusSchema)
+        )
+        .optional(),
+      nextPageToken: z.string().optional(),
+      globalDistributionEnabled: z.boolean().optional(),
+    })
+    .transform(d => ({
+      asset_global_distribution_statuses: d.assetGlobalDistributionStatuses,
+      next_page_token: d.nextPageToken,
+      global_distribution_enabled: d.globalDistributionEnabled,
+    }));
 
 export const marshalListProviderShareAssetsRequestSchema: z.ZodType = z
   .object({
@@ -4145,11 +4842,13 @@ export const marshalListRecipientsRequestSchema: z.ZodType = z
     dataRecipientGlobalMetastoreId: z.string().optional(),
     maxResults: z.number().int().optional(),
     pageToken: z.string().optional(),
+    parentRecipientName: z.string().optional(),
   })
   .transform(d => ({
     data_recipient_global_metastore_id: d.dataRecipientGlobalMetastoreId,
     max_results: d.maxResults,
     page_token: d.pageToken,
+    parent_recipient_name: d.parentRecipientName,
   }));
 
 export const marshalListRecipientsResponseSchema: z.ZodType = z
@@ -4161,6 +4860,32 @@ export const marshalListRecipientsResponseSchema: z.ZodType = z
     recipients: d.recipients,
     next_page_token: d.nextPageToken,
   }));
+
+export const marshalListShareGlobalDistributionRegionsRequestSchema: z.ZodType =
+  z
+    .object({
+      shareName: z.string().optional(),
+      pageSize: z.number().int().optional(),
+      pageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      share_name: d.shareName,
+      page_size: d.pageSize,
+      page_token: d.pageToken,
+    }));
+
+export const marshalListShareGlobalDistributionRegionsResponseSchema: z.ZodType =
+  z
+    .object({
+      shareGlobalDistributionRegions: z
+        .array(z.lazy(() => marshalShareGlobalDistributionRegionSchema))
+        .optional(),
+      nextPageToken: z.string().optional(),
+    })
+    .transform(d => ({
+      share_global_distribution_regions: d.shareGlobalDistributionRegions,
+      next_page_token: d.nextPageToken,
+    }));
 
 export const marshalListSharePermissionsRequestSchema: z.ZodType = z
   .object({
@@ -4305,6 +5030,7 @@ export const marshalProviderInfoSchema: z.ZodType = z
     region: z.string().optional(),
     metastoreId: z.string().optional(),
     dataProviderGlobalMetastoreId: z.string().optional(),
+    effectiveSecureConnectEnablement: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -4321,6 +5047,7 @@ export const marshalProviderInfoSchema: z.ZodType = z
     region: d.region,
     metastore_id: d.metastoreId,
     data_provider_global_metastore_id: d.dataProviderGlobalMetastoreId,
+    effective_secure_connect_enablement: d.effectiveSecureConnectEnablement,
   }));
 
 export const marshalProviderShareSchema: z.ZodType = z
@@ -4330,6 +5057,24 @@ export const marshalProviderShareSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
   }));
+
+export const marshalProviderShareAssetGlobalDistributionStatusSchema: z.ZodType =
+  z
+    .object({
+      sharedAs: z.string().optional(),
+      lastReplicatedTime: z
+        .any()
+        .transform((d: Temporal.Instant) => timestampToWire(d))
+        .optional(),
+      dataObjectType: z.string().optional(),
+      state: z.string().optional(),
+    })
+    .transform(d => ({
+      shared_as: d.sharedAs,
+      last_replicated_time: d.lastReplicatedTime,
+      data_object_type: d.dataObjectType,
+      state: d.state,
+    }));
 
 export const marshalRecipientInfoSchema: z.ZodType = z
   .object({
@@ -4353,6 +5098,10 @@ export const marshalRecipientInfoSchema: z.ZodType = z
     region: z.string().optional(),
     metastoreId: z.string().optional(),
     id: z.string().optional(),
+    secureConnectEnablement: z.string().optional(),
+    email: z.string().optional(),
+    allowedAcceptanceTypes: z.array(z.string()).optional(),
+    allowedDataRecipientGlobalMetastoreIds: z.array(z.string()).optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -4375,6 +5124,11 @@ export const marshalRecipientInfoSchema: z.ZodType = z
     region: d.region,
     metastore_id: d.metastoreId,
     id: d.id,
+    secure_connect_enablement: d.secureConnectEnablement,
+    email: d.email,
+    allowed_acceptance_types: d.allowedAcceptanceTypes,
+    allowed_data_recipient_global_metastore_ids:
+      d.allowedDataRecipientGlobalMetastoreIds,
   }));
 
 export const marshalRecipientProfileSchema: z.ZodType = z
@@ -4407,6 +5161,22 @@ export const marshalRecipientTokenInfoSchema: z.ZodType = z
     expiration_time: d.expirationTime,
     updated_at: d.updatedAt,
     updated_by: d.updatedBy,
+  }));
+
+export const marshalRefreshShareGlobalDistributionRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+  }));
+
+export const marshalRefreshShareGlobalDistributionResponseSchema: z.ZodType = z
+  .object({
+    accepted: z.boolean().optional(),
+  })
+  .transform(d => ({
+    accepted: d.accepted,
   }));
 
 export const marshalRegisteredModelAliasSchema: z.ZodType = z
@@ -4451,6 +5221,8 @@ export const marshalRotateRecipientTokenRequestSchema: z.ZodType = z
     existing_token_expire_in_seconds: d.existingTokenExpireInSeconds,
   }));
 
+export const marshalSecureConnectEnablementSchema: z.ZodType = z.object({});
+
 export const marshalShareSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -4459,6 +5231,16 @@ export const marshalShareSchema: z.ZodType = z
   .transform(d => ({
     name: d.name,
     id: d.id,
+  }));
+
+export const marshalShareGlobalDistributionRegionSchema: z.ZodType = z
+  .object({
+    cloud: z.string().optional(),
+    region: z.string().optional(),
+  })
+  .transform(d => ({
+    cloud: d.cloud,
+    region: d.region,
   }));
 
 export const marshalShareInfoSchema: z.ZodType = z
@@ -4668,6 +5450,10 @@ export const marshalUpdateRecipientRequestSchema: z.ZodType = z
     region: z.string().optional(),
     metastoreId: z.string().optional(),
     id: z.string().optional(),
+    secureConnectEnablement: z.string().optional(),
+    email: z.string().optional(),
+    allowedAcceptanceTypes: z.array(z.string()).optional(),
+    allowedDataRecipientGlobalMetastoreIds: z.array(z.string()).optional(),
   })
   .transform(d => ({
     name_arg: d.nameArg,
@@ -4692,6 +5478,11 @@ export const marshalUpdateRecipientRequestSchema: z.ZodType = z
     region: d.region,
     metastore_id: d.metastoreId,
     id: d.id,
+    secure_connect_enablement: d.secureConnectEnablement,
+    email: d.email,
+    allowed_acceptance_types: d.allowedAcceptanceTypes,
+    allowed_data_recipient_global_metastore_ids:
+      d.allowedDataRecipientGlobalMetastoreIds,
   }));
 
 export const marshalUpdateSharePermissionsRequestSchema: z.ZodType = z
@@ -4785,8 +5576,20 @@ export const marshalVolumeSchema: z.ZodType = z
   }));
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n
@@ -4798,6 +5601,19 @@ function timestampToWire(t: Temporal.Instant): string {
             : 9,
   });
 }
+
+/** Converts AssetGlobalDistributionStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AssetGlobalDistributionStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AssetGlobalDistributionStatus): string =>
+    jsonBigint.stringify(
+      marshalAssetGlobalDistributionStatusSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AssetGlobalDistributionStatus =>
+    unmarshalAssetGlobalDistributionStatusSchema.parse(parseJson(json)),
+};
 
 /** Converts CreateFederationPolicyRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
@@ -4944,6 +5760,19 @@ export const DependencyList = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): DependencyList =>
     unmarshalDependencyListSchema.parse(parseJson(json)),
+};
+
+/** Converts EffectiveSecureConnectEnablement messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EffectiveSecureConnectEnablement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EffectiveSecureConnectEnablement): string =>
+    jsonBigint.stringify(
+      marshalEffectiveSecureConnectEnablementSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EffectiveSecureConnectEnablement =>
+    unmarshalEffectiveSecureConnectEnablementSchema.parse(parseJson(json)),
 };
 
 /** Converts FederationPolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -5110,6 +5939,36 @@ export const IpAccessList = {
     unmarshalIpAccessListSchema.parse(parseJson(json)),
 };
 
+/** Converts ListAssetGlobalDistributionStatusesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAssetGlobalDistributionStatusesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAssetGlobalDistributionStatusesRequest): string =>
+    jsonBigint.stringify(
+      marshalListAssetGlobalDistributionStatusesRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAssetGlobalDistributionStatusesRequest =>
+    unmarshalListAssetGlobalDistributionStatusesRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListAssetGlobalDistributionStatusesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListAssetGlobalDistributionStatusesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListAssetGlobalDistributionStatusesResponse): string =>
+    jsonBigint.stringify(
+      marshalListAssetGlobalDistributionStatusesResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListAssetGlobalDistributionStatusesResponse =>
+    unmarshalListAssetGlobalDistributionStatusesResponseSchema.parse(
+      parseJson(json)
+    ),
+};
+
 /** Converts ListFederationPoliciesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const ListFederationPoliciesRequest = {
@@ -5134,6 +5993,48 @@ export const ListFederationPoliciesResponse = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ListFederationPoliciesResponse =>
     unmarshalListFederationPoliciesResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListProviderShareAssetGlobalDistributionStatusesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderShareAssetGlobalDistributionStatusesRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ListProviderShareAssetGlobalDistributionStatusesRequest
+  ): string =>
+    jsonBigint.stringify(
+      marshalListProviderShareAssetGlobalDistributionStatusesRequestSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ListProviderShareAssetGlobalDistributionStatusesRequest =>
+    unmarshalListProviderShareAssetGlobalDistributionStatusesRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListProviderShareAssetGlobalDistributionStatusesResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListProviderShareAssetGlobalDistributionStatusesResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: ListProviderShareAssetGlobalDistributionStatusesResponse
+  ): string =>
+    jsonBigint.stringify(
+      marshalListProviderShareAssetGlobalDistributionStatusesResponseSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): ListProviderShareAssetGlobalDistributionStatusesResponse =>
+    unmarshalListProviderShareAssetGlobalDistributionStatusesResponseSchema.parse(
+      parseJson(json)
+    ),
 };
 
 /** Converts ListProviderShareAssetsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -5241,6 +6142,36 @@ export const ListRecipientsResponse = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ListRecipientsResponse =>
     unmarshalListRecipientsResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts ListShareGlobalDistributionRegionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListShareGlobalDistributionRegionsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListShareGlobalDistributionRegionsRequest): string =>
+    jsonBigint.stringify(
+      marshalListShareGlobalDistributionRegionsRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListShareGlobalDistributionRegionsRequest =>
+    unmarshalListShareGlobalDistributionRegionsRequestSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts ListShareGlobalDistributionRegionsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListShareGlobalDistributionRegionsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListShareGlobalDistributionRegionsResponse): string =>
+    jsonBigint.stringify(
+      marshalListShareGlobalDistributionRegionsResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListShareGlobalDistributionRegionsResponse =>
+    unmarshalListShareGlobalDistributionRegionsResponseSchema.parse(
+      parseJson(json)
+    ),
 };
 
 /** Converts ListSharePermissionsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -5396,6 +6327,21 @@ export const ProviderShare = {
     unmarshalProviderShareSchema.parse(parseJson(json)),
 };
 
+/** Converts ProviderShareAssetGlobalDistributionStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ProviderShareAssetGlobalDistributionStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ProviderShareAssetGlobalDistributionStatus): string =>
+    jsonBigint.stringify(
+      marshalProviderShareAssetGlobalDistributionStatusSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ProviderShareAssetGlobalDistributionStatus =>
+    unmarshalProviderShareAssetGlobalDistributionStatusSchema.parse(
+      parseJson(json)
+    ),
+};
+
 /** Converts RecipientInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const RecipientInfo = {
@@ -5427,6 +6373,34 @@ export const RecipientTokenInfo = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): RecipientTokenInfo =>
     unmarshalRecipientTokenInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts RefreshShareGlobalDistributionRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RefreshShareGlobalDistributionRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RefreshShareGlobalDistributionRequest): string =>
+    jsonBigint.stringify(
+      marshalRefreshShareGlobalDistributionRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RefreshShareGlobalDistributionRequest =>
+    unmarshalRefreshShareGlobalDistributionRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RefreshShareGlobalDistributionResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RefreshShareGlobalDistributionResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RefreshShareGlobalDistributionResponse): string =>
+    jsonBigint.stringify(
+      marshalRefreshShareGlobalDistributionResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RefreshShareGlobalDistributionResponse =>
+    unmarshalRefreshShareGlobalDistributionResponseSchema.parse(
+      parseJson(json)
+    ),
 };
 
 /** Converts RegisteredModelAlias messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -5475,6 +6449,17 @@ export const RotateRecipientTokenRequest = {
     unmarshalRotateRecipientTokenRequestSchema.parse(parseJson(json)),
 };
 
+/** Converts SecureConnectEnablement messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const SecureConnectEnablement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: SecureConnectEnablement): string =>
+    jsonBigint.stringify(marshalSecureConnectEnablementSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): SecureConnectEnablement =>
+    unmarshalSecureConnectEnablementSchema.parse(parseJson(json)),
+};
+
 /** Converts Share messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const Share = {
@@ -5484,6 +6469,19 @@ export const Share = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): Share =>
     unmarshalShareSchema.parse(parseJson(json)),
+};
+
+/** Converts ShareGlobalDistributionRegion messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ShareGlobalDistributionRegion = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ShareGlobalDistributionRegion): string =>
+    jsonBigint.stringify(
+      marshalShareGlobalDistributionRegionSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ShareGlobalDistributionRegion =>
+    unmarshalShareGlobalDistributionRegionSchema.parse(parseJson(json)),
 };
 
 /** Converts ShareInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

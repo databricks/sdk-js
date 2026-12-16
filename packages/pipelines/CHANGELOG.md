@@ -1,5 +1,16 @@
 # Version changelog
 
+## Release v0.61.0 (2026-12-16)
+
+### Breaking Changes
+* Throw a `ClientOptionsError` when a client is created with `host`, `accountId`, or `workspaceId` set to `''`. Before, an empty `workspaceId` sent no `X-Databricks-Workspace-Id`, an empty `accountId` was kept, and an empty `host` failed the first call. An empty environment variable, such as `DATABRICKS_WORKSPACE_ID=`, is still unset.
+
+### API Changes
+* Add `listGraphElements` method for `v2.PipelinesClient`.
+* Add `adobeAnalyticsOptions` field for `v2.ConnectorOptions`.
+* Add `repairRequests` field for `v2.StartUpdateRequest`.
+* Add `IngestionSourceType.ADOBE_ANALYTICS` enum value for `v2.IngestionSourceType`.
+
 ## Release v0.60.2 (2026-12-09)
 
 ## Release v0.60.1 (2026-12-07)

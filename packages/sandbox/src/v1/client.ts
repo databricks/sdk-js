@@ -98,7 +98,10 @@ export class SandboxClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -285,7 +288,10 @@ export class SandboxClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/${encodePathVariable(req.name)}/start`;
-    const body = marshalRequest(req, marshalStartSandboxRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalStartSandboxRequestSchema
+    );
     let resp: Sandbox | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -321,7 +327,10 @@ export class SandboxClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/${encodePathVariable(req.name)}/stop`;
-    const body = marshalRequest(req, marshalStopSandboxRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalStopSandboxRequestSchema
+    );
     let resp: Sandbox | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -403,7 +412,10 @@ export class SandboxClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/directories:make`;
-    const body = marshalRequest(req, marshalCreateDirectoryRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalCreateDirectoryRequestSchema
+    );
     let resp: CreateDirectoryResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -438,7 +450,10 @@ export class SandboxClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/paths:remove`;
-    const body = marshalRequest(req, marshalDeletePathRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalDeletePathRequestSchema
+    );
     let resp: DeletePathResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -572,7 +587,10 @@ export class SandboxClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sandbox-files/${encodePathVariable(req.parent)}/paths:rename`;
-    const body = marshalRequest(req, marshalRenamePathRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalRenamePathRequestSchema
+    );
     let resp: RenamePathResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -738,7 +756,10 @@ export class SandboxClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/sandbox-exec/${encodePathVariable(req.name)}/exec-sync`;
-    const body = marshalRequest(req, marshalExecuteCommandSyncRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalExecuteCommandSyncRequestSchema
+    );
     let resp: ExecuteCommandSyncResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

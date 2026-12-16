@@ -70,7 +70,10 @@ export class ComputeMigrationsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -95,7 +98,7 @@ export class ComputeMigrationsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/approveExecution`;
     const body = marshalRequest(
-      req,
+      {...req, migrationId: undefined},
       marshalApproveMigrationExecutionRequestSchema
     );
     let resp: Migration | undefined;
@@ -142,7 +145,7 @@ export class ComputeMigrationsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/approveTranslation`;
     const body = marshalRequest(
-      req,
+      {...req, migrationId: undefined},
       marshalApproveMigrationTranslationRequestSchema
     );
     let resp: Migration | undefined;
@@ -186,7 +189,10 @@ export class ComputeMigrationsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/cancel`;
-    const body = marshalRequest(req, marshalCancelMigrationRequestSchema);
+    const body = marshalRequest(
+      {...req, migrationId: undefined},
+      marshalCancelMigrationRequestSchema
+    );
     let resp: Migration | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -441,7 +447,7 @@ export class ComputeMigrationsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/rejectExecution`;
     const body = marshalRequest(
-      req,
+      {...req, migrationId: undefined},
       marshalRejectMigrationExecutionRequestSchema
     );
     let resp: Migration | undefined;
@@ -486,7 +492,7 @@ export class ComputeMigrationsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/compute-migrations/v1/migrations/${encodePathVariable(req.migrationId)}/rejectTranslation`;
     const body = marshalRequest(
-      req,
+      {...req, migrationId: undefined},
       marshalRejectMigrationTranslationRequestSchema
     );
     let resp: Migration | undefined;

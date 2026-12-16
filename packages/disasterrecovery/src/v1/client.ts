@@ -31,16 +31,20 @@ import type {
   ListFailoverGroupsResponse,
   ListStableUrlsRequest,
   ListStableUrlsResponse,
+  RefreshAssetReplicationConfigRequest,
+  RefreshAssetReplicationConfigResponse,
   StableUrl,
   UpdateFailoverGroupRequest,
 } from './model';
 import {
   marshalFailoverFailoverGroupRequestSchema,
   marshalFailoverGroupSchema,
+  marshalRefreshAssetReplicationConfigRequestSchema,
   marshalStableUrlSchema,
   unmarshalFailoverGroupSchema,
   unmarshalListFailoverGroupsResponseSchema,
   unmarshalListStableUrlsResponseSchema,
+  unmarshalRefreshAssetReplicationConfigResponseSchema,
   unmarshalStableUrlSchema,
 } from './model';
 
@@ -71,7 +75,10 @@ export class DisasterRecoveryClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -271,7 +278,10 @@ export class DisasterRecoveryClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/disaster-recovery/v1/${encodePathVariable(req.name)}/failover`;
-    const body = marshalRequest(req, marshalFailoverFailoverGroupRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalFailoverFailoverGroupRequestSchema
+    );
     let resp: FailoverGroup | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -475,6 +485,48 @@ export class DisasterRecoveryClient {
       }
       pageReq.pageToken = resp.nextPageToken;
     }
+  }
+
+  /**
+   * Adds the asset types that new failover groups get by default and this one doesn't have yet.
+   * Types it already has are kept, and opt-in types such as pipelines are not added. New types are
+   * copied to the secondary before the group can fail over again. The group must be ACTIVE.
+   */
+  async refreshAssetReplicationConfig(
+    req: RefreshAssetReplicationConfigRequest,
+    options?: CallOptions
+  ): Promise<RefreshAssetReplicationConfigResponse> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/disaster-recovery/v1/${encodePathVariable(req.name)}/refreshAssetReplicationConfig`;
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalRefreshAssetReplicationConfigRequestSchema
+    );
+    let resp: RefreshAssetReplicationConfigResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/json'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('POST', url, headers, callSignal, body);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(
+        respBody,
+        unmarshalRefreshAssetReplicationConfigResponseSchema
+      );
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
   }
 
   /**

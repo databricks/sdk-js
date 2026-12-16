@@ -118,7 +118,7 @@ export interface DeleteModelVersionResponse {}
 export interface DeleteRegisteredModelAliasRequest {
   /** The three-level (fully qualified) name of the registered model */
   fullNameArg?: string | undefined;
-  /** The name of the alias */
+  /** The name of the alias, at most 255 characters. Names in the form v followed by a number are reserved. */
   aliasArg?: string | undefined;
 }
 
@@ -378,9 +378,9 @@ export interface RegisteredModelInfo {
 export interface SetRegisteredModelAliasRequest {
   /** The three-level (fully qualified) name of the registered model */
   fullNameArg?: string | undefined;
-  /** The name of the alias */
+  /** The name of the alias, at most 255 characters. Names in the form v followed by a number are reserved. */
   aliasArg?: string | undefined;
-  /** The version number of the model version to which the alias points */
+  /** The version number of the model version that the alias points to. It must be at least 1. */
   versionNum?: bigint | undefined;
 }
 

@@ -355,6 +355,23 @@ export interface LocationMappingEntry {
   uri?: string | undefined;
 }
 
+/** Request to add the default asset types that a failover group doesn't have yet. */
+export interface RefreshAssetReplicationConfigRequest {
+  /**
+   * The fully qualified resource name of the failover group to refresh.
+   * Format: accounts/{account_id}/failover-groups/{failover_group_id}.
+   */
+  name?: string | undefined;
+  /** When true, checks the request without applying the change. */
+  validateOnly?: boolean | undefined;
+}
+
+/** The result of RefreshAssetReplicationConfig. */
+export interface RefreshAssetReplicationConfigResponse {
+  /** The failover group after the call. With validate_only, the group as it is now. */
+  failoverGroup?: FailoverGroup | undefined;
+}
+
 /**
  * A stable URL provides a failover-aware endpoint for accessing a workspace.
  * Its lifecycle is independent of any failover group.
@@ -817,6 +834,35 @@ export const unmarshalLocationMappingEntrySchema: z.ZodType<LocationMappingEntry
       uri: d.uri,
     }));
 
+export const unmarshalRefreshAssetReplicationConfigRequestSchema: z.ZodType<RefreshAssetReplicationConfigRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      validate_only: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      validateOnly: d.validate_only,
+    }));
+
+export const unmarshalRefreshAssetReplicationConfigResponseSchema: z.ZodType<RefreshAssetReplicationConfigResponse> =
+  z
+    .object({
+      failover_group: z
+        .lazy(() => unmarshalFailoverGroupSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      failoverGroup: d.failover_group,
+    }));
+
 export const unmarshalStableUrlSchema: z.ZodType<StableUrl> = z
   .object({
     name: z
@@ -1134,6 +1180,24 @@ export const marshalLocationMappingEntrySchema: z.ZodType = z
     uri: d.uri,
   }));
 
+export const marshalRefreshAssetReplicationConfigRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    validateOnly: z.boolean().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    validate_only: d.validateOnly,
+  }));
+
+export const marshalRefreshAssetReplicationConfigResponseSchema: z.ZodType = z
+  .object({
+    failoverGroup: z.lazy(() => marshalFailoverGroupSchema).optional(),
+  })
+  .transform(d => ({
+    failover_group: d.failoverGroup,
+  }));
+
 export const marshalStableUrlSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1273,8 +1337,20 @@ function fieldMaskFromWire<T>(
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n
@@ -1460,6 +1536,32 @@ export const LocationMappingEntry = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): LocationMappingEntry =>
     unmarshalLocationMappingEntrySchema.parse(parseJson(json)),
+};
+
+/** Converts RefreshAssetReplicationConfigRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RefreshAssetReplicationConfigRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RefreshAssetReplicationConfigRequest): string =>
+    jsonBigint.stringify(
+      marshalRefreshAssetReplicationConfigRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RefreshAssetReplicationConfigRequest =>
+    unmarshalRefreshAssetReplicationConfigRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts RefreshAssetReplicationConfigResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RefreshAssetReplicationConfigResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RefreshAssetReplicationConfigResponse): string =>
+    jsonBigint.stringify(
+      marshalRefreshAssetReplicationConfigResponseSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RefreshAssetReplicationConfigResponse =>
+    unmarshalRefreshAssetReplicationConfigResponseSchema.parse(parseJson(json)),
 };
 
 /** Converts StableUrl messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

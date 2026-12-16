@@ -183,7 +183,10 @@ export class NetworkingClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -214,7 +217,7 @@ export class NetworkingClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined},
       marshalCreateAccountIpAccessListRequestSchema
     );
     let resp: CreateAccountIpAccessListResponse | undefined;
@@ -354,7 +357,7 @@ export class NetworkingClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, listId: undefined},
       marshalReplaceAccountIpAccessListRequestSchema
     );
     let resp: ReplaceAccountIpAccessListResponse | undefined;
@@ -407,7 +410,7 @@ export class NetworkingClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/ip-access-lists/${encodePathVariable(req.listId)}`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, listId: undefined},
       marshalUpdateAccountIpAccessListRequestSchema
     );
     let resp: UpdateAccountIpAccessListResponse | undefined;
@@ -739,7 +742,10 @@ export class NetworkingClient {
   ): Promise<ReplaceIpAccessListResponse> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ip-access-lists/${encodePathVariable(req.listId ?? '')}`;
-    const body = marshalRequest(req, marshalReplaceIpAccessListRequestSchema);
+    const body = marshalRequest(
+      {...req, listId: undefined},
+      marshalReplaceIpAccessListRequestSchema
+    );
     let resp: ReplaceIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -788,7 +794,10 @@ export class NetworkingClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ip-access-lists/${encodePathVariable(req.listId)}`;
-    const body = marshalRequest(req, marshalUpdateIpAccessListRequestSchema);
+    const body = marshalRequest(
+      {...req, listId: undefined},
+      marshalUpdateIpAccessListRequestSchema
+    );
     let resp: UpdateIpAccessListResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1668,7 +1677,10 @@ export class NetworkingClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/networks`;
-    const body = marshalRequest(req, marshalCreateNetworkRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined},
+      marshalCreateNetworkRequestSchema
+    );
     let resp: Network | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1703,7 +1715,7 @@ export class NetworkingClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/private-access-settings`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined},
       marshalCreatePrivateAccessSettingsRequestSchema
     );
     let resp: PrivateAccessSettings | undefined;
@@ -1746,7 +1758,10 @@ export class NetworkingClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/vpc-endpoints`;
-    const body = marshalRequest(req, marshalCreateVpcEndpointRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined},
+      marshalCreateVpcEndpointRequestSchema
+    );
     let resp: VpcEndpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

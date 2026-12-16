@@ -125,7 +125,10 @@ export class CredentialsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -151,7 +154,7 @@ export class CredentialsClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/storage-credentials`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, metastoreId: undefined},
       marshalAccountsCreateStorageCredentialRequestSchema
     );
     let resp: AccountsCreateStorageCredentialResponse | undefined;
@@ -313,7 +316,12 @@ export class CredentialsClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}/storage-credentials/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        accountId: undefined,
+        metastoreId: undefined,
+        nameArg: undefined,
+      },
       marshalAccountsUpdateStorageCredentialRequestSchema
     );
     let resp: AccountsUpdateStorageCredentialResponse | undefined;
@@ -870,7 +878,10 @@ export class CredentialsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/credentials/${encodePathVariable(req.nameArg)}`;
-    const body = marshalRequest(req, marshalUpdateCredentialRequestSchema);
+    const body = marshalRequest(
+      {...req, nameArg: undefined},
+      marshalUpdateCredentialRequestSchema
+    );
     let resp: StorageCredentialInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -908,7 +919,7 @@ export class CredentialsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/storage-credentials/${encodePathVariable(req.nameArg)}`;
     const body = marshalRequest(
-      req,
+      {...req, nameArg: undefined},
       marshalUpdateStorageCredentialRequestSchema
     );
     let resp: StorageCredentialInfo | undefined;
@@ -1029,7 +1040,10 @@ export class CredentialsClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/credentials`;
-    const body = marshalRequest(req, marshalCreateCredentialsRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined},
+      marshalCreateCredentialsRequestSchema
+    );
     let resp: Credentials | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

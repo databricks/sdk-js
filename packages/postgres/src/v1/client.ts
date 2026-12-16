@@ -129,6 +129,7 @@ import type {
   UpdateProjectRequest,
   UpdateRoleRequest,
   UpdateSnapshotScheduleRequest,
+  UpdateSyncedTableRequest,
 } from './model';
 import {
   marshalAcknowledgeAssessmentWarningsRequestSchema,
@@ -223,7 +224,10 @@ export class PostgresClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -239,7 +243,7 @@ export class PostgresClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/acknowledgeWarnings`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalAcknowledgeAssessmentWarningsRequestSchema
     );
     let resp: Operation | undefined;
@@ -287,7 +291,10 @@ export class PostgresClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/assess`;
-    const body = marshalRequest(req, marshalAssessMigrationRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalAssessMigrationRequestSchema
+    );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2747,7 +2754,10 @@ export class PostgresClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/password`;
-    const body = marshalRequest(req, marshalRevealRolePasswordRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalRevealRolePasswordRequestSchema
+    );
     let resp: RevealRolePasswordResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2783,7 +2793,10 @@ export class PostgresClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/start`;
-    const body = marshalRequest(req, marshalStartMigrationRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalStartMigrationRequestSchema
+    );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2833,7 +2846,10 @@ export class PostgresClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/undelete`;
-    const body = marshalRequest(req, marshalUndeleteBranchRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalUndeleteBranchRequestSchema
+    );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2879,7 +2895,10 @@ export class PostgresClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/undelete`;
-    const body = marshalRequest(req, marshalUndeleteMigrationRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalUndeleteMigrationRequestSchema
+    );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2929,7 +2948,10 @@ export class PostgresClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/postgres/${encodePathVariable(req.name)}/undelete`;
-    const body = marshalRequest(req, marshalUndeleteProjectRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalUndeleteProjectRequestSchema
+    );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -3469,6 +3491,65 @@ export class PostgresClient {
       throw new Error('invalid operation response: missing operation name');
     }
     return new UpdateSnapshotScheduleOperation(op, (req, options) =>
+      this.getOperation(req, options)
+    );
+  }
+
+  /** Update a Synced Table. */
+  private async updateSyncedTableBase(
+    req: UpdateSyncedTableRequest,
+    options?: CallOptions
+  ): Promise<Operation> {
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/postgres/${encodePathVariable(req.syncedTable?.name ?? '')}`;
+    const params = new URLSearchParams();
+    if (req.updateMask !== undefined) {
+      params.append('update_mask', req.updateMask.toString());
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
+    const body =
+      req.syncedTable === undefined
+        ? 'null'
+        : marshalRequest(req.syncedTable, marshalSyncedTableSchema);
+    let resp: Operation | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/json'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest(
+        'PATCH',
+        fullUrl,
+        headers,
+        callSignal,
+        body
+      );
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalOperationSchema);
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  /** Update a Synced Table. */
+  async updateSyncedTable(
+    req: UpdateSyncedTableRequest,
+    options?: CallOptions
+  ): Promise<UpdateSyncedTableOperation> {
+    const op = await this.updateSyncedTableBase(req, options);
+    if (op.name === undefined || op.name === '') {
+      throw new Error('invalid operation response: missing operation name');
+    }
+    return new UpdateSyncedTableOperation(op, (req, options) =>
       this.getOperation(req, options)
     );
   }
@@ -6668,6 +6749,101 @@ export class UpdateSnapshotScheduleOperation {
 
       result = z
         .lazy(() => unmarshalSnapshotScheduleSchema)
+        .parse(op.result.response);
+    };
+
+    await executeWait(call, options);
+    if (result === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return result;
+  }
+
+  /** Checks whether the operation has completed */
+  async done(options?: CallOptions): Promise<boolean> {
+    const op = await this.getOperation({name: this.operation.name}, options);
+    if (op.name === undefined || op.name === '') {
+      throw new Error('invalid operation response: missing operation name');
+    }
+    this.operation = op;
+    if (op.done === undefined) {
+      throw new Error('invalid operation response: missing done field');
+    }
+    return op.done;
+  }
+}
+
+export class UpdateSyncedTableOperation {
+  constructor(
+    private operation: Operation,
+    private readonly getOperation: (
+      req: GetOperationRequest,
+      options?: CallOptions
+    ) => Promise<Operation>
+  ) {}
+
+  /** Returns the server-assigned name of the long-running operation. */
+  name(): Promise<string | undefined> {
+    return Promise.resolve(this.operation.name);
+  }
+
+  /** Returns metadata associated with the long-running operation. */
+  metadata(): Promise<SyncedTableOperationMetadata | undefined> {
+    if (this.operation.metadata === undefined) {
+      return Promise.resolve(undefined);
+    }
+    return Promise.resolve(
+      z
+        .lazy(() => unmarshalSyncedTableOperationMetadataSchema)
+        .parse(this.operation.metadata)
+    );
+  }
+
+  /**
+   * Polls the operation until it completes.
+   *
+   * Throws if the operation failed.
+   */
+  async wait(options?: LroOptions): Promise<SyncedTable> {
+    let result: SyncedTable | undefined;
+
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const op = await this.getOperation(
+        {
+          name: this.operation.name,
+        },
+        callSignal !== undefined ? {signal: callSignal} : undefined
+      );
+      if (op.name === undefined || op.name === '') {
+        throw new Error('invalid operation response: missing operation name');
+      }
+      this.operation = op;
+      if (op.done === undefined) {
+        throw new Error('invalid operation response: missing done field');
+      }
+      if (!op.done) {
+        throw new StillRunningError();
+      }
+
+      if (op.result?.$case === 'error') {
+        const err = op.result.error;
+        const msg =
+          err.message !== undefined && err.message !== ''
+            ? err.message
+            : 'unknown error';
+        const errorMsg =
+          err.errorCode !== undefined ? `[${err.errorCode}] ${msg}` : msg;
+        throw new Error(`operation failed: ${errorMsg}`, {
+          cause: err,
+        });
+      }
+
+      if (op.result?.$case !== 'response') {
+        throw new Error('operation completed without a response');
+      }
+
+      result = z
+        .lazy(() => unmarshalSyncedTableSchema)
         .parse(op.result.response);
     };
 

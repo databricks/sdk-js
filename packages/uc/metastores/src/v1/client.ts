@@ -116,7 +116,10 @@ export class MetastoresClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -132,7 +135,7 @@ export class MetastoresClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined},
       marshalAccountsCreateMetastoreRequestSchema
     );
     let resp: AccountsCreateMetastoreResponse | undefined;
@@ -170,7 +173,12 @@ export class MetastoresClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        accountId: undefined,
+        workspaceId: undefined,
+        metastoreId: undefined,
+      },
       marshalAccountsCreateMetastoreAssignmentRequestSchema
     );
     let resp: AccountsCreateMetastoreAssignmentResponse | undefined;
@@ -421,7 +429,7 @@ export class MetastoresClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, metastoreId: undefined},
       marshalAccountsUpdateMetastoreRequestSchema
     );
     let resp: AccountsUpdateMetastoreResponse | undefined;
@@ -459,7 +467,12 @@ export class MetastoresClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/workspaces/${String(req.workspaceId ?? '')}/metastores/${encodePathVariable(req.metastoreId)}`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        accountId: undefined,
+        workspaceId: undefined,
+        metastoreId: undefined,
+      },
       marshalAccountsUpdateMetastoreAssignmentRequestSchema
     );
     let resp: AccountsUpdateMetastoreAssignmentResponse | undefined;
@@ -532,7 +545,7 @@ export class MetastoresClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId)}/metastore`;
     const body = marshalRequest(
-      req,
+      {...req, workspaceId: undefined},
       marshalCreateMetastoreAssignmentRequestSchema
     );
     let resp: CreateMetastoreAssignmentResponse | undefined;
@@ -597,7 +610,10 @@ export class MetastoresClient {
     return resp;
   }
 
-  /** Deletes a metastore assignment. The caller must be an account administrator. */
+  /**
+   * Deletes a metastore assignment, which unassigns the workspace from its metastore. The metastore itself is not deleted.
+   * The caller must be an account administrator.
+   */
   async deleteMetastoreAssignment(
     req: DeleteMetastoreAssignmentRequest,
     options?: CallOptions
@@ -638,7 +654,10 @@ export class MetastoresClient {
     return resp;
   }
 
-  /** Gets the metastore assignment for the workspace being accessed. */
+  /**
+   * Gets the metastore assignment for the workspace being accessed. The response contains the workspace ID and
+   * the ID of the assigned metastore.
+   */
   async getCurrentMetastoreAssignment(
     _req: GetCurrentMetastoreAssignmentRequest,
     options?: CallOptions
@@ -841,7 +860,10 @@ export class MetastoresClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/metastores/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalUpdateMetastoreRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateMetastoreRequestSchema
+    );
     let resp: MetastoreInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -866,6 +888,7 @@ export class MetastoresClient {
   /**
    * Updates a metastore assignment. This operation can be used to update __metastore_id__ or __default_catalog_name__
    * for a specified Workspace, if the Workspace is already assigned a metastore.
+   * Fields that you omit keep their current values.
    * The caller must be an account admin to update __metastore_id__; otherwise, the caller can be a Workspace admin.
    */
   async updateMetastoreAssignment(
@@ -878,7 +901,7 @@ export class MetastoresClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/workspaces/${String(req.workspaceId)}/metastore`;
     const body = marshalRequest(
-      req,
+      {...req, workspaceId: undefined},
       marshalUpdateMetastoreAssignmentRequestSchema
     );
     let resp: UpdateMetastoreAssignmentResponse | undefined;

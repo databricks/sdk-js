@@ -3611,6 +3611,13 @@ export interface UpdateSnapshotScheduleRequest {
   updateMask?: FieldMask<SnapshotSchedule> | undefined;
 }
 
+/** Update a Synced Table. */
+export interface UpdateSyncedTableRequest {
+  syncedTable?: SyncedTable | undefined;
+  /** The list of fields to update. Updatable paths include spec.accelerated_sync and *. */
+  updateMask?: FieldMask<SyncedTable> | undefined;
+}
+
 /** Take a snapshot once per week, on the configured day at the configured hour. */
 export interface WeeklySchedule {
   /** The day of the week on which to take the snapshot. */
@@ -7285,6 +7292,26 @@ export const unmarshalUpdateSnapshotScheduleRequestSchema: z.ZodType<UpdateSnaps
       updateMask: d.update_mask,
     }));
 
+export const unmarshalUpdateSyncedTableRequestSchema: z.ZodType<UpdateSyncedTableRequest> =
+  z
+    .object({
+      synced_table: z
+        .lazy(() => unmarshalSyncedTableSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_mask: z
+        .string()
+        .transform(s =>
+          fieldMaskFromWire<SyncedTable>(s, syncedTableFieldMaskSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      syncedTable: d.synced_table,
+      updateMask: d.update_mask,
+    }));
+
 export const unmarshalWeeklyScheduleSchema: z.ZodType<WeeklySchedule> = z
   .object({
     day_of_week: z
@@ -9473,6 +9500,19 @@ export const marshalUpdateSnapshotScheduleRequestSchema: z.ZodType = z
     update_mask: d.updateMask,
   }));
 
+export const marshalUpdateSyncedTableRequestSchema: z.ZodType = z
+  .object({
+    syncedTable: z.lazy(() => marshalSyncedTableSchema).optional(),
+    updateMask: z
+      .any()
+      .transform((m: FieldMask) => m.toString())
+      .optional(),
+  })
+  .transform(d => ({
+    synced_table: d.syncedTable,
+    update_mask: d.updateMask,
+  }));
+
 export const marshalWeeklyScheduleSchema: z.ZodType = z
   .object({
     dayOfWeek: z.string().optional(),
@@ -9600,6 +9640,11 @@ const database_DatabaseStatusFieldMaskSchema: FieldMaskSchema = {
   role: {wire: 'role'},
 };
 
+const deltaTableSyncInfoFieldMaskSchema: FieldMaskSchema = {
+  deltaCommitTime: {wire: 'delta_commit_time'},
+  deltaCommitVersion: {wire: 'delta_commit_version'},
+};
+
 const endpointFieldMaskSchema: FieldMaskSchema = {
   createTime: {wire: 'create_time'},
   endpointId: {wire: 'endpoint_id'},
@@ -9697,6 +9742,13 @@ export function migrationFieldMask(...paths: string[]): FieldMask<Migration> {
 const migrationErrorFieldMaskSchema: FieldMaskSchema = {
   code: {wire: 'code'},
   message: {wire: 'message'},
+};
+
+const newPipelineSpecFieldMaskSchema: FieldMaskSchema = {
+  budgetPolicyId: {wire: 'budget_policy_id'},
+  pipelineChannel: {wire: 'pipeline_channel'},
+  storageCatalog: {wire: 'storage_catalog'},
+  storageSchema: {wire: 'storage_schema'},
 };
 
 const projectFieldMaskSchema: FieldMaskSchema = {
@@ -9825,6 +9877,85 @@ export function snapshotScheduleFieldMask(
   );
 }
 
+const syncedTableFieldMaskSchema: FieldMaskSchema = {
+  createTime: {wire: 'create_time'},
+  name: {wire: 'name'},
+  spec: {
+    wire: 'spec',
+    children: () => syncedTable_SyncedTableSpecFieldMaskSchema,
+  },
+  status: {
+    wire: 'status',
+    children: () => syncedTable_SyncedTableStatusFieldMaskSchema,
+  },
+  syncedTableId: {wire: 'synced_table_id'},
+  uid: {wire: 'uid'},
+};
+
+export function syncedTableFieldMask(
+  ...paths: string[]
+): FieldMask<SyncedTable> {
+  return FieldMask.build<SyncedTable>(paths, syncedTableFieldMaskSchema);
+}
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const syncedTable_SyncedTableSpecFieldMaskSchema: FieldMaskSchema = {
+  acceleratedSync: {wire: 'accelerated_sync'},
+  branch: {wire: 'branch'},
+  createDatabaseObjectsIfMissing: {wire: 'create_database_objects_if_missing'},
+  existingPipelineId: {wire: 'existing_pipeline_id'},
+  extraColumns: {wire: 'extra_columns'},
+  newPipelineSpec: {
+    wire: 'new_pipeline_spec',
+    children: () => newPipelineSpecFieldMaskSchema,
+  },
+  postgresDatabase: {wire: 'postgres_database'},
+  primaryKeyColumns: {wire: 'primary_key_columns'},
+  schedulingPolicy: {wire: 'scheduling_policy'},
+  sourceTableFullName: {wire: 'source_table_full_name'},
+  timeseriesKey: {wire: 'timeseries_key'},
+  typeOverrides: {wire: 'type_overrides'},
+};
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+const syncedTable_SyncedTableStatusFieldMaskSchema: FieldMaskSchema = {
+  detailedState: {wire: 'detailed_state'},
+  lastProcessedCommitVersion: {wire: 'last_processed_commit_version'},
+  lastSync: {
+    wire: 'last_sync',
+    children: () => syncedTablePositionFieldMaskSchema,
+  },
+  lastSyncTime: {wire: 'last_sync_time'},
+  message: {wire: 'message'},
+  ongoingSyncProgress: {
+    wire: 'ongoing_sync_progress',
+    children: () => syncedTablePipelineProgressFieldMaskSchema,
+  },
+  pipelineId: {wire: 'pipeline_id'},
+  project: {wire: 'project'},
+  provisioningPhase: {wire: 'provisioning_phase'},
+  unityCatalogProvisioningState: {wire: 'unity_catalog_provisioning_state'},
+};
+
+const syncedTablePipelineProgressFieldMaskSchema: FieldMaskSchema = {
+  estimatedCompletionTimeSeconds: {wire: 'estimated_completion_time_seconds'},
+  latestVersionCurrentlyProcessing: {
+    wire: 'latest_version_currently_processing',
+  },
+  syncProgressCompletion: {wire: 'sync_progress_completion'},
+  syncedRowCount: {wire: 'synced_row_count'},
+  totalRowCount: {wire: 'total_row_count'},
+};
+
+const syncedTablePositionFieldMaskSchema: FieldMaskSchema = {
+  deltaTableSyncInfo: {
+    wire: 'delta_table_sync_info',
+    children: () => deltaTableSyncInfoFieldMaskSchema,
+  },
+  syncEndTime: {wire: 'sync_end_time'},
+  syncStartTime: {wire: 'sync_start_time'},
+};
+
 // Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
 // path that names no field. The path * replaces the whole message.
 function fieldMaskFromWire<T>(
@@ -9899,8 +10030,20 @@ function durationToWire(d: Temporal.Duration): string {
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n
@@ -11618,6 +11761,17 @@ export const UpdateSnapshotScheduleRequest = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): UpdateSnapshotScheduleRequest =>
     unmarshalUpdateSnapshotScheduleRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts UpdateSyncedTableRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const UpdateSyncedTableRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: UpdateSyncedTableRequest): string =>
+    jsonBigint.stringify(marshalUpdateSyncedTableRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): UpdateSyncedTableRequest =>
+    unmarshalUpdateSyncedTableRequestSchema.parse(parseJson(json)),
 };
 
 /** Converts WeeklySchedule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -108,7 +108,10 @@ export class CleanRoomsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -231,7 +234,7 @@ export class CleanRoomsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.cleanRoomName)}/assets/${encodePathVariable(req.assetType ?? '')}/${encodePathVariable(req.name)}/reviews`;
     const body = marshalRequest(
-      req,
+      {...req, cleanRoomName: undefined, assetType: undefined, name: undefined},
       marshalCreateCleanRoomAssetReviewRequestSchema
     );
     let resp: CreateCleanRoomAssetReviewResponse | undefined;
@@ -270,7 +273,13 @@ export class CleanRoomsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.autoApprovalRule?.cleanRoomName ?? '')}/auto-approval-rules`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        autoApprovalRule:
+          req.autoApprovalRule === undefined
+            ? undefined
+            : {...req.autoApprovalRule, cleanRoomName: undefined},
+      },
       marshalCreateCleanRoomAutoApprovalRuleRequestSchema
     );
     let resp: CleanRoomAutoApprovalRule | undefined;
@@ -971,7 +980,10 @@ export class CleanRoomsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/clean-rooms/${encodePathVariable(req.name)}`;
-    const body = marshalRequest(req, marshalUpdateCleanRoomRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalUpdateCleanRoomRequestSchema
+    );
     let resp: CleanRoom | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

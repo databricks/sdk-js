@@ -97,7 +97,10 @@ export class GenieMigrateClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -115,7 +118,10 @@ export class GenieMigrateClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/migrations/${encodePathVariable(req.name)}/files:add`;
-    const body = marshalRequest(req, marshalAddProjectFilesRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalAddProjectFilesRequestSchema
+    );
     let resp: AddProjectFilesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -148,7 +154,10 @@ export class GenieMigrateClient {
   ): Promise<void> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/migrations/${encodePathVariable(req.name ?? '')}/cancel`;
-    const body = marshalRequest(req, marshalCancelOperationRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalCancelOperationRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -180,7 +189,10 @@ export class GenieMigrateClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/migrations/${encodePathVariable(req.parent)}/files:convert`;
-    const body = marshalRequest(req, marshalConvertProjectFilesRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalConvertProjectFilesRequestSchema
+    );
     let resp: Operation | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -528,7 +540,10 @@ export class GenieMigrateClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/migrations/${encodePathVariable(req.name)}/files:remove`;
-    const body = marshalRequest(req, marshalRemoveProjectFilesRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalRemoveProjectFilesRequestSchema
+    );
     let resp: RemoveProjectFilesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -563,7 +578,10 @@ export class GenieMigrateClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/migrations/${encodePathVariable(req.parent)}/files:review`;
-    const body = marshalRequest(req, marshalReviewProjectFilesRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalReviewProjectFilesRequestSchema
+    );
     let resp: ReviewProjectFilesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -598,7 +616,10 @@ export class GenieMigrateClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/migrations/${encodePathVariable(req.parent)}/files:unreview`;
-    const body = marshalRequest(req, marshalUnreviewProjectFilesRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalUnreviewProjectFilesRequestSchema
+    );
     let resp: UnreviewProjectFilesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

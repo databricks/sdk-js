@@ -137,7 +137,10 @@ export class ScimClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -152,7 +155,10 @@ export class ScimClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups`;
-    const body = marshalRequest(req, marshalCreateAccountGroupRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined},
+      marshalCreateAccountGroupRequestSchema
+    );
     let resp: AccountGroup | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -316,7 +322,10 @@ export class ScimClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalPatchAccountGroupRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined, id: undefined},
+      marshalPatchAccountGroupRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       const httpReq = buildHttpRequest('PATCH', url, headers, callSignal, body);
@@ -339,7 +348,10 @@ export class ScimClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Groups/${encodePathVariable(req.id ?? '')}`;
-    const body = marshalRequest(req, marshalUpdateAccountGroupRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined, id: undefined},
+      marshalUpdateAccountGroupRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       const httpReq = buildHttpRequest('PUT', url, headers, callSignal, body);
@@ -363,7 +375,7 @@ export class ScimClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined},
       marshalCreateAccountServicePrincipalRequestSchema
     );
     let resp: AccountServicePrincipal | undefined;
@@ -528,7 +540,7 @@ export class ScimClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, id: undefined},
       marshalPatchAccountServicePrincipalRequestSchema
     );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -558,7 +570,7 @@ export class ScimClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/ServicePrincipals/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, id: undefined},
       marshalUpdateAccountServicePrincipalRequestSchema
     );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -583,7 +595,10 @@ export class ScimClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users`;
-    const body = marshalRequest(req, marshalCreateAccountUserRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined},
+      marshalCreateAccountUserRequestSchema
+    );
     let resp: AccountUser | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -770,7 +785,10 @@ export class ScimClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalPatchAccountUserRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined, id: undefined},
+      marshalPatchAccountUserRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       const httpReq = buildHttpRequest('PATCH', url, headers, callSignal, body);
@@ -796,7 +814,10 @@ export class ScimClient {
     }
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/scim/v2/Users/${encodePathVariable(req.id ?? '')}`;
-    const body = marshalRequest(req, marshalUpdateAccountUserRequestSchema);
+    const body = marshalRequest(
+      {...req, accountId: undefined, id: undefined},
+      marshalUpdateAccountUserRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       const httpReq = buildHttpRequest('PUT', url, headers, callSignal, body);
@@ -1007,7 +1028,10 @@ export class ScimClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Groups/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalPatchGroupRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalPatchGroupRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1030,7 +1054,10 @@ export class ScimClient {
   ): Promise<void> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Groups/${encodePathVariable(req.id ?? '')}`;
-    const body = marshalRequest(req, marshalUpdateGroupRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateGroupRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1218,7 +1245,10 @@ export class ScimClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalPatchServicePrincipalRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalPatchServicePrincipalRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1246,7 +1276,7 @@ export class ScimClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/ServicePrincipals/${encodePathVariable(req.id ?? '')}`;
     const body = marshalRequest(
-      req,
+      {...req, id: undefined},
       marshalUpdateServicePrincipalRequestSchema
     );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1511,7 +1541,10 @@ export class ScimClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Users/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalPatchUserRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalPatchUserRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       if (workspaceId !== undefined && workspaceId !== '') {
@@ -1595,7 +1628,10 @@ export class ScimClient {
   ): Promise<void> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/preview/scim/v2/Users/${encodePathVariable(req.id ?? '')}`;
-    const body = marshalRequest(req, marshalUpdateUserRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateUserRequestSchema
+    );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
       if (workspaceId !== undefined && workspaceId !== '') {

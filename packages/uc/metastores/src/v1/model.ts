@@ -46,6 +46,23 @@ function withExactIntegers(value: unknown, numberText: unknown): unknown {
 }
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const CleanRoomSecureConnectEnablement_Enum = {
+  /** Unspecified; defaults to disabled. */
+  ENUM_UNSPECIFIED: 'ENUM_UNSPECIFIED',
+  /** Clean room recipients do not get SecureConnect from the metastore setting. */
+  DISABLED: 'DISABLED',
+  /**
+   * Clean room recipients on the metastore use SecureConnect, subject to share-level settings.
+   * Applies to existing clean rooms.
+   */
+  ENABLED: 'ENABLED',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type CleanRoomSecureConnectEnablement_Enum =
+  | (typeof CleanRoomSecureConnectEnablement_Enum)[keyof typeof CleanRoomSecureConnectEnablement_Enum]
+  | (string & {});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const DeltaSharingScope_Enum = {
   /**
    * Internal Delta Sharing enabled on metastore.
@@ -62,6 +79,26 @@ export const DeltaSharingScope_Enum = {
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
 export type DeltaSharingScope_Enum =
   | (typeof DeltaSharingScope_Enum)[keyof typeof DeltaSharingScope_Enum]
+  | (string & {});
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const DeltaSharingSecureConnectEnablement_Enum = {
+  /** Unspecified; defaults to per-recipient enablement. */
+  ENUM_UNSPECIFIED: 'ENUM_UNSPECIFIED',
+  /**
+   * SecureConnect is set on each recipient individually. New recipients are not enabled unless
+   * the create request enables them.
+   */
+  PER_RECIPIENT_ENABLEMENT: 'PER_RECIPIENT_ENABLEMENT',
+  /**
+   * New recipients, except clean room recipients, have SecureConnect enabled unless the create
+   * request sets `secure_connect_enablement`. Existing recipients are unchanged.
+   */
+  NEW_RECIPIENTS_ENABLED: 'NEW_RECIPIENTS_ENABLED',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type DeltaSharingSecureConnectEnablement_Enum =
+  | (typeof DeltaSharingSecureConnectEnablement_Enum)[keyof typeof DeltaSharingSecureConnectEnablement_Enum]
   | (string & {});
 
 /** The mapping from workspace to metastore. */
@@ -199,6 +236,10 @@ export interface AccountsUpdateMetastoreResponse {
   metastoreInfo?: MetastoreInfo | undefined;
 }
 
+/** The enablement level of SecureConnect for Clean Room collaborators on a metastore. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface CleanRoomSecureConnectEnablement {}
+
 export interface CreateAccountsMetastore {
   /** The user-specified name of the metastore. */
   name?: string | undefined;
@@ -241,7 +282,7 @@ export interface CreateAccountsMetastore {
 }
 
 export interface CreateMetastoreAssignmentRequest {
-  /** A workspace ID. */
+  /** The ID of the workspace to assign the metastore to. */
   workspaceId?: bigint | undefined;
   /** The unique ID of the metastore. */
   metastoreId?: string | undefined;
@@ -298,9 +339,9 @@ export interface CreateMetastoreRequest {
 }
 
 export interface DeleteMetastoreAssignmentRequest {
-  /** A workspace ID. */
+  /** The ID of the workspace to unassign from its metastore. */
   workspaceId?: bigint | undefined;
-  /** Query for the ID of the metastore to delete. */
+  /** The ID of the metastore to unassign from the workspace. */
   metastoreId?: string | undefined;
 }
 
@@ -319,6 +360,10 @@ export interface DeleteMetastoreResponse {}
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface DeltaSharingScope {}
+
+/** The default SecureConnect setting for new Delta Sharing recipients on a metastore. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface DeltaSharingSecureConnectEnablement {}
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface GetCurrentMetastoreAssignmentRequest {}
@@ -370,6 +415,25 @@ export interface GetMetastoreSummaryResponse {
   updatedBy?: string | undefined;
   /** Whether to allow non-DBR clients to directly access entities under the metastore. */
   externalAccessEnabled?: boolean | undefined;
+  /**
+   * The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+   * recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+   * behaves as `PER_RECIPIENT_ENABLEMENT`. Returned unset for accounts where this setting is not
+   * supported.
+   */
+  deltaSharingSecureConnectEnablement?:
+    | DeltaSharingSecureConnectEnablement_Enum
+    | undefined;
+  /**
+   * Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+   * clean rooms. A clean room recipient set to `ENABLED` uses SecureConnect regardless of this
+   * setting, but setting it to `DISABLED` does not opt it out. Share-level settings can override
+   * it. Unset behaves as `DISABLED`. Returned unset for accounts where this setting is not
+   * supported.
+   */
+  cleanRoomSecureConnectEnablement?:
+    | CleanRoomSecureConnectEnablement_Enum
+    | undefined;
 }
 
 export interface ListMetastoresRequest {
@@ -448,6 +512,27 @@ export interface MetastoreInfo {
   globalMetastoreId?: string | undefined;
   /** Whether to allow non-DBR clients to directly access entities under the metastore. */
   externalAccessEnabled?: boolean | undefined;
+  /**
+   * The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+   * recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+   * behaves as `PER_RECIPIENT_ENABLEMENT`. Returned unset for accounts where this setting is not
+   * supported. On those accounts, requests that set `NEW_RECIPIENTS_ENABLED` can be rejected;
+   * otherwise the setting is ignored.
+   */
+  deltaSharingSecureConnectEnablement?:
+    | DeltaSharingSecureConnectEnablement_Enum
+    | undefined;
+  /**
+   * Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+   * clean rooms. A clean room recipient set to `ENABLED` uses SecureConnect regardless of this
+   * setting, but setting it to `DISABLED` does not opt it out. Share-level settings can override
+   * it. Unset behaves as `DISABLED`. Returned unset for accounts where this setting is not
+   * supported. On those accounts, requests that set `ENABLED` can be rejected; otherwise the
+   * setting is ignored.
+   */
+  cleanRoomSecureConnectEnablement?:
+    | CleanRoomSecureConnectEnablement_Enum
+    | undefined;
 }
 
 /** Request to restore a soft-deleted metastore by ID. */
@@ -495,12 +580,33 @@ export interface UpdateAccountsMetastore {
   globalMetastoreId?: string | undefined;
   /** Whether to allow non-DBR clients to directly access entities under the metastore. */
   externalAccessEnabled?: boolean | undefined;
+  /**
+   * The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+   * recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+   * behaves as `PER_RECIPIENT_ENABLEMENT`. Returned unset for accounts where this setting is not
+   * supported. On those accounts, requests that set `NEW_RECIPIENTS_ENABLED` can be rejected;
+   * otherwise the setting is ignored.
+   */
+  deltaSharingSecureConnectEnablement?:
+    | DeltaSharingSecureConnectEnablement_Enum
+    | undefined;
+  /**
+   * Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+   * clean rooms. A clean room recipient set to `ENABLED` uses SecureConnect regardless of this
+   * setting, but setting it to `DISABLED` does not opt it out. Share-level settings can override
+   * it. Unset behaves as `DISABLED`. Returned unset for accounts where this setting is not
+   * supported. On those accounts, requests that set `ENABLED` can be rejected; otherwise the
+   * setting is ignored.
+   */
+  cleanRoomSecureConnectEnablement?:
+    | CleanRoomSecureConnectEnablement_Enum
+    | undefined;
 }
 
 export interface UpdateMetastoreAssignmentRequest {
-  /** A workspace ID. */
+  /** The ID of the workspace whose metastore assignment is being updated. */
   workspaceId?: bigint | undefined;
-  /** The unique ID of the metastore. */
+  /** The unique ID of the metastore. Omit it to keep the current metastore. */
   metastoreId?: string | undefined;
   /**
    * The name of the default catalog in the metastore.
@@ -556,6 +662,27 @@ export interface UpdateMetastoreRequest {
   globalMetastoreId?: string | undefined;
   /** Whether to allow non-DBR clients to directly access entities under the metastore. */
   externalAccessEnabled?: boolean | undefined;
+  /**
+   * The default SecureConnect setting applied to new Delta Sharing recipients, except clean room
+   * recipients, created on the metastore. Changing it does not affect existing recipients. Unset
+   * behaves as `PER_RECIPIENT_ENABLEMENT`. Returned unset for accounts where this setting is not
+   * supported. On those accounts, requests that set `NEW_RECIPIENTS_ENABLED` can be rejected;
+   * otherwise the setting is ignored.
+   */
+  deltaSharingSecureConnectEnablement?:
+    | DeltaSharingSecureConnectEnablement_Enum
+    | undefined;
+  /**
+   * Whether clean room recipients on the metastore use SecureConnect. Applies to existing and new
+   * clean rooms. A clean room recipient set to `ENABLED` uses SecureConnect regardless of this
+   * setting, but setting it to `DISABLED` does not opt it out. Share-level settings can override
+   * it. Unset behaves as `DISABLED`. Returned unset for accounts where this setting is not
+   * supported. On those accounts, requests that set `ENABLED` can be rejected; otherwise the
+   * setting is ignored.
+   */
+  cleanRoomSecureConnectEnablement?:
+    | CleanRoomSecureConnectEnablement_Enum
+    | undefined;
 }
 
 export const unmarshalAccountsCreateMetastoreAssignmentRequestSchema: z.ZodType<AccountsCreateMetastoreAssignmentRequest> =
@@ -850,6 +977,9 @@ export const unmarshalAccountsUpdateMetastoreResponseSchema: z.ZodType<AccountsU
       metastoreInfo: d.metastore_info,
     }));
 
+export const unmarshalCleanRoomSecureConnectEnablementSchema: z.ZodType<CleanRoomSecureConnectEnablement> =
+  z.object({});
+
 export const unmarshalCreateAccountsMetastoreSchema: z.ZodType<CreateAccountsMetastore> =
   z
     .object({
@@ -1132,6 +1262,9 @@ export const unmarshalDeleteMetastoreResponseSchema: z.ZodType<DeleteMetastoreRe
 export const unmarshalDeltaSharingScopeSchema: z.ZodType<DeltaSharingScope> =
   z.object({});
 
+export const unmarshalDeltaSharingSecureConnectEnablementSchema: z.ZodType<DeltaSharingSecureConnectEnablement> =
+  z.object({});
+
 export const unmarshalGetCurrentMetastoreAssignmentRequestSchema: z.ZodType<GetCurrentMetastoreAssignmentRequest> =
   z.object({});
 
@@ -1232,6 +1365,14 @@ export const unmarshalGetMetastoreSummaryResponseSchema: z.ZodType<GetMetastoreS
         .boolean()
         .nullish()
         .transform(v => v ?? undefined),
+      delta_sharing_secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      clean_room_secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       metastoreId: d.metastore_id,
@@ -1254,6 +1395,9 @@ export const unmarshalGetMetastoreSummaryResponseSchema: z.ZodType<GetMetastoreS
       updatedAt: d.updated_at,
       updatedBy: d.updated_by,
       externalAccessEnabled: d.external_access_enabled,
+      deltaSharingSecureConnectEnablement:
+        d.delta_sharing_secure_connect_enablement,
+      cleanRoomSecureConnectEnablement: d.clean_room_secure_connect_enablement,
     }));
 
 export const unmarshalListMetastoresRequestSchema: z.ZodType<ListMetastoresRequest> =
@@ -1395,6 +1539,14 @@ export const unmarshalMetastoreInfoSchema: z.ZodType<MetastoreInfo> = z
       .boolean()
       .nullish()
       .transform(v => v ?? undefined),
+    delta_sharing_secure_connect_enablement: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    clean_room_secure_connect_enablement: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
@@ -1417,6 +1569,9 @@ export const unmarshalMetastoreInfoSchema: z.ZodType<MetastoreInfo> = z
     cloud: d.cloud,
     globalMetastoreId: d.global_metastore_id,
     externalAccessEnabled: d.external_access_enabled,
+    deltaSharingSecureConnectEnablement:
+      d.delta_sharing_secure_connect_enablement,
+    cleanRoomSecureConnectEnablement: d.clean_room_secure_connect_enablement,
   }));
 
 export const unmarshalUndropMetastoreByIdRequestSchema: z.ZodType<UndropMetastoreByIdRequest> =
@@ -1513,6 +1668,14 @@ export const unmarshalUpdateAccountsMetastoreSchema: z.ZodType<UpdateAccountsMet
         .boolean()
         .nullish()
         .transform(v => v ?? undefined),
+      delta_sharing_secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      clean_room_secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -1535,6 +1698,9 @@ export const unmarshalUpdateAccountsMetastoreSchema: z.ZodType<UpdateAccountsMet
       cloud: d.cloud,
       globalMetastoreId: d.global_metastore_id,
       externalAccessEnabled: d.external_access_enabled,
+      deltaSharingSecureConnectEnablement:
+        d.delta_sharing_secure_connect_enablement,
+      cleanRoomSecureConnectEnablement: d.clean_room_secure_connect_enablement,
     }));
 
 export const unmarshalUpdateMetastoreAssignmentRequestSchema: z.ZodType<UpdateMetastoreAssignmentRequest> =
@@ -1653,6 +1819,14 @@ export const unmarshalUpdateMetastoreRequestSchema: z.ZodType<UpdateMetastoreReq
         .boolean()
         .nullish()
         .transform(v => v ?? undefined),
+      delta_sharing_secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      clean_room_secure_connect_enablement: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       id: d.id,
@@ -1677,6 +1851,9 @@ export const unmarshalUpdateMetastoreRequestSchema: z.ZodType<UpdateMetastoreReq
       cloud: d.cloud,
       globalMetastoreId: d.global_metastore_id,
       externalAccessEnabled: d.external_access_enabled,
+      deltaSharingSecureConnectEnablement:
+        d.delta_sharing_secure_connect_enablement,
+      cleanRoomSecureConnectEnablement: d.clean_room_secure_connect_enablement,
     }));
 
 export const marshalAccountsCreateMetastoreAssignmentRequestSchema: z.ZodType =
@@ -1867,6 +2044,9 @@ export const marshalAccountsUpdateMetastoreResponseSchema: z.ZodType = z
     metastore_info: d.metastoreInfo,
   }));
 
+export const marshalCleanRoomSecureConnectEnablementSchema: z.ZodType =
+  z.object({});
+
 export const marshalCreateAccountsMetastoreSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -1999,6 +2179,9 @@ export const marshalDeleteMetastoreResponseSchema: z.ZodType = z.object({});
 
 export const marshalDeltaSharingScopeSchema: z.ZodType = z.object({});
 
+export const marshalDeltaSharingSecureConnectEnablementSchema: z.ZodType =
+  z.object({});
+
 export const marshalGetCurrentMetastoreAssignmentRequestSchema: z.ZodType =
   z.object({});
 
@@ -2033,6 +2216,8 @@ export const marshalGetMetastoreSummaryResponseSchema: z.ZodType = z
     updatedAt: z.bigint().optional(),
     updatedBy: z.string().optional(),
     externalAccessEnabled: z.boolean().optional(),
+    deltaSharingSecureConnectEnablement: z.string().optional(),
+    cleanRoomSecureConnectEnablement: z.string().optional(),
   })
   .transform(d => ({
     metastore_id: d.metastoreId,
@@ -2055,6 +2240,9 @@ export const marshalGetMetastoreSummaryResponseSchema: z.ZodType = z
     updated_at: d.updatedAt,
     updated_by: d.updatedBy,
     external_access_enabled: d.externalAccessEnabled,
+    delta_sharing_secure_connect_enablement:
+      d.deltaSharingSecureConnectEnablement,
+    clean_room_secure_connect_enablement: d.cleanRoomSecureConnectEnablement,
   }));
 
 export const marshalListMetastoresRequestSchema: z.ZodType = z
@@ -2110,6 +2298,8 @@ export const marshalMetastoreInfoSchema: z.ZodType = z
     cloud: z.string().optional(),
     globalMetastoreId: z.string().optional(),
     externalAccessEnabled: z.boolean().optional(),
+    deltaSharingSecureConnectEnablement: z.string().optional(),
+    cleanRoomSecureConnectEnablement: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -2132,6 +2322,9 @@ export const marshalMetastoreInfoSchema: z.ZodType = z
     cloud: d.cloud,
     global_metastore_id: d.globalMetastoreId,
     external_access_enabled: d.externalAccessEnabled,
+    delta_sharing_secure_connect_enablement:
+      d.deltaSharingSecureConnectEnablement,
+    clean_room_secure_connect_enablement: d.cleanRoomSecureConnectEnablement,
   }));
 
 export const marshalUndropMetastoreByIdRequestSchema: z.ZodType = z
@@ -2163,6 +2356,8 @@ export const marshalUpdateAccountsMetastoreSchema: z.ZodType = z
     cloud: z.string().optional(),
     globalMetastoreId: z.string().optional(),
     externalAccessEnabled: z.boolean().optional(),
+    deltaSharingSecureConnectEnablement: z.string().optional(),
+    cleanRoomSecureConnectEnablement: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -2185,6 +2380,9 @@ export const marshalUpdateAccountsMetastoreSchema: z.ZodType = z
     cloud: d.cloud,
     global_metastore_id: d.globalMetastoreId,
     external_access_enabled: d.externalAccessEnabled,
+    delta_sharing_secure_connect_enablement:
+      d.deltaSharingSecureConnectEnablement,
+    clean_room_secure_connect_enablement: d.cleanRoomSecureConnectEnablement,
   }));
 
 export const marshalUpdateMetastoreAssignmentRequestSchema: z.ZodType = z
@@ -2225,6 +2423,8 @@ export const marshalUpdateMetastoreRequestSchema: z.ZodType = z
     cloud: z.string().optional(),
     globalMetastoreId: z.string().optional(),
     externalAccessEnabled: z.boolean().optional(),
+    deltaSharingSecureConnectEnablement: z.string().optional(),
+    cleanRoomSecureConnectEnablement: z.string().optional(),
   })
   .transform(d => ({
     id: d.id,
@@ -2249,6 +2449,9 @@ export const marshalUpdateMetastoreRequestSchema: z.ZodType = z
     cloud: d.cloud,
     global_metastore_id: d.globalMetastoreId,
     external_access_enabled: d.externalAccessEnabled,
+    delta_sharing_secure_connect_enablement:
+      d.deltaSharingSecureConnectEnablement,
+    clean_room_secure_connect_enablement: d.cleanRoomSecureConnectEnablement,
   }));
 
 /** Converts AccountsCreateMetastoreAssignmentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -2529,6 +2732,19 @@ export const AccountsUpdateMetastoreResponse = {
     unmarshalAccountsUpdateMetastoreResponseSchema.parse(parseJson(json)),
 };
 
+/** Converts CleanRoomSecureConnectEnablement messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CleanRoomSecureConnectEnablement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CleanRoomSecureConnectEnablement): string =>
+    jsonBigint.stringify(
+      marshalCleanRoomSecureConnectEnablementSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CleanRoomSecureConnectEnablement =>
+    unmarshalCleanRoomSecureConnectEnablementSchema.parse(parseJson(json)),
+};
+
 /** Converts CreateAccountsMetastore messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const CreateAccountsMetastore = {
@@ -2634,6 +2850,19 @@ export const DeltaSharingScope = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): DeltaSharingScope =>
     unmarshalDeltaSharingScopeSchema.parse(parseJson(json)),
+};
+
+/** Converts DeltaSharingSecureConnectEnablement messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DeltaSharingSecureConnectEnablement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DeltaSharingSecureConnectEnablement): string =>
+    jsonBigint.stringify(
+      marshalDeltaSharingSecureConnectEnablementSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DeltaSharingSecureConnectEnablement =>
+    unmarshalDeltaSharingSecureConnectEnablementSchema.parse(parseJson(json)),
 };
 
 /** Converts GetCurrentMetastoreAssignmentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

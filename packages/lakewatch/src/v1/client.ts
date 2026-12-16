@@ -23,6 +23,7 @@ import type {
   BuiltinParser,
   BuiltinParserVersion,
   CommonConfig,
+  ContentLibraryRule,
   CreateDatasourceRequest,
   CreateParserRequest,
   CreateParserVersionRequest,
@@ -37,6 +38,7 @@ import type {
   GetBuiltinParserRequest,
   GetBuiltinParserVersionRequest,
   GetCommonConfigRequest,
+  GetContentLibraryRuleRequest,
   GetDatasourceConfigRequest,
   GetDatasourceRequest,
   GetParserRequest,
@@ -47,6 +49,8 @@ import type {
   ListBuiltinParserVersionsResponse,
   ListBuiltinParsersRequest,
   ListBuiltinParsersResponse,
+  ListContentLibraryRulesRequest,
+  ListContentLibraryRulesResponse,
   ListDatasourcesRequest,
   ListDatasourcesResponse,
   ListParserVersionsRequest,
@@ -79,10 +83,12 @@ import {
   unmarshalBuiltinParserSchema,
   unmarshalBuiltinParserVersionSchema,
   unmarshalCommonConfigSchema,
+  unmarshalContentLibraryRuleSchema,
   unmarshalDatasourceConfigSchema,
   unmarshalDatasourceSchema,
   unmarshalListBuiltinParserVersionsResponseSchema,
   unmarshalListBuiltinParsersResponseSchema,
+  unmarshalListContentLibraryRulesResponseSchema,
   unmarshalListDatasourcesResponseSchema,
   unmarshalListParserVersionsResponseSchema,
   unmarshalListParsersResponseSchema,
@@ -120,7 +126,10 @@ export class LakewatchClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -629,6 +638,98 @@ export class LakewatchClient {
       throw new Error('operation completed without a result.');
     }
     return resp;
+  }
+
+  /** Returns one Content Library rule by name, with every field including `template`. */
+  async getContentLibraryRule(
+    req: GetContentLibraryRuleRequest,
+    options?: CallOptions
+  ): Promise<ContentLibraryRule> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/${encodePathVariable(req.name)}`;
+    let resp: ContentLibraryRule | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('GET', url, headers, callSignal);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalContentLibraryRuleSchema);
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  /**
+   * Lists Content Library rules. List omits `template`; GetContentLibraryRule always returns it.
+   * Rules without valid identifiers are omitted.
+   */
+  async listContentLibraryRules(
+    req: ListContentLibraryRulesRequest,
+    options?: CallOptions
+  ): Promise<ListContentLibraryRulesResponse> {
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/lakewatch/content-library/rules`;
+    const params = new URLSearchParams();
+    if (req.pageSize !== undefined) {
+      params.append('page_size', String(req.pageSize));
+    }
+    if (req.pageToken !== undefined) {
+      params.append('page_token', req.pageToken);
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
+    let resp: ListContentLibraryRulesResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('GET', fullUrl, headers, callSignal);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(
+        respBody,
+        unmarshalListContentLibraryRulesResponseSchema
+      );
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  async *listContentLibraryRulesIter(
+    req: ListContentLibraryRulesRequest,
+    options?: CallOptions
+  ): AsyncGenerator<ContentLibraryRule> {
+    const pageReq: ListContentLibraryRulesRequest = {...req};
+    for (;;) {
+      const resp = await this.listContentLibraryRules(pageReq, options);
+      for (const item of resp.contentLibraryRules ?? []) {
+        yield item;
+      }
+      if (resp.nextPageToken === undefined || resp.nextPageToken === '') {
+        return;
+      }
+      pageReq.pageToken = resp.nextPageToken;
+    }
   }
 
   /** Creates a new datasource. */

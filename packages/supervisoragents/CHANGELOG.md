@@ -1,5 +1,20 @@
 # Version changelog
 
+## Release v0.53.0 (2026-12-16)
+
+### New Features and Improvements
+* Releases v0.52.3 and later make each message that can be written as JSON also a value with `toJson` and `fromJson` functions: `<Message>.toJson(message)` writes the message as the JSON that the API uses for it, with the fields that a request sends in its URL path or query as regular fields, and `<Message>.fromJson(json)` reads it back. `fromJson` throws if the JSON sets more than one field in a group of mutually exclusive fields. In those releases the client, like `fromJson`, also reads a JSON `null` field in a response as unset, and a number of more than 15 characters, such as `0.30000000000000004`, as its value, instead of throwing.
+
+### Breaking Changes
+* Throw a `ClientOptionsError` when a client is created with `host`, `accountId`, or `workspaceId` set to `''`. Before, an empty `workspaceId` sent no `X-Databricks-Workspace-Id`, an empty `accountId` was kept, and an empty `host` failed the first call. An empty environment variable, such as `DATABRICKS_WORKSPACE_ID=`, is still unset.
+
+### Bug Fixes
+* Releases v0.52.3 and later give every call one deadline. The client's `timeout` bounds the whole call, including its retries and rate limiter waits, instead of each request, and a call's own `timeout` overrides it, also when it is longer. A call that sets neither ends after 5 minutes. A `timeout` of 0 turns the deadline off.
+* Send an unset request body field as JSON `null`, as the Go SDK does, so the server checks it, instead of failing before sending. Release v0.52.3 already shipped this change, but its changelog left it out.
+* Releases v0.52.3 and later read the field mask `*`, which names every field of a message, in a response instead of throwing.
+* Releases v0.52.3 and later throw on a request or a response with a fraction, such as `1.5`, in a 32-bit integer field, instead of sending or reading the number.
+* Throw a `RangeError` before sending a timestamp before 0001-01-01 or after 9999-12-31, which the API can't read, as the Go SDK does. This covers a timestamp in a request body and in `toJson`. For example, `toJson` of a message whose timestamp is `Temporal.Instant.from('+010000-01-01T00:00:00Z')` now throws instead of writing `+010000-01-01T00:00:00Z`.
+
 ## Release v0.52.4 (2026-12-07)
 
 ### Bug Fixes

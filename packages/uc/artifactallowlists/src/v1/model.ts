@@ -70,7 +70,7 @@ export type ArtifactMatcher_MatchType =
   | (string & {});
 
 export interface ArtifactAllowlistInfo {
-  /** A list of allowed artifact match patterns. */
+  /** A list of allowed artifact match patterns. The server caps the number of patterns in the list. */
   artifactMatchers?: ArtifactMatcher[] | undefined;
   /** Unique identifier of parent metastore. */
   metastoreId?: string | undefined;
@@ -81,9 +81,16 @@ export interface ArtifactAllowlistInfo {
 }
 
 export interface ArtifactMatcher {
-  /** The artifact path or maven coordinate */
+  /**
+   * The artifact to allow, at most 1044 characters. For INIT_SCRIPT and LIBRARY_JAR, use a cloud storage URI
+   * with an s3, abfss or gs scheme, such as s3://bucket/init-scripts/. For LIBRARY_MAVEN, use a Maven coordinate
+   * in the form groupId, groupId:artifactId or groupId:artifactId:version.
+   */
   artifact?: string | undefined;
-  /** The pattern matching type of the artifact */
+  /**
+   * The pattern matching type of the artifact. Only PREFIX_MATCH is supported, which allows any artifact
+   * that starts with the artifact value.
+   */
   matchType?: ArtifactMatcher_MatchType | undefined;
 }
 
@@ -95,7 +102,7 @@ export interface GetArtifactAllowlistRequest {
 export interface SetArtifactAllowlistRequest {
   /** The artifact type of the allowlist. */
   artifactType?: ArtifactType | undefined;
-  /** A list of allowed artifact match patterns. */
+  /** A list of allowed artifact match patterns. The server caps the number of patterns in the list. */
   artifactMatchers?: ArtifactMatcher[] | undefined;
   /** Unique identifier of parent metastore. */
   metastoreId?: string | undefined;

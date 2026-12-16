@@ -80,11 +80,11 @@ export type SecurableType =
   | (string & {});
 
 export interface GetQuotaRequest {
-  /** Securable type of the quota parent. */
+  /** Securable type of the quota parent, in lowercase, such as schema or metastore. */
   parentSecurableType?: string | undefined;
   /** Full name of the parent resource. Provide the metastore ID if the parent is a metastore. */
   parentFullName?: string | undefined;
-  /** Name of the quota. Follows the pattern of the quota type, with "-quota" added as a suffix. */
+  /** Name of the quota: the lowercase securable type followed by "-quota", such as table-quota or schema-quota. */
   quotaName?: string | undefined;
 }
 
@@ -94,7 +94,10 @@ export interface GetQuotaResponse {
 }
 
 export interface ListQuotasRequest {
-  /** The number of quotas to return. */
+  /**
+   * The maximum number of quotas to return in one page. Defaults to 100 when not set, and the server caps
+   * the page size at 500.
+   */
   maxResults?: number | undefined;
   /** Opaque token for the next page of results. */
   pageToken?: string | undefined;
@@ -110,18 +113,22 @@ export interface ListQuotasResponse {
   nextPageToken?: string | undefined;
 }
 
+/** A usage count and limit for one resource quota, identified by its parent and its quota name. */
 export interface QuotaInfo {
   /** The quota parent securable type. */
   parentSecurableType?: SecurableType | undefined;
   /** Name of the parent resource. Returns metastore ID if the parent is a metastore. */
   parentFullName?: string | undefined;
-  /** The name of the quota. */
+  /** The name of the quota: the lowercase securable type followed by "-quota". */
   quotaName?: string | undefined;
-  /** The current usage of the resource quota. */
+  /**
+   * The number of resources counted against the quota. The count is refreshed asynchronously, so it can lag
+   * behind recent changes.
+   */
   quotaCount?: number | undefined;
-  /** The current limit of the resource quota. */
+  /** The maximum number of resources allowed under the quota. */
   quotaLimit?: number | undefined;
-  /** The timestamp that indicates when the quota count was last updated. */
+  /** The time, in epoch milliseconds, when the quota count was last updated. */
   lastRefreshedAt?: bigint | undefined;
 }
 
