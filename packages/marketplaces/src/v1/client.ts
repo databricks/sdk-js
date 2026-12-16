@@ -229,7 +229,10 @@ export class MarketplacesClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -314,7 +317,10 @@ export class MarketplacesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/personalization-requests`;
-    const body = marshalRequest(req, marshalCreatePersonalizationRequestSchema);
+    const body = marshalRequest(
+      {...req, listingId: undefined},
+      marshalCreatePersonalizationRequestSchema
+    );
     let resp: CreatePersonalizationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -570,7 +576,10 @@ export class MarketplacesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/installations`;
-    const body = marshalRequest(req, marshalCreateInstallationRequestSchema);
+    const body = marshalRequest(
+      {...req, listingId: undefined},
+      marshalCreateInstallationRequestSchema
+    );
     let resp: CreateInstallationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1057,7 +1066,10 @@ export class MarketplacesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/marketplace-consumer/listings/${encodePathVariable(req.listingId)}/installations/${encodePathVariable(req.installationId)}`;
-    const body = marshalRequest(req, marshalUpdateInstallationRequestSchema);
+    const body = marshalRequest(
+      {...req, listingId: undefined, installationId: undefined},
+      marshalUpdateInstallationRequestSchema
+    );
     let resp: UpdateInstallationResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2174,7 +2186,10 @@ export class MarketplacesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/exchanges/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalUpdateExchangeRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateExchangeRequestSchema
+    );
     let resp: UpdateExchangeResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2206,7 +2221,10 @@ export class MarketplacesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-exchange/filters/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalUpdateExchangeFilterRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateExchangeFilterRequestSchema
+    );
     let resp: UpdateExchangeFilterResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2244,7 +2262,10 @@ export class MarketplacesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/listings/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalUpdateListingRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateListingRequestSchema
+    );
     let resp: UpdateListingResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2284,7 +2305,7 @@ export class MarketplacesClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/listings/${encodePathVariable(req.listingId)}/personalization-requests/${encodePathVariable(req.requestId)}/request-status`;
     const body = marshalRequest(
-      req,
+      {...req, listingId: undefined, requestId: undefined},
       marshalUpdatePersonalizationRequestStatusRequestSchema
     );
     let resp: UpdatePersonalizationRequestStatusResponse | undefined;
@@ -2321,7 +2342,10 @@ export class MarketplacesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/providers/${encodePathVariable(req.id)}`;
-    const body = marshalRequest(req, marshalUpdateProviderRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateProviderRequestSchema
+    );
     let resp: UpdateProviderResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -2357,7 +2381,7 @@ export class MarketplacesClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/marketplace-provider/analytics_dashboard/${encodePathVariable(req.id)}`;
     const body = marshalRequest(
-      req,
+      {...req, id: undefined},
       marshalUpdateProviderAnalyticsDashboardRequestSchema
     );
     let resp: UpdateProviderAnalyticsDashboardResponse | undefined;

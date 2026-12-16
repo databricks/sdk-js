@@ -164,6 +164,8 @@ export interface RescanCatalogResponse {}
  *
  * Uses field mask to support partial updates of the configuration.
  * Only the fields specified in the update_mask will be modified.
+ * To upgrade a `LITE` catalog, set `catalog_config.mode` to `STANDARD` and
+ * include `mode` in `update_mask` or use `*`. If unset, `mode` is not changed.
  */
 export interface UpdateCatalogConfigRequest {
   /**
@@ -173,7 +175,7 @@ export interface UpdateCatalogConfigRequest {
   catalogConfig?: CatalogConfig | undefined;
   /**
    * Comma-separated list of the fields of catalog_config to update, for example
-   * `included_schemas` or `auto_tag_configs`.
+   * `included_schemas`, `auto_tag_configs`, or `mode`.
    */
   updateMask?: FieldMask<CatalogConfig> | undefined;
 }

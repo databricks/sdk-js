@@ -3023,6 +3023,13 @@ export interface StreamingMode {
    * Materialized features which are computed together will use the largest value set among them.
    */
   shufflePartitions?: number | undefined;
+  /**
+   * Maximum rows per second written to the online store by this feature's streaming flow. Unset
+   * means no cap. Rolling-window and sawtooth-window aggregation features support it on their
+   * streaming leg; column-selection features do not.
+   * Materialized features which are computed together use the smallest value set among them.
+   */
+  maxRowsPerSecond?: number | undefined;
 }
 
 /** Deprecated: Use KafkaSubscriptionMode instead. */
@@ -3200,24 +3207,38 @@ export interface UpdateMaterializationSetRequest {
    * The desired state of the materialization set. `materialization_set_id`
    * identifies the set.
    *
-   * A request that changes pause settings must request the same `paused`
-   * value for all retained members with a cron schedule or table trigger.
+   * A request that changes pause settings must leave the same effective `paused`
+   * value for all retained eligible batch members with a cron schedule or table trigger.
+   * Streaming and sawtooth materializations retain their existing pause settings.
    */
   materializationSet?: MaterializationSet | undefined;
   /**
    * The fields to update, relative to the materialization set.
-   * Supported values are `materialized_features` and `*`.
+   * Supported values are `materialized_features`, `*`, and the pause-only paths
+   * `materialized_features.*.cron_schedule_trigger.paused` and
+   * `materialized_features.*.table_trigger.paused`.
    *
    * The `materialized_features` mask updates retained members and deletes
    * omitted materialized features. The `*` mask selects all fields of the
    * set and follows the same membership rules. Adding members is not
    * supported.
    *
-   * To change pause settings without changing membership, include every
-   * member of the set. An omitted `paused` is reset to `false`.
+   * Broad masks support changing pause and notifications together. Include every
+   * member to preserve membership. An omitted `paused` is reset to `false`.
    *
-   * Fields outside the mask are unchanged. Trigger types and settings
-   * other than `paused` must remain unchanged.
+   * Pause-only paths may be combined with each other, but cannot be mixed with
+   * `materialized_features` or `*`, whose omitted-member semantics differ.
+   * Each supplied member identifies an existing member by feature name, online
+   * store name (for online destinations), and streaming mode. Supply its matching
+   * cron or table trigger with `paused`; other settings need not be supplied and
+   * are ignored. The wildcard addresses supplied members, not array positions.
+   * Omitted members are unchanged, never deleted. Adding members or changing
+   * trigger types is not supported. A selected, omitted `paused` means `false`.
+   * Eligible automatic batch members must have a uniform pause value. Streaming and
+   * sawtooth members are unchanged by pause updates.
+   *
+   * Fields outside the mask are unchanged. With broad masks, trigger types and
+   * settings other than `paused` must remain unchanged in the request.
    */
   updateMask?: FieldMask<MaterializationSet> | undefined;
   /**
@@ -6704,11 +6725,17 @@ export const unmarshalStreamingModeSchema: z.ZodType<StreamingMode> = z
       .int()
       .nullish()
       .transform(v => v ?? undefined),
+    max_rows_per_second: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     mode: d.mode,
     freshnessTarget: d.freshness_target,
     shufflePartitions: d.shuffle_partitions,
+    maxRowsPerSecond: d.max_rows_per_second,
   }));
 
 export const unmarshalSubscriptionModeSchema: z.ZodType<SubscriptionMode> = z
@@ -9223,11 +9250,13 @@ export const marshalStreamingModeSchema: z.ZodType = z
     mode: z.string().optional(),
     freshnessTarget: z.string().optional(),
     shufflePartitions: z.number().int().optional(),
+    maxRowsPerSecond: z.number().int().optional(),
   })
   .transform(d => ({
     mode: d.mode,
     freshness_target: d.freshnessTarget,
     shuffle_partitions: d.shufflePartitions,
+    max_rows_per_second: d.maxRowsPerSecond,
   }));
 
 export const marshalSubscriptionModeSchema: z.ZodType = z
@@ -10177,6 +10206,7 @@ const streamSourceConfigFieldMaskSchema: FieldMaskSchema = {
 
 const streamingModeFieldMaskSchema: FieldMaskSchema = {
   freshnessTarget: {wire: 'freshness_target'},
+  maxRowsPerSecond: {wire: 'max_rows_per_second'},
   mode: {wire: 'mode'},
   shufflePartitions: {wire: 'shuffle_partitions'},
 };
@@ -10302,8 +10332,20 @@ function durationToWire(d: Temporal.Duration): string {
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n

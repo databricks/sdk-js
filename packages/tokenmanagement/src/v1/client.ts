@@ -67,7 +67,10 @@ export class TokenManagementClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -205,7 +208,16 @@ export class TokenManagementClient {
   ): Promise<AdminTokenInfo> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/token-management/tokens/${encodePathVariable(req.token?.tokenId ?? '')}`;
-    const body = marshalRequest(req, marshalUpdateTokenRequestSchema);
+    const body = marshalRequest(
+      {
+        ...req,
+        token:
+          req.token === undefined
+            ? undefined
+            : {...req.token, tokenId: undefined},
+      },
+      marshalUpdateTokenRequestSchema
+    );
     let resp: AdminTokenInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

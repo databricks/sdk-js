@@ -37,6 +37,9 @@ import type {
   GetPipelineResponse,
   GetUpdateRequest,
   GetUpdateResponse,
+  GraphElement,
+  ListGraphElementsRequest,
+  ListGraphElementsResponse,
   ListPipelineEventsRequest,
   ListPipelineEventsResponse,
   ListPipelinesRequest,
@@ -65,6 +68,7 @@ import {
   unmarshalEditPipelineResponseSchema,
   unmarshalGetPipelineResponseSchema,
   unmarshalGetUpdateResponseSchema,
+  unmarshalListGraphElementsResponseSchema,
   unmarshalListPipelineEventsResponseSchema,
   unmarshalListPipelinesResponseSchema,
   unmarshalListUpdatesResponseSchema,
@@ -99,7 +103,10 @@ export class PipelinesClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -114,7 +121,10 @@ export class PipelinesClient {
   ): Promise<ApplyEnvironmentResponse> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId ?? '')}/environment/apply`;
-    const body = marshalRequest(req, marshalApplyEnvironmentRequestSchema);
+    const body = marshalRequest(
+      {...req, pipelineId: undefined},
+      marshalApplyEnvironmentRequestSchema
+    );
     let resp: ApplyEnvironmentResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -147,7 +157,10 @@ export class PipelinesClient {
   ): Promise<ClonePipelineResponse> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId ?? '')}/clone`;
-    const body = marshalRequest(req, marshalClonePipelineRequestSchema);
+    const body = marshalRequest(
+      {...req, pipelineId: undefined},
+      marshalClonePipelineRequestSchema
+    );
     let resp: ClonePipelineResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -255,7 +268,10 @@ export class PipelinesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}`;
-    const body = marshalRequest(req, marshalEditPipelineRequestSchema);
+    const body = marshalRequest(
+      {...req, pipelineId: undefined},
+      marshalEditPipelineRequestSchema
+    );
     let resp: EditPipelineResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -467,6 +483,77 @@ export class PipelinesClient {
     }
   }
 
+  /**
+   * Lists the elements of a completed pipeline update's graph (datasets, sinks and flows) with
+   * the data dependencies between them.
+   *
+   * Error messages for these cases start with a stable reason token:
+   * - GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still being
+   * written. Retry later.
+   * - NO_GRAPH (NOT_FOUND): the update finished without recording a graph. Retrying does not
+   * help.
+   * REQUEST_LIMIT_EXCEEDED means the caller exceeded its rate limit.
+   */
+  async listGraphElements(
+    req: ListGraphElementsRequest,
+    options?: CallOptions
+  ): Promise<ListGraphElementsResponse> {
+    if (req.pipelineId === undefined) {
+      throw new Error('path parameter "pipeline_id" is required');
+    }
+    if (req.updateId === undefined) {
+      throw new Error('path parameter "update_id" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}/updates/${encodePathVariable(req.updateId)}/graph/elements`;
+    const params = new URLSearchParams();
+    if (req.pageSize !== undefined) {
+      params.append('page_size', String(req.pageSize));
+    }
+    if (req.pageToken !== undefined) {
+      params.append('page_token', req.pageToken);
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
+    let resp: ListGraphElementsResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers();
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('GET', fullUrl, headers, callSignal);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalListGraphElementsResponseSchema);
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  async *listGraphElementsIter(
+    req: ListGraphElementsRequest,
+    options?: CallOptions
+  ): AsyncGenerator<GraphElement> {
+    const pageReq: ListGraphElementsRequest = {...req};
+    for (;;) {
+      const resp = await this.listGraphElements(pageReq, options);
+      for (const item of resp.graphElements ?? []) {
+        yield item;
+      }
+      if (resp.nextPageToken === undefined || resp.nextPageToken === '') {
+        return;
+      }
+      pageReq.pageToken = resp.nextPageToken;
+    }
+  }
+
   /** List updates for an active pipeline. */
   async listUpdates(
     req: ListUpdatesRequest,
@@ -521,7 +608,10 @@ export class PipelinesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}/updates`;
-    const body = marshalRequest(req, marshalStartUpdateRequestSchema);
+    const body = marshalRequest(
+      {...req, pipelineId: undefined},
+      marshalStartUpdateRequestSchema
+    );
     let resp: StartUpdateResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -553,7 +643,10 @@ export class PipelinesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/pipelines/${encodePathVariable(req.pipelineId)}/stop`;
-    const body = marshalRequest(req, marshalStopPipelineRequestSchema);
+    const body = marshalRequest(
+      {...req, pipelineId: undefined},
+      marshalStopPipelineRequestSchema
+    );
     let resp: StopPipelineResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

@@ -24,6 +24,7 @@ import type {
   DeleteEndpointRequest,
   DeleteIndexRequest,
   Endpoint,
+  EndpointMetricSeries,
   GetEndpointRequest,
   GetIndexRequest,
   Index,
@@ -31,6 +32,8 @@ import type {
   ListEndpointsResponse,
   ListIndexesRequest,
   ListIndexesResponse,
+  MetricsEndpointRequest,
+  MetricsEndpointResponse,
   QueryIndexRequest,
   QueryIndexResponse,
   RemoveDataRequest,
@@ -46,6 +49,7 @@ import type {
 import {
   marshalEndpointSchema,
   marshalIndexSchema,
+  marshalMetricsEndpointRequestSchema,
   marshalQueryIndexRequestSchema,
   marshalRemoveDataRequestSchema,
   marshalScanIndexRequestSchema,
@@ -55,6 +59,7 @@ import {
   unmarshalIndexSchema,
   unmarshalListEndpointsResponseSchema,
   unmarshalListIndexesResponseSchema,
+  unmarshalMetricsEndpointResponseSchema,
   unmarshalQueryIndexResponseSchema,
   unmarshalRemoveDataResponseSchema,
   unmarshalScanIndexResponseSchema,
@@ -89,7 +94,10 @@ export class AiSearchClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -266,7 +274,10 @@ export class AiSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:query`;
-    const body = marshalRequest(req, marshalQueryIndexRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalQueryIndexRequestSchema
+    );
     let resp: QueryIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -298,7 +309,10 @@ export class AiSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:removeData`;
-    const body = marshalRequest(req, marshalRemoveDataRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalRemoveDataRequestSchema
+    );
     let resp: RemoveDataResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -330,7 +344,10 @@ export class AiSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:scan`;
-    const body = marshalRequest(req, marshalScanIndexRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalScanIndexRequestSchema
+    );
     let resp: ScanIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -366,7 +383,10 @@ export class AiSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:sync`;
-    const body = marshalRequest(req, marshalSyncIndexRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalSyncIndexRequestSchema
+    );
     let resp: SyncIndexResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -398,7 +418,10 @@ export class AiSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}:upsertData`;
-    const body = marshalRequest(req, marshalUpsertDataRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalUpsertDataRequestSchema
+    );
     let resp: UpsertDataResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -573,6 +596,65 @@ export class AiSearchClient {
     for (;;) {
       const resp = await this.listEndpoints(pageReq, options);
       for (const item of resp.endpoints ?? []) {
+        yield item;
+      }
+      if (resp.nextPageToken === undefined || resp.nextPageToken === '') {
+        return;
+      }
+      pageReq.pageToken = resp.nextPageToken;
+    }
+  }
+
+  /**
+   * Read the metrics of an AI Search endpoint over a time range. A series for an index is returned
+   * only if the caller can access that index: series for indexes the caller cannot access or that
+   * no longer exist are omitted, and so can series for an index created in the last minute. Series
+   * whose `index_name` is `UNKNOWN` or empty are returned. The request fails if access cannot be
+   * determined. Series not split by `index_name` cover every index on the endpoint. Series are
+   * returned in pages, ordered by metric name, percentile and labels.
+   */
+  async metricsEndpoint(
+    req: MetricsEndpointRequest,
+    options?: CallOptions
+  ): Promise<MetricsEndpointResponse> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}/metrics`;
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalMetricsEndpointRequestSchema
+    );
+    let resp: MetricsEndpointResponse | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/json'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('POST', url, headers, callSignal, body);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalMetricsEndpointResponseSchema);
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  async *metricsEndpointIter(
+    req: MetricsEndpointRequest,
+    options?: CallOptions
+  ): AsyncGenerator<EndpointMetricSeries> {
+    const pageReq: MetricsEndpointRequest = {...req};
+    for (;;) {
+      const resp = await this.metricsEndpoint(pageReq, options);
+      for (const item of resp.series ?? []) {
         yield item;
       }
       if (resp.nextPageToken === undefined || resp.nextPageToken === '') {

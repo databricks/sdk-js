@@ -37,6 +37,20 @@ export interface ResolvedClientConfig {
   httpClient: HttpClient;
 
   /**
+   * Credentials resolved for this client (the caller's explicit credentials or
+   * the default chain). A subclass transport reuses these to authenticate on
+   * the same wire rather than resolving a second credential chain.
+   */
+  credentials: Credentials;
+
+  /**
+   * Client info that composes the User-Agent. A subclass transport builds the
+   * same User-Agent the HTTP client sends by taking clientInfo with the
+   * credentials' auth method.
+   */
+  clientInfo: ClientInfo;
+
+  /**
    * Timeout, in milliseconds, that the client sets. A call that sets no
    * timeout of its own takes it as its deadline.
    */
@@ -101,6 +115,8 @@ export async function resolveClientConfig(
   return {
     host,
     httpClient,
+    credentials,
+    clientInfo,
     ...(accountId !== undefined && {accountId}),
     ...(workspaceId !== undefined && {workspaceId}),
     ...(options.timeout !== undefined && {timeout: options.timeout}),

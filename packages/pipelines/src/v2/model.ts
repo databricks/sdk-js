@@ -119,6 +119,34 @@ export type EventLevel =
   | (typeof EventLevel)[keyof typeof EventLevel]
   | (string & {});
 
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const FlowType = {
+  /** Flow is incremental and reads only changes since the last update. */
+  INCREMENTAL: 'INCREMENTAL',
+  /** Flow writes to its destination in complete (streaming) mode. */
+  COMPLETE: 'COMPLETE',
+  /** Flow writes to its destination with a change flow (APPLY CHANGES INTO). */
+  CHANGE: 'CHANGE',
+  /** Flow writes to its destination with a snapshot change flow (APPLY CHANGES INTO ... FROM SNAPSHOT ...). */
+  SNAPSHOT_CHANGE: 'SNAPSHOT_CHANGE',
+  /** Flow writes to its destination in append (streaming) mode. */
+  APPEND: 'APPEND',
+  /** Flow writes to its destination in update (streaming) mode. */
+  UPDATE: 'UPDATE',
+  /** Flow writes to a materialized view. */
+  MATERIALIZED_VIEW: 'MATERIALIZED_VIEW',
+  /** Flow outputs to a view. */
+  VIEW: 'VIEW',
+  /**
+   * Unknown flow type. Used, for example, when we can't determine the
+   * output mode of a streaming flow.
+   */
+  UNKNOWN: 'UNKNOWN',
+  /** A batch flow with a replaceWhere predicate. */
+  REPLACE_WHERE: 'REPLACE_WHERE',
+} as const;
+export type FlowType = (typeof FlowType)[keyof typeof FlowType] | (string & {});
+
 /** Type of source system that a managed ingestion pipeline reads from. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const IngestionSourceType = {
@@ -142,6 +170,7 @@ export const IngestionSourceType = {
   JIRA: 'JIRA',
   CONFLUENCE: 'CONFLUENCE',
   META_MARKETING: 'META_MARKETING',
+  /** Google Ads advertising and reporting data, ingested through the Google Ads API. */
   GOOGLE_ADS: 'GOOGLE_ADS',
   TIKTOK_ADS: 'TIKTOK_ADS',
   ZENDESK: 'ZENDESK',
@@ -149,6 +178,7 @@ export const IngestionSourceType = {
   SMARTSHEET: 'SMARTSHEET',
   RABBITMQ: 'RABBITMQ',
   ONEDRIVE: 'ONEDRIVE',
+  ADOBE_ANALYTICS: 'ADOBE_ANALYTICS',
   FOREIGN_CATALOG: 'FOREIGN_CATALOG',
 } as const;
 export type IngestionSourceType =
@@ -289,6 +319,29 @@ export type PublishingMode =
   | (typeof PublishingMode)[keyof typeof PublishingMode]
   | (string & {});
 
+/** Action to be executed for repairing a broken destination table. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const RepairAction = {
+  /** Repair action unspecified. */
+  REPAIR_ACTION_UNSPECIFIED: 'REPAIR_ACTION_UNSPECIFIED',
+  /** Moves the CDC cursor to a new position chosen by RepositionCursorParams and resumes from there. */
+  REPOSITION_CURSOR: 'REPOSITION_CURSOR',
+  /**
+   * Applies a complete snapshot to the destination without resetting it or moving the CDC cursor, for
+   * example to fix data corruption.
+   */
+  RECONCILE_COMPLETE_SNAPSHOT: 'RECONCILE_COMPLETE_SNAPSHOT',
+  /**
+   * Like a full refresh, but without resetting the destination: applies a complete snapshot and moves the
+   * CDC cursor to the position chosen by RepositionCursorParams, for example after CDC log truncation.
+   */
+  RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR:
+    'RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR',
+} as const;
+export type RepairAction =
+  | (typeof RepairAction)[keyof typeof RepairAction]
+  | (string & {});
+
 /** What triggered this update. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const UpdateCause = {
@@ -353,6 +406,52 @@ export const UpdateState = {
 } as const;
 export type UpdateState =
   | (typeof UpdateState)[keyof typeof UpdateState]
+  | (string & {});
+
+/** The report's leading time dimension (aggregation grain). */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow = {
+  ADOBE_ANALYTICS_AGGREGATION_WINDOW_UNSPECIFIED:
+    'ADOBE_ANALYTICS_AGGREGATION_WINDOW_UNSPECIFIED',
+  HOUR: 'HOUR',
+  DAY: 'DAY',
+  WEEK: 'WEEK',
+  MONTH: 'MONTH',
+  QUARTER: 'QUARTER',
+  YEAR: 'YEAR',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow =
+  | (typeof AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow)[keyof typeof AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow]
+  | (string & {});
+
+/** The type of a pipeline dataset. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const DatasetType_DatasetType = {
+  /** Not set. */
+  DATASET_TYPE_UNSPECIFIED: 'DATASET_TYPE_UNSPECIFIED',
+  /** Dataset is a view. */
+  VIEW: 'VIEW',
+  /** Deprecated: use MATERIALIZED_VIEW, STREAMING_TABLE or MANAGED_TABLE. */
+  TABLE: 'TABLE',
+  /** A materialized view. */
+  MATERIALIZED_VIEW: 'MATERIALIZED_VIEW',
+  /** A streaming table. */
+  STREAMING_TABLE: 'STREAMING_TABLE',
+  /**
+   * The dataset type could not be determined, for example because an upstream dataset failed or
+   * the dataset was not part of a selective refresh.
+   */
+  DATASET_TYPE_UNKNOWN: 'DATASET_TYPE_UNKNOWN',
+  /**
+   * Dataset is a managed Delta table (created via the
+   * `CREATE TABLE ... FLOW` SQL syntax or the Python `dlt.create_table` API).
+   */
+  MANAGED_TABLE: 'MANAGED_TABLE',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type DatasetType_DatasetType =
+  | (typeof DatasetType_DatasetType)[keyof typeof DatasetType_DatasetType]
   | (string & {});
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
@@ -498,6 +597,20 @@ export type PipelineState_PipelineState =
   | (typeof PipelineState_PipelineState)[keyof typeof PipelineState_PipelineState]
   | (string & {});
 
+/** Strategy for choosing the new CDC cursor position. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const RepositionCursorParams_RepositionCursorStrategy = {
+  /** Reposition cursor strategy unspecified. */
+  REPOSITION_CURSOR_STRATEGY_UNSPECIFIED:
+    'REPOSITION_CURSOR_STRATEGY_UNSPECIFIED',
+  /** Repositions CDC to the latest available cursor. */
+  LATEST_AVAILABLE: 'LATEST_AVAILABLE',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type RepositionCursorParams_RepositionCursorStrategy =
+  | (typeof RepositionCursorParams_RepositionCursorStrategy)[keyof typeof RepositionCursorParams_RepositionCursorStrategy]
+  | (string & {});
+
 /** The SCD type to use to ingest the table. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ScdType_ScdType = {
@@ -570,6 +683,56 @@ export const Transformer_Format = {
 export type Transformer_Format =
   | (typeof Transformer_Format)[keyof typeof Transformer_Format]
   | (string & {});
+
+/**
+ * Adobe Analytics connector options, set in each `custom_report` table object's
+ * connector_options.adobe_analytics_options. aggregation_window, sync_start_date and
+ * custom_report_options are read per table, not source-wide.
+ */
+export interface AdobeAnalyticsOptions {
+  /** (Required) Aggregation window selecting the report's leading time dimension. */
+  aggregationWindow?:
+    | AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow
+    | undefined;
+  /** (Required) Start date for the initial sync in YYYY-MM-DD format. Must not be in the future. */
+  syncStartDate?: string | undefined;
+  /**
+   * (Required) Custom report definition. Every Adobe Analytics table is a custom report built from
+   * the report suites, metrics, calculated metrics, dimensions, and segments specified here.
+   */
+  customReportOptions?:
+    | AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions
+    | undefined;
+}
+
+/**
+ * User-defined custom report for the Adobe Analytics connector. Only supported on
+ * table-type objects, since a custom report requires a destination table.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions {
+  /**
+   * (Required) Whether to run the report against every report suite the credential can access.
+   * When false, include_specific_report_suites must be set.
+   */
+  includeAllReportSuites?: boolean | undefined;
+  /**
+   * (Optional) Report suites to fetch the report against (e.g. "myreportsuite"). Required
+   * when include_all_report_suites is false.
+   */
+  includeSpecificReportSuites?: string[] | undefined;
+  /**
+   * (Optional) Metrics to fetch for the report (e.g. "metrics/occurrences"). At least one metric
+   * or calculated metric is required.
+   */
+  metrics?: string[] | undefined;
+  /** (Optional) Calculated metrics to fetch for the report (e.g. "cm<company_id>_<metric_id>"). */
+  calculatedMetrics?: string[] | undefined;
+  /** (Optional) Dimensions to break down the report (e.g. "variables/mobiledevicetype"). At most five. */
+  dimensions?: string[] | undefined;
+  /** (Optional) Segments to filter the data in the report (e.g. "s<company_id>_<segment_id>"). */
+  segments?: string[] | undefined;
+}
 
 /** Top-level configuration for API Source connectors with arbitrary configuration. */
 export interface ApiSourceConnectorConfig {
@@ -773,7 +936,14 @@ export interface ConnectionParameters {
 /** Wrapper message for source-specific options to support multiple connector types */
 export interface ConnectorOptions {
   connectorOptions?:
-    | {$case: 'googleAdsOptions'; googleAdsOptions: GoogleAdsOptions}
+    | {
+        $case: 'googleAdsOptions';
+        /**
+         * Google Ads options for this object, such as the lookback window, sync start date and
+         * custom report definition.
+         */
+        googleAdsOptions: GoogleAdsOptions;
+      }
     | {$case: 'tiktokAdsOptions'; tiktokAdsOptions: TikTokAdsOptions}
     | {$case: 'sharepointOptions'; sharepointOptions: SharepointOptions}
     | {$case: 'gdriveOptions'; gdriveOptions: GoogleDriveOptions}
@@ -800,6 +970,10 @@ export interface ConnectorOptions {
         apiSourceConnectorOptions: ApiSourceConnectorOptions;
       }
     | {$case: 'onedriveOptions'; onedriveOptions: OneDriveOptions}
+    | {
+        $case: 'adobeAnalyticsOptions';
+        adobeAnalyticsOptions: AdobeAnalyticsOptions;
+      }
     | undefined;
 }
 
@@ -972,6 +1146,19 @@ export interface DataStagingOptions {
    */
   volumeName?: string | undefined;
 }
+
+/** A dataset defined by the pipeline. */
+export interface Dataset {
+  /** The type of the dataset. TABLE is deprecated and never returned. */
+  datasetType?: DatasetType_DatasetType | undefined;
+  /** Whether the dataset is private to the pipeline, i.e. not published to the catalog. */
+  isPrivate?: boolean | undefined;
+  /** The flows that write to this dataset. */
+  inputFlows?: string[] | undefined;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface DatasetType {}
 
 export interface DeletePipelineRequest {
   /** The ID of the pipeline to delete. */
@@ -1213,6 +1400,18 @@ export interface Filters {
   exclude?: string[] | undefined;
 }
 
+/** A flow defined by the pipeline. */
+export interface Flow {
+  /** The type of the flow. INCREMENTAL is deprecated and never returned. */
+  flowType?: FlowType | undefined;
+  /** The datasets of this pipeline this flow reads. Reads outside the pipeline are not represented. */
+  inputDatasets?: string[] | undefined;
+  /** The dataset this flow writes. */
+  outputDataset?: string | undefined;
+  /** The sink this flow writes. */
+  outputSink?: string | undefined;
+}
+
 export interface GetPipelineRequest {
   /** The ID of the pipeline. */
   pipelineId?: string | undefined;
@@ -1362,6 +1561,43 @@ export interface GoogleDriveOptions {
   url?: string | undefined;
   entityType?: GoogleDriveOptions_GoogleDriveEntityType | undefined;
   fileIngestionOptions?: FileIngestionOptions | undefined;
+}
+
+/** One element of a pipeline update's graph: a dataset, sink or flow. */
+export interface GraphElement {
+  /**
+   * Always set. Fully qualified and unquoted, e.g. `main.sales.orders`, when the pipeline
+   * qualifies the element. Unique among elements of the same kind.
+   */
+  identifier?: string | undefined;
+  /**
+   * Details specific to the element's kind. The set kind field is the element's kind. Later
+   * versions may add kinds; clients should treat unknown kinds as unknown rather than fail.
+   */
+  kind?:
+    | {
+        $case: 'dataset';
+        /** Set when the element is a dataset defined by the pipeline; see Dataset.dataset_type. */
+        dataset: Dataset;
+      }
+    | {
+        $case: 'sink';
+        /**
+         * Set when the element is a sink: an external destination written by the pipeline, such as a
+         * Kafka topic or Delta table.
+         */
+        sink: Sink;
+      }
+    | {
+        $case: 'flow';
+        /**
+         * Set when the element is a flow: a query that reads data and writes to one dataset or sink.
+         * Every flow is returned as an element, including the flow that defines a materialized view or
+         * view.
+         */
+        flow: Flow;
+      }
+    | undefined;
 }
 
 export interface IngestionGatewayPipelineDefinition {
@@ -1849,6 +2085,35 @@ export interface LinkedInAdsOptions_LinkedInAdsCustomReportOptions {
    * RevenueAttributionMetrics struct).
    */
   metrics?: string[] | undefined;
+}
+
+/** Request of ListGraphElements, served by the Pipelines API. */
+export interface ListGraphElementsRequest {
+  /** ID of the pipeline. */
+  pipelineId?: string | undefined;
+  /** ID of the pipeline update. The update must have completed. */
+  updateId?: string | undefined;
+  /**
+   * Maximum number of elements to return in one page. The server picks a default when unset and
+   * caps larger values.
+   */
+  pageSize?: number | undefined;
+  /**
+   * Page token from a previous response's next_page_token. pipeline_id and update_id must match
+   * the request that returned the token.
+   */
+  pageToken?: string | undefined;
+}
+
+/** Response of ListGraphElements. */
+export interface ListGraphElementsResponse {
+  /**
+   * The graph elements. Across the pages of one request, each element is returned exactly once.
+   * An element's inputs can reference elements on any page.
+   */
+  graphElements?: GraphElement[] | undefined;
+  /** Token to retrieve the next page of elements. Unset on the last page. */
+  nextPageToken?: string | undefined;
 }
 
 /**
@@ -2562,11 +2827,11 @@ export interface PipelineTestOptions {
    * sources. A path outside the test sources is rejected. To run one test, append `::` and the test
    * name to a file path, for example `/Workspace/orders/tests/test_orders.py::test_backfill`. When
    * empty, pytest collects tests from all declared test sources (still filtered by `pytest_args` if
-   * set). The list supports at most 1000 entries, each up to 4096 characters.
+   * set). The list supports at most 200 entries, each up to 4096 characters.
    */
   testSelection?: string[] | undefined;
   /**
-   * A list of arguments to pass to pytest, for example `["-m", "slow"]`. Only `-k` and `-m` are
+   * A list of arguments to pass to pytest, for example `["-k", "backfill"]`. Only `-k` and `-m` are
    * accepted, each followed by its value. Other arguments are rejected.
    */
   pytestArgs?: string[] | undefined;
@@ -3015,6 +3280,28 @@ export interface RedditAdsOptions_RedditAdsCustomReportOptions {
   breakdowns?: string[] | undefined;
 }
 
+/**
+ * A repair request where every destination table in tables_to_repair is repaired using the same action
+ * defined by action and params.
+ */
+export interface RepairRequest {
+  /**
+   * List of destination tables for repair, must be non-empty. Use the "*" wildcard to repair all tables.
+   * Use the same format as refresh_selection.
+   */
+  tablesToRepair?: string[] | undefined;
+  /** Action to be executed for repairing a broken destination table. */
+  action?: RepairAction | undefined;
+  /** Action-specific parameters for the repair action. */
+  actionSpecificParams?:
+    | {
+        $case: 'repositionCursorParams';
+        /** Params for the REPOSITION_CURSOR or RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR action. */
+        repositionCursorParams: RepositionCursorParams;
+      }
+    | undefined;
+}
+
 /** Specifies a replace_where predicate override for a replace where flow. */
 export interface ReplaceWhereOverride {
   /** Name of the flow to apply this override to. */
@@ -3024,6 +3311,12 @@ export interface ReplaceWhereOverride {
    * Example: `date = '2024-10-10' AND city = 'xyz'`
    */
   predicateOverride?: string | undefined;
+}
+
+/** Params required for the REPOSITION_CURSOR and RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR action. */
+export interface RepositionCursorParams {
+  /** Strategy for choosing new CDC cursor after reposition. */
+  strategy?: RepositionCursorParams_RepositionCursorStrategy | undefined;
 }
 
 export interface RestartWindow {
@@ -3117,6 +3410,14 @@ export interface SharepointOptions {
   fileIngestionOptions?: FileIngestionOptions | undefined;
 }
 
+/** A sink defined by the pipeline. */
+export interface Sink {
+  /** The format of the sink, e.g. "delta" or "kafka". */
+  format?: string | undefined;
+  /** The flows that write to this sink. */
+  inputFlows?: string[] | undefined;
+}
+
 /** Smartsheet specific options for ingestion */
 export interface SmartsheetOptions {
   /**
@@ -3151,7 +3452,14 @@ export interface SourceConfig {
    * can be overridden by the same field in the object-level connector_options.
    */
   connectorConfig?:
-    | {$case: 'googleAdsConfig'; googleAdsConfig: GoogleAdsConfig}
+    | {
+        $case: 'googleAdsConfig';
+        /**
+         * Pipeline-level Google Ads configuration, such as the manager account used to list
+         * customer accounts during source selection. Object-level google_ads_options override it.
+         */
+        googleAdsConfig: GoogleAdsConfig;
+      }
     | {
         $case: 'apiSourceConnectorConfig';
         /** Connector-specific top-level configuration for API Source connectors. */
@@ -3235,6 +3543,15 @@ export interface StartUpdateRequest {
    * Only replace_where flows may be specified. Flows not listed use their original predicate.
    */
   replaceWhereOverrides?: ReplaceWhereOverride[] | undefined;
+  /**
+   * A list of repair requests to fix broken destination tables in a CDC managed ingestion pipeline.
+   * Each request specifies a repair action and the tables it applies to.
+   * When repair requests are specified, `full_refresh` must be false and `full_refresh_selection`
+   * must be empty. `refresh_selection` can name tables to refresh or use `"*"` to refresh all tables.
+   * Other selection fields must be empty. A table listed in both `refresh_selection` and
+   * `tables_to_repair` receives the requested repair.
+   */
+  repairRequests?: RepairRequest[] | undefined;
 }
 
 export interface StartUpdateResponse {
@@ -3432,6 +3749,69 @@ export interface ZendeskSupportOptions {
    */
   startDate?: string | undefined;
 }
+
+export const unmarshalAdobeAnalyticsOptionsSchema: z.ZodType<AdobeAnalyticsOptions> =
+  z
+    .object({
+      aggregation_window: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      sync_start_date: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      custom_report_options: z
+        .lazy(
+          () =>
+            unmarshalAdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptionsSchema
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      aggregationWindow: d.aggregation_window,
+      syncStartDate: d.sync_start_date,
+      customReportOptions: d.custom_report_options,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalAdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptionsSchema: z.ZodType<AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions> =
+  z
+    .object({
+      include_all_report_suites: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_specific_report_suites: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      metrics: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      calculated_metrics: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      dimensions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      segments: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      includeAllReportSuites: d.include_all_report_suites,
+      includeSpecificReportSuites: d.include_specific_report_suites,
+      metrics: d.metrics,
+      calculatedMetrics: d.calculated_metrics,
+      dimensions: d.dimensions,
+      segments: d.segments,
+    }));
 
 export const unmarshalApiSourceConnectorConfigSchema: z.ZodType<ApiSourceConnectorConfig> =
   z
@@ -3818,6 +4198,10 @@ export const unmarshalConnectorOptionsSchema: z.ZodType<ConnectorOptions> = z
       .lazy(() => unmarshalOneDriveOptionsSchema)
       .nullish()
       .transform(v => v ?? undefined),
+    adobe_analytics_options: z
+      .lazy(() => unmarshalAdobeAnalyticsOptionsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -3839,6 +4223,7 @@ export const unmarshalConnectorOptionsSchema: z.ZodType<ConnectorOptions> = z
         d.reddit_ads_options,
         d.api_source_connector_options,
         d.onedrive_options,
+        d.adobe_analytics_options,
       ].filter(v => v !== undefined).length <= 1,
     {message: 'ConnectorOptions.ConnectorOptions: multiple oneof members set'}
   )
@@ -3933,7 +4318,15 @@ export const unmarshalConnectorOptionsSchema: z.ZodType<ConnectorOptions> = z
                                             $case: 'onedriveOptions' as const,
                                             onedriveOptions: d.onedrive_options,
                                           }
-                                        : undefined,
+                                        : d.adobe_analytics_options !==
+                                            undefined
+                                          ? {
+                                              $case:
+                                                'adobeAnalyticsOptions' as const,
+                                              adobeAnalyticsOptions:
+                                                d.adobe_analytics_options,
+                                            }
+                                          : undefined,
   }));
 
 export const unmarshalCreatePipelineRequestSchema: z.ZodType<CreatePipelineRequest> =
@@ -4189,6 +4582,29 @@ export const unmarshalDataStagingOptionsSchema: z.ZodType<DataStagingOptions> =
       schemaName: d.schema_name,
       volumeName: d.volume_name,
     }));
+
+export const unmarshalDatasetSchema: z.ZodType<Dataset> = z
+  .object({
+    dataset_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_private: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_flows: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    datasetType: d.dataset_type,
+    isPrivate: d.is_private,
+    inputFlows: d.input_flows,
+  }));
+
+export const unmarshalDatasetTypeSchema: z.ZodType<DatasetType> = z.object({});
 
 export const unmarshalDeletePipelineRequestSchema: z.ZodType<DeletePipelineRequest> =
   z
@@ -4557,6 +4973,32 @@ export const unmarshalFiltersSchema: z.ZodType<Filters> = z
     exclude: d.exclude,
   }));
 
+export const unmarshalFlowSchema: z.ZodType<Flow> = z
+  .object({
+    flow_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_datasets: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    output_dataset: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    output_sink: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    flowType: d.flow_type,
+    inputDatasets: d.input_datasets,
+    outputDataset: d.output_dataset,
+    outputSink: d.output_sink,
+  }));
+
 export const unmarshalGetPipelineRequestSchema: z.ZodType<GetPipelineRequest> =
   z
     .object({
@@ -4770,6 +5212,41 @@ export const unmarshalGoogleDriveOptionsSchema: z.ZodType<GoogleDriveOptions> =
       entityType: d.entity_type,
       fileIngestionOptions: d.file_ingestion_options,
     }));
+
+export const unmarshalGraphElementSchema: z.ZodType<GraphElement> = z
+  .object({
+    identifier: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    dataset: z
+      .lazy(() => unmarshalDatasetSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    sink: z
+      .lazy(() => unmarshalSinkSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    flow: z
+      .lazy(() => unmarshalFlowSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .refine(
+    d => [d.dataset, d.sink, d.flow].filter(v => v !== undefined).length <= 1,
+    {message: 'GraphElement.Kind: multiple oneof members set'}
+  )
+  .transform(d => ({
+    identifier: d.identifier,
+    kind:
+      d.dataset !== undefined
+        ? {$case: 'dataset' as const, dataset: d.dataset}
+        : d.sink !== undefined
+          ? {$case: 'sink' as const, sink: d.sink}
+          : d.flow !== undefined
+            ? {$case: 'flow' as const, flow: d.flow}
+            : undefined,
+  }));
 
 export const unmarshalIngestionGatewayPipelineDefinitionSchema: z.ZodType<IngestionGatewayPipelineDefinition> =
   z
@@ -5378,6 +5855,51 @@ export const unmarshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema: z
       entityGranularity: d.entity_granularity,
       timeGranularity: d.time_granularity,
       metrics: d.metrics,
+    }));
+
+export const unmarshalListGraphElementsRequestSchema: z.ZodType<ListGraphElementsRequest> =
+  z
+    .object({
+      pipeline_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      update_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_size: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pipelineId: d.pipeline_id,
+      updateId: d.update_id,
+      pageSize: d.page_size,
+      pageToken: d.page_token,
+    }));
+
+export const unmarshalListGraphElementsResponseSchema: z.ZodType<ListGraphElementsResponse> =
+  z
+    .object({
+      graph_elements: z
+        .array(z.lazy(() => unmarshalGraphElementSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      next_page_token: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      graphElements: d.graph_elements,
+      nextPageToken: d.next_page_token,
     }));
 
 export const unmarshalListPipelineEventsRequestSchema: z.ZodType<ListPipelineEventsRequest> =
@@ -6860,6 +7382,33 @@ export const unmarshalRedditAdsOptions_RedditAdsCustomReportOptionsSchema: z.Zod
       breakdowns: d.breakdowns,
     }));
 
+export const unmarshalRepairRequestSchema: z.ZodType<RepairRequest> = z
+  .object({
+    tables_to_repair: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+    action: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    reposition_cursor_params: z
+      .lazy(() => unmarshalRepositionCursorParamsSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    tablesToRepair: d.tables_to_repair,
+    action: d.action,
+    actionSpecificParams:
+      d.reposition_cursor_params !== undefined
+        ? {
+            $case: 'repositionCursorParams' as const,
+            repositionCursorParams: d.reposition_cursor_params,
+          }
+        : undefined,
+  }));
+
 export const unmarshalReplaceWhereOverrideSchema: z.ZodType<ReplaceWhereOverride> =
   z
     .object({
@@ -6875,6 +7424,18 @@ export const unmarshalReplaceWhereOverrideSchema: z.ZodType<ReplaceWhereOverride
     .transform(d => ({
       flowName: d.flow_name,
       predicateOverride: d.predicate_override,
+    }));
+
+export const unmarshalRepositionCursorParamsSchema: z.ZodType<RepositionCursorParams> =
+  z
+    .object({
+      strategy: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      strategy: d.strategy,
     }));
 
 export const unmarshalRestartWindowSchema: z.ZodType<RestartWindow> = z
@@ -7023,6 +7584,22 @@ export const unmarshalSharepointOptionsSchema: z.ZodType<SharepointOptions> = z
     url: d.url,
     entityType: d.entity_type,
     fileIngestionOptions: d.file_ingestion_options,
+  }));
+
+export const unmarshalSinkSchema: z.ZodType<Sink> = z
+  .object({
+    format: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    input_flows: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    format: d.format,
+    inputFlows: d.input_flows,
   }));
 
 export const unmarshalSmartsheetOptionsSchema: z.ZodType<SmartsheetOptions> = z
@@ -7184,6 +7761,10 @@ export const unmarshalStartUpdateRequestSchema: z.ZodType<StartUpdateRequest> =
         .array(z.lazy(() => unmarshalReplaceWhereOverrideSchema))
         .nullish()
         .transform(v => v ?? undefined),
+      repair_requests: z
+        .array(z.lazy(() => unmarshalRepairRequestSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pipelineId: d.pipeline_id,
@@ -7201,6 +7782,7 @@ export const unmarshalStartUpdateRequestSchema: z.ZodType<StartUpdateRequest> =
       rewindSpec: d.rewind_spec,
       parameters: d.parameters,
       replaceWhereOverrides: d.replace_where_overrides,
+      repairRequests: d.repair_requests,
     }));
 
 export const unmarshalStartUpdateResponseSchema: z.ZodType<StartUpdateResponse> =
@@ -7505,6 +8087,43 @@ export const unmarshalZendeskSupportOptionsSchema: z.ZodType<ZendeskSupportOptio
       startDate: d.start_date,
     }));
 
+export const marshalAdobeAnalyticsOptionsSchema: z.ZodType = z
+  .object({
+    aggregationWindow: z.string().optional(),
+    syncStartDate: z.string().optional(),
+    customReportOptions: z
+      .lazy(
+        () =>
+          marshalAdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptionsSchema
+      )
+      .optional(),
+  })
+  .transform(d => ({
+    aggregation_window: d.aggregationWindow,
+    sync_start_date: d.syncStartDate,
+    custom_report_options: d.customReportOptions,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalAdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptionsSchema: z.ZodType =
+  z
+    .object({
+      includeAllReportSuites: z.boolean().optional(),
+      includeSpecificReportSuites: z.array(z.string()).optional(),
+      metrics: z.array(z.string()).optional(),
+      calculatedMetrics: z.array(z.string()).optional(),
+      dimensions: z.array(z.string()).optional(),
+      segments: z.array(z.string()).optional(),
+    })
+    .transform(d => ({
+      include_all_report_suites: d.includeAllReportSuites,
+      include_specific_report_suites: d.includeSpecificReportSuites,
+      metrics: d.metrics,
+      calculated_metrics: d.calculatedMetrics,
+      dimensions: d.dimensions,
+      segments: d.segments,
+    }));
+
 export const marshalApiSourceConnectorConfigSchema: z.ZodType = z
   .object({
     configs: z.record(z.string(), z.string()).optional(),
@@ -7745,6 +8364,12 @@ export const marshalConnectorOptionsSchema: z.ZodType = z
           $case: z.literal('onedriveOptions'),
           onedriveOptions: z.lazy(() => marshalOneDriveOptionsSchema),
         }),
+        z.object({
+          $case: z.literal('adobeAnalyticsOptions'),
+          adobeAnalyticsOptions: z.lazy(
+            () => marshalAdobeAnalyticsOptionsSchema
+          ),
+        }),
       ])
       .optional(),
   })
@@ -7800,6 +8425,9 @@ export const marshalConnectorOptionsSchema: z.ZodType = z
     }),
     ...(d.connectorOptions?.$case === 'onedriveOptions' && {
       onedrive_options: d.connectorOptions.onedriveOptions,
+    }),
+    ...(d.connectorOptions?.$case === 'adobeAnalyticsOptions' && {
+      adobe_analytics_options: d.connectorOptions.adobeAnalyticsOptions,
     }),
   }));
 
@@ -7924,6 +8552,20 @@ export const marshalDataStagingOptionsSchema: z.ZodType = z
     schema_name: d.schemaName,
     volume_name: d.volumeName,
   }));
+
+export const marshalDatasetSchema: z.ZodType = z
+  .object({
+    datasetType: z.string().optional(),
+    isPrivate: z.boolean().optional(),
+    inputFlows: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    dataset_type: d.datasetType,
+    is_private: d.isPrivate,
+    input_flows: d.inputFlows,
+  }));
+
+export const marshalDatasetTypeSchema: z.ZodType = z.object({});
 
 export const marshalDeletePipelineRequestSchema: z.ZodType = z
   .object({
@@ -8111,6 +8753,20 @@ export const marshalFiltersSchema: z.ZodType = z
     exclude: d.exclude,
   }));
 
+export const marshalFlowSchema: z.ZodType = z
+  .object({
+    flowType: z.string().optional(),
+    inputDatasets: z.array(z.string()).optional(),
+    outputDataset: z.string().optional(),
+    outputSink: z.string().optional(),
+  })
+  .transform(d => ({
+    flow_type: d.flowType,
+    input_datasets: d.inputDatasets,
+    output_dataset: d.outputDataset,
+    output_sink: d.outputSink,
+  }));
+
 export const marshalGetPipelineRequestSchema: z.ZodType = z
   .object({
     pipelineId: z.string().optional(),
@@ -8227,6 +8883,33 @@ export const marshalGoogleDriveOptionsSchema: z.ZodType = z
     url: d.url,
     entity_type: d.entityType,
     file_ingestion_options: d.fileIngestionOptions,
+  }));
+
+export const marshalGraphElementSchema: z.ZodType = z
+  .object({
+    identifier: z.string().optional(),
+    kind: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('dataset'),
+          dataset: z.lazy(() => marshalDatasetSchema),
+        }),
+        z.object({
+          $case: z.literal('sink'),
+          sink: z.lazy(() => marshalSinkSchema),
+        }),
+        z.object({
+          $case: z.literal('flow'),
+          flow: z.lazy(() => marshalFlowSchema),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    identifier: d.identifier,
+    ...(d.kind?.$case === 'dataset' && {dataset: d.kind.dataset}),
+    ...(d.kind?.$case === 'sink' && {sink: d.kind.sink}),
+    ...(d.kind?.$case === 'flow' && {flow: d.kind.flow}),
   }));
 
 export const marshalIngestionGatewayPipelineDefinitionSchema: z.ZodType = z
@@ -8596,6 +9279,30 @@ export const marshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema: z.Z
       time_granularity: d.timeGranularity,
       metrics: d.metrics,
     }));
+
+export const marshalListGraphElementsRequestSchema: z.ZodType = z
+  .object({
+    pipelineId: z.string().optional(),
+    updateId: z.string().optional(),
+    pageSize: z.number().int().optional(),
+    pageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    pipeline_id: d.pipelineId,
+    update_id: d.updateId,
+    page_size: d.pageSize,
+    page_token: d.pageToken,
+  }));
+
+export const marshalListGraphElementsResponseSchema: z.ZodType = z
+  .object({
+    graphElements: z.array(z.lazy(() => marshalGraphElementSchema)).optional(),
+    nextPageToken: z.string().optional(),
+  })
+  .transform(d => ({
+    graph_elements: d.graphElements,
+    next_page_token: d.nextPageToken,
+  }));
 
 export const marshalListPipelineEventsRequestSchema: z.ZodType = z
   .object({
@@ -9398,6 +10105,29 @@ export const marshalRedditAdsOptions_RedditAdsCustomReportOptionsSchema: z.ZodTy
       breakdowns: d.breakdowns,
     }));
 
+export const marshalRepairRequestSchema: z.ZodType = z
+  .object({
+    tablesToRepair: z.array(z.string()).optional(),
+    action: z.string().optional(),
+    actionSpecificParams: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('repositionCursorParams'),
+          repositionCursorParams: z.lazy(
+            () => marshalRepositionCursorParamsSchema
+          ),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    tables_to_repair: d.tablesToRepair,
+    action: d.action,
+    ...(d.actionSpecificParams?.$case === 'repositionCursorParams' && {
+      reposition_cursor_params: d.actionSpecificParams.repositionCursorParams,
+    }),
+  }));
+
 export const marshalReplaceWhereOverrideSchema: z.ZodType = z
   .object({
     flowName: z.string().optional(),
@@ -9406,6 +10136,14 @@ export const marshalReplaceWhereOverrideSchema: z.ZodType = z
   .transform(d => ({
     flow_name: d.flowName,
     predicate_override: d.predicateOverride,
+  }));
+
+export const marshalRepositionCursorParamsSchema: z.ZodType = z
+  .object({
+    strategy: z.string().optional(),
+  })
+  .transform(d => ({
+    strategy: d.strategy,
   }));
 
 export const marshalRestartWindowSchema: z.ZodType = z
@@ -9496,6 +10234,16 @@ export const marshalSharepointOptionsSchema: z.ZodType = z
     file_ingestion_options: d.fileIngestionOptions,
   }));
 
+export const marshalSinkSchema: z.ZodType = z
+  .object({
+    format: z.string().optional(),
+    inputFlows: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    format: d.format,
+    input_flows: d.inputFlows,
+  }));
+
 export const marshalSmartsheetOptionsSchema: z.ZodType = z
   .object({
     enforceSchema: z.boolean().optional(),
@@ -9582,6 +10330,9 @@ export const marshalStartUpdateRequestSchema: z.ZodType = z
     replaceWhereOverrides: z
       .array(z.lazy(() => marshalReplaceWhereOverrideSchema))
       .optional(),
+    repairRequests: z
+      .array(z.lazy(() => marshalRepairRequestSchema))
+      .optional(),
   })
   .transform(d => ({
     pipeline_id: d.pipelineId,
@@ -9599,6 +10350,7 @@ export const marshalStartUpdateRequestSchema: z.ZodType = z
     rewind_spec: d.rewindSpec,
     parameters: d.parameters,
     replace_where_overrides: d.replaceWhereOverrides,
+    repair_requests: d.repairRequests,
   }));
 
 export const marshalStartUpdateResponseSchema: z.ZodType = z
@@ -9776,6 +10528,38 @@ export const marshalZendeskSupportOptionsSchema: z.ZodType = z
   .transform(d => ({
     start_date: d.startDate,
   }));
+
+/** Converts AdobeAnalyticsOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AdobeAnalyticsOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (message: AdobeAnalyticsOptions): string =>
+    jsonBigint.stringify(marshalAdobeAnalyticsOptionsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): AdobeAnalyticsOptions =>
+    unmarshalAdobeAnalyticsOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions = {
+  /** Returns the JSON of the message. */
+  toJson: (
+    message: AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions
+  ): string =>
+    jsonBigint.stringify(
+      marshalAdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptionsSchema.parse(
+        message
+      )
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (
+    json: string
+  ): AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions =>
+    unmarshalAdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptionsSchema.parse(
+      parseJson(json)
+    ),
+};
 
 /** Converts ApiSourceConnectorConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
@@ -9968,6 +10752,28 @@ export const DataStagingOptions = {
     unmarshalDataStagingOptionsSchema.parse(parseJson(json)),
 };
 
+/** Converts Dataset messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Dataset = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Dataset): string =>
+    jsonBigint.stringify(marshalDatasetSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Dataset =>
+    unmarshalDatasetSchema.parse(parseJson(json)),
+};
+
+/** Converts DatasetType messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasetType = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasetType): string =>
+    jsonBigint.stringify(marshalDatasetTypeSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatasetType =>
+    unmarshalDatasetTypeSchema.parse(parseJson(json)),
+};
+
 /** Converts DeletePipelineRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const DeletePipelineRequest = {
@@ -10067,6 +10873,16 @@ export const Filters = {
     unmarshalFiltersSchema.parse(parseJson(json)),
 };
 
+/** Converts Flow messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Flow = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Flow): string =>
+    jsonBigint.stringify(marshalFlowSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Flow => unmarshalFlowSchema.parse(parseJson(json)),
+};
+
 /** Converts GetPipelineRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const GetPipelineRequest = {
@@ -10155,6 +10971,17 @@ export const GoogleDriveOptions = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): GoogleDriveOptions =>
     unmarshalGoogleDriveOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts GraphElement messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const GraphElement = {
+  /** Returns the JSON of the message. */
+  toJson: (message: GraphElement): string =>
+    jsonBigint.stringify(marshalGraphElementSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): GraphElement =>
+    unmarshalGraphElementSchema.parse(parseJson(json)),
 };
 
 /** Converts IngestionGatewayPipelineDefinition messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -10399,6 +11226,28 @@ export const LinkedInAdsOptions_LinkedInAdsCustomReportOptions = {
     unmarshalLinkedInAdsOptions_LinkedInAdsCustomReportOptionsSchema.parse(
       parseJson(json)
     ),
+};
+
+/** Converts ListGraphElementsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListGraphElementsRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListGraphElementsRequest): string =>
+    jsonBigint.stringify(marshalListGraphElementsRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListGraphElementsRequest =>
+    unmarshalListGraphElementsRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts ListGraphElementsResponse messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const ListGraphElementsResponse = {
+  /** Returns the JSON of the message. */
+  toJson: (message: ListGraphElementsResponse): string =>
+    jsonBigint.stringify(marshalListGraphElementsResponseSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): ListGraphElementsResponse =>
+    unmarshalListGraphElementsResponseSchema.parse(parseJson(json)),
 };
 
 /** Converts ListPipelineEventsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -10925,6 +11774,17 @@ export const RedditAdsOptions_RedditAdsCustomReportOptions = {
     ),
 };
 
+/** Converts RepairRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepairRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepairRequest): string =>
+    jsonBigint.stringify(marshalRepairRequestSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RepairRequest =>
+    unmarshalRepairRequestSchema.parse(parseJson(json)),
+};
+
 /** Converts ReplaceWhereOverride messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const ReplaceWhereOverride = {
@@ -10934,6 +11794,17 @@ export const ReplaceWhereOverride = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): ReplaceWhereOverride =>
     unmarshalReplaceWhereOverrideSchema.parse(parseJson(json)),
+};
+
+/** Converts RepositionCursorParams messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RepositionCursorParams = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RepositionCursorParams): string =>
+    jsonBigint.stringify(marshalRepositionCursorParamsSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RepositionCursorParams =>
+    unmarshalRepositionCursorParamsSchema.parse(parseJson(json)),
 };
 
 /** Converts RestartWindow messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -11022,6 +11893,16 @@ export const SharepointOptions = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): SharepointOptions =>
     unmarshalSharepointOptionsSchema.parse(parseJson(json)),
+};
+
+/** Converts Sink messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Sink = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Sink): string =>
+    jsonBigint.stringify(marshalSinkSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Sink => unmarshalSinkSchema.parse(parseJson(json)),
 };
 
 /** Converts SmartsheetOptions messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

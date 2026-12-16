@@ -104,7 +104,10 @@ export class ModelServingClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -435,7 +438,7 @@ export class ModelServingClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serving-endpoints/${encodePathVariable(req.name)}/tags`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalPatchInferenceEndpointTagsRequestSchema
     );
     let resp: PatchInferenceEndpointTagsResponse | undefined;
@@ -473,7 +476,7 @@ export class ModelServingClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serving-endpoints/${encodePathVariable(req.name)}/telemetry-config`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalPatchInferenceEndpointTelemetryConfigRequestSchema
     );
     let resp: InferenceEndpointDetailed | undefined;
@@ -508,7 +511,7 @@ export class ModelServingClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serving-endpoints/${encodePathVariable(req.name)}/ai-gateway`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalPutInferenceEndpointAiGatewayRequestSchema
     );
     let resp: PutInferenceEndpointAiGatewayResponse | undefined;
@@ -546,7 +549,7 @@ export class ModelServingClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serving-endpoints/${encodePathVariable(req.name)}/config`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalPutInferenceEndpointConfigRequestSchema
     );
     let resp: InferenceEndpointDetailed | undefined;
@@ -593,7 +596,7 @@ export class ModelServingClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serving-endpoints/${encodePathVariable(req.name)}/rate-limits`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalPutInferenceEndpointRateLimitsRequestSchema
     );
     let resp: PutInferenceEndpointRateLimitsResponse | undefined;
@@ -630,7 +633,10 @@ export class ModelServingClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serving-endpoints/pt/${encodePathVariable(req.name)}/config`;
-    const body = marshalRequest(req, marshalPutPtEndpointConfigRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalPutPtEndpointConfigRequestSchema
+    );
     let resp: InferenceEndpointDetailed | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -681,7 +687,7 @@ export class ModelServingClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/serving-endpoints/${encodePathVariable(req.name)}/notifications`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalUpdateInferenceEndpointNotificationsRequestSchema
     );
     let resp: UpdateInferenceEndpointNotificationsResponse | undefined;

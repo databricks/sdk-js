@@ -1195,8 +1195,9 @@ export interface AppDeploymentScanFinding {
    */
   status?: ScanFindingStatus | undefined;
   /**
-   * The stable id of the finding (the last segment of `name`), derived from the rule, file,
-   * and line so the same issue keeps its triage status across re-scans.
+   * The stable ID of the finding (the last segment of `name`). Code and secret IDs are derived
+   * from the rule, file and line; dependency IDs use the rule, lockfile and full versioned package
+   * URL. A dependency version change creates a new finding and does not carry over triage.
    */
   findingId?: string | undefined;
   /** The scanner rule that produced the finding. */
@@ -1212,7 +1213,10 @@ export interface AppDeploymentScanFinding {
    * severity.
    */
   severity?: ScanFindingSeverity | undefined;
-  /** The scanner that produced the finding. Unset when the scanner is not recognized. */
+  /**
+   * Deprecated: use `category`. Set to `SCAN_FINDING_SCANNER_TYPE_SEMGREP` only for code-analysis
+   * findings; unset for other categories.
+   */
   scannerType?: ScanFindingScannerType | undefined;
 }
 
@@ -1547,9 +1551,9 @@ export interface AsyncUpdateAppRequest {
   /**
    * Comma-separated names of the `app` fields to update, such as `description` or `resources`.
    * A field named in the mask but absent from `app` is cleared, except `compute_size`, which resets
-   * to `MEDIUM`. Sent in the request body together with `app`. A `*` mask does not include
-   * `custom_domains`; name it to set or clear them. Apps in a space can only update `description`
-   * and `resources`.
+   * to `MEDIUM`. Sent in the request body together with `app`. Name `custom_domains` explicitly to
+   * update it; a `*` mask excludes it. Apps in a space can update `description` and, when
+   * supported by the space, `resources`.
    */
   updateMask?: FieldMask<App> | undefined;
   /** The name of the app to update. */
@@ -1780,7 +1784,10 @@ export interface ListAppDeploymentsResponse {
 
 /** Request to list all apps deployed in the workspace */
 export interface ListAppsRequest {
-  /** Pagination token to go to the next page of apps. Requests first page if absent. */
+  /**
+   * Opaque token from a previous response. Omit it to request the first page. If a token is
+   * rejected, restart the listing without it.
+   */
   pageToken?: string | undefined;
   /** Upper bound for items returned. */
   pageSize?: number | undefined;
@@ -1788,9 +1795,10 @@ export interface ListAppsRequest {
   space?: string | undefined;
 }
 
+/** A page of apps. ListApps does not return a total count. */
 export interface ListAppsResponse {
   apps?: App[] | undefined;
-  /** Pagination token to request the next page of apps. */
+  /** Opaque token to request the next page of apps. */
   nextPageToken?: string | undefined;
 }
 
@@ -5359,8 +5367,20 @@ function durationToWire(d: Temporal.Duration): string {
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n

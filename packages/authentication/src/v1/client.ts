@@ -76,7 +76,10 @@ export class AuthenticationClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -547,7 +550,7 @@ export class AuthenticationClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/servicePrincipals/${encodePathVariable(req.servicePrincipal ?? '')}/credentials/secrets`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, servicePrincipal: undefined},
       marshalCreateServicePrincipalSecretRequestSchema
     );
     let resp: CreateServicePrincipalSecretResponse | undefined;
@@ -579,7 +582,7 @@ export class AuthenticationClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/servicePrincipals/${encodePathVariable(req.servicePrincipal ?? '')}/credentials/secrets`;
     const body = marshalRequest(
-      req,
+      {...req, servicePrincipal: undefined},
       marshalCreateServicePrincipalSecretRequestSchema
     );
     let resp: CreateServicePrincipalSecretResponse | undefined;
@@ -675,7 +678,7 @@ export class AuthenticationClient {
     return resp;
   }
 
-  /** List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values. On the account endpoint, pass `-` as the service principal to list the secrets of every service principal in the account (account admins only). The workspace endpoint does not support `-`. */
+  /** List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values. On the account endpoint, pass `-` as the service principal to list the secrets of every service principal in the account (account admins only). On the workspace endpoint, pass `-` to list the secrets of the service principals the caller may list (where enabled). */
   async listServicePrincipalSecrets(
     req: ListServicePrincipalSecretsRequest,
     options?: CallOptions
@@ -733,7 +736,7 @@ export class AuthenticationClient {
     }
   }
 
-  /** List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values. On the account endpoint, pass `-` as the service principal to list the secrets of every service principal in the account (account admins only). The workspace endpoint does not support `-`. */
+  /** List all secrets associated with the given service principal. This operation only returns information about the secrets themselves and does not include the secret values. On the account endpoint, pass `-` as the service principal to list the secrets of every service principal in the account (account admins only). On the workspace endpoint, pass `-` to list the secrets of the service principals the caller may list (where enabled). */
   async listServicePrincipalSecretsProxy(
     req: ListServicePrincipalSecretsRequest,
     options?: CallOptions

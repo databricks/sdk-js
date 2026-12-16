@@ -24,6 +24,8 @@ export {
   ListStableUrlsResponse,
   LocationMapping,
   LocationMappingEntry,
+  RefreshAssetReplicationConfigRequest,
+  RefreshAssetReplicationConfigResponse,
   StableUrl,
   UcCatalog,
   UcReplicationConfig,

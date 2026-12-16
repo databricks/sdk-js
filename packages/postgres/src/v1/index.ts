@@ -42,6 +42,7 @@ export {
   UpdateProjectOperation,
   UpdateRoleOperation,
   UpdateSnapshotScheduleOperation,
+  UpdateSyncedTableOperation,
 } from './client';
 
 export {
@@ -219,6 +220,7 @@ export {
   UpdateProjectRequest,
   UpdateRoleRequest,
   UpdateSnapshotScheduleRequest,
+  UpdateSyncedTableRequest,
   WeeklySchedule,
 } from './model';
 
@@ -231,4 +233,5 @@ export {
   projectFieldMask,
   roleFieldMask,
   snapshotScheduleFieldMask,
+  syncedTableFieldMask,
 } from './model';

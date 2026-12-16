@@ -207,7 +207,10 @@ export class ExperimentsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -229,7 +232,7 @@ export class ExperimentsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.name)}/cancel`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalCancelIssueDetectionRunRequestSchema
     );
     let resp: CancelIssueDetectionRunResponse | undefined;
@@ -367,7 +370,10 @@ export class ExperimentsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.parent)}/issues:detect`;
-    const body = marshalRequest(req, marshalDetectIssuesRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalDetectIssuesRequestSchema
+    );
     let resp: DetectIssuesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -461,7 +467,10 @@ export class ExperimentsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/${encodePathVariable(req.parent)}/issues:search`;
-    const body = marshalRequest(req, marshalSearchIssuesRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalSearchIssuesRequestSchema
+    );
     let resp: SearchIssuesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -849,7 +858,10 @@ export class ExperimentsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}`;
-    const body = marshalRequest(req, marshalFinalizeLoggedModelRequestSchema);
+    const body = marshalRequest(
+      {...req, modelId: undefined},
+      marshalFinalizeLoggedModelRequestSchema
+    );
     let resp: FinalizeLoggedModelResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1331,7 +1343,10 @@ export class ExperimentsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}/params`;
-    const body = marshalRequest(req, marshalLogLoggedModelParamsRequestSchema);
+    const body = marshalRequest(
+      {...req, modelId: undefined},
+      marshalLogLoggedModelParamsRequestSchema
+    );
     let resp: LogLoggedModelParamsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1750,7 +1765,10 @@ export class ExperimentsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/mlflow/logged-models/${encodePathVariable(req.modelId)}/tags`;
-    const body = marshalRequest(req, marshalSetLoggedModelTagsRequestSchema);
+    const body = marshalRequest(
+      {...req, modelId: undefined},
+      marshalSetLoggedModelTagsRequestSchema
+    );
     let resp: SetLoggedModelTagsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

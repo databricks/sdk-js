@@ -137,6 +137,7 @@ export interface ComputeSpec {
 
 /** Selects a sandbox directory to create and whether to create its parents. */
 export interface CreateDirectoryRequest {
+  /** Sandbox resource name, for example `sandboxes/my-sandbox`. */
   parent?: string | undefined;
   /** Absolute UTF-8 path of the directory. */
   path?: string | undefined;
@@ -166,6 +167,7 @@ export interface CreateSandboxRequest {
 
 /** Selects a sandbox path to delete and whether to delete its contents. */
 export interface DeletePathRequest {
+  /** Sandbox resource name, for example `sandboxes/my-sandbox`. */
   parent?: string | undefined;
   /** Absolute UTF-8 path of the entry to delete. */
   path?: string | undefined;
@@ -310,6 +312,7 @@ export interface ExecuteCommandSyncResponse {
 
 /** Selects a sandbox path for metadata inspection. */
 export interface GetMetadataRequest {
+  /** Sandbox resource name, for example `sandboxes/my-sandbox`. */
   parent?: string | undefined;
   /** Absolute UTF-8 path of the entry to inspect. */
   path?: string | undefined;
@@ -324,6 +327,17 @@ export interface GetMetadataResponse {
 export interface GetSandboxRequest {
   /** Resource name of the sandbox to retrieve, in the form `sandboxes/{sandbox_id}`. */
   name?: string | undefined;
+}
+
+/** Identity configuration for the sandbox: the credentials/tokens it is provisioned with. */
+export interface IdentitySpec {
+  /**
+   * API scopes for the sandbox's workspace access token, such as `sql` or `workspace`. Each scope
+   * must already be in your token. The sandbox mounts `/Workspace` only if the list includes
+   * `workspace`, and `/Volumes` only if it includes `unity-catalog`.
+   * Supported only for Lakebox sandboxes. This setting is fixed when the sandbox is created.
+   */
+  apiScopes?: string[] | undefined;
 }
 
 /** Request to list tracked command executions, newest first. */
@@ -358,6 +372,7 @@ export interface ListCommandsResponse {
 
 /** Selects a page of immediate entries from a sandbox directory. */
 export interface ListDirectoryContentsRequest {
+  /** Sandbox resource name, for example `sandboxes/my-sandbox`. */
   parent?: string | undefined;
   /** Absolute UTF-8 path of the directory. */
   path?: string | undefined;
@@ -373,6 +388,7 @@ export interface ListDirectoryContentsRequest {
  */
 export interface ListDirectoryContentsResponse {
   contents?: SandboxFileInfo[] | undefined;
+  /** Token for the next page. Empty on the final page. */
   nextPageToken?: string | undefined;
 }
 
@@ -399,13 +415,8 @@ export interface ListSandboxesResponse {
 }
 
 /** Network configuration for the sandbox. */
-export interface NetworkSpec {
-  /**
-   * Whether the sandbox can access the public internet. Defaults to true.
-   * See [networking](https://docs.databricks.com/en/compute/serverless/sandbox#networking).
-   */
-  internetAccess?: boolean | undefined;
-}
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface NetworkSpec {}
 
 /** Identifies the source and exact destination for a sandbox path rename. */
 export interface RenamePathRequest {
@@ -447,16 +458,28 @@ export interface Sandbox {
 
 /** Metadata for a sandbox filesystem entry, describing a final symlink itself. */
 export interface SandboxFileInfo {
+  /** Final component of the entry's path. */
   name?: string | undefined;
+  /** Absolute path of the entry. */
   path?: string | undefined;
+  /** Type of the entry. A symlink is reported as a symlink, not as the type of its target. */
   fileType?: SandboxFileType | undefined;
+  /** Size of the entry in bytes. */
   size?: bigint | undefined;
+  /** Permission bits of the entry as an integer, for example 420 for `0644`. */
   mode?: number | undefined;
+  /** Type and permissions in `ls -l` form, for example `-rw-r--r--`. */
   permissions?: string | undefined;
+  /** Name of the owning user, or the numeric user ID when the sandbox has no name for it. */
   owner?: string | undefined;
+  /** Name of the owning group, or the numeric group ID when the sandbox has no name for it. */
   group?: string | undefined;
-  /** Nanosecond precision is preserved on the wire. */
+  /**
+   * Last modification time of the entry itself, not of a symlink's target. Nanosecond precision
+   * is preserved on the wire.
+   */
   modifyTime?: Temporal.Instant | undefined;
+  /** Target of a symlink, as stored in the link. Set only for symlinks. */
   symlinkTarget?: string | undefined;
 }
 
@@ -478,6 +501,13 @@ export interface SandboxSpec {
   network?: NetworkSpec | undefined;
   /** Persistence configuration requested for the sandbox at creation time. */
   storage?: StorageSpec | undefined;
+  /**
+   * The sandbox's <Databricks> credentials. Omit this field to give the sandbox a workspace access
+   * token with your permissions. List `api_scopes` to limit that token to specific APIs. Set it
+   * with no `api_scopes` for a sandbox with no <Databricks> credentials.
+   * This setting is fixed when the sandbox is created.
+   */
+  identity?: IdentitySpec | undefined;
 }
 
 export interface SandboxStatus {
@@ -865,6 +895,17 @@ export const unmarshalGetSandboxRequestSchema: z.ZodType<GetSandboxRequest> = z
     name: d.name,
   }));
 
+export const unmarshalIdentitySpecSchema: z.ZodType<IdentitySpec> = z
+  .object({
+    api_scopes: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    apiScopes: d.api_scopes,
+  }));
+
 export const unmarshalListCommandsRequestSchema: z.ZodType<ListCommandsRequest> =
   z
     .object({
@@ -985,16 +1026,7 @@ export const unmarshalListSandboxesResponseSchema: z.ZodType<ListSandboxesRespon
       nextPageToken: d.next_page_token,
     }));
 
-export const unmarshalNetworkSpecSchema: z.ZodType<NetworkSpec> = z
-  .object({
-    internet_access: z
-      .boolean()
-      .nullish()
-      .transform(v => v ?? undefined),
-  })
-  .transform(d => ({
-    internetAccess: d.internet_access,
-  }));
+export const unmarshalNetworkSpecSchema: z.ZodType<NetworkSpec> = z.object({});
 
 export const unmarshalRenamePathRequestSchema: z.ZodType<RenamePathRequest> = z
   .object({
@@ -1151,12 +1183,17 @@ export const unmarshalSandboxSpecSchema: z.ZodType<SandboxSpec> = z
       .lazy(() => unmarshalStorageSpecSchema)
       .nullish()
       .transform(v => v ?? undefined),
+    identity: z
+      .lazy(() => unmarshalIdentitySpecSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     compute: d.compute,
     environment: d.environment,
     network: d.network,
     storage: d.storage,
+    identity: d.identity,
   }));
 
 export const unmarshalSandboxStatusSchema: z.ZodType<SandboxStatus> = z
@@ -1403,6 +1440,14 @@ export const marshalGetSandboxRequestSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalIdentitySpecSchema: z.ZodType = z
+  .object({
+    apiScopes: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    api_scopes: d.apiScopes,
+  }));
+
 export const marshalListCommandsRequestSchema: z.ZodType = z
   .object({
     pageSize: z.number().int().optional(),
@@ -1469,13 +1514,7 @@ export const marshalListSandboxesResponseSchema: z.ZodType = z
     next_page_token: d.nextPageToken,
   }));
 
-export const marshalNetworkSpecSchema: z.ZodType = z
-  .object({
-    internetAccess: z.boolean().optional(),
-  })
-  .transform(d => ({
-    internet_access: d.internetAccess,
-  }));
+export const marshalNetworkSpecSchema: z.ZodType = z.object({});
 
 export const marshalRenamePathRequestSchema: z.ZodType = z
   .object({
@@ -1560,12 +1599,14 @@ export const marshalSandboxSpecSchema: z.ZodType = z
     environment: z.lazy(() => marshalEnvironmentSpecSchema).optional(),
     network: z.lazy(() => marshalNetworkSpecSchema).optional(),
     storage: z.lazy(() => marshalStorageSpecSchema).optional(),
+    identity: z.lazy(() => marshalIdentitySpecSchema).optional(),
   })
   .transform(d => ({
     compute: d.compute,
     environment: d.environment,
     network: d.network,
     storage: d.storage,
+    identity: d.identity,
   }));
 
 export const marshalSandboxStatusSchema: z.ZodType = z
@@ -1627,9 +1668,11 @@ const environmentSpecFieldMaskSchema: FieldMaskSchema = {
   imageUri: {wire: 'image_uri'},
 };
 
-const networkSpecFieldMaskSchema: FieldMaskSchema = {
-  internetAccess: {wire: 'internet_access'},
+const identitySpecFieldMaskSchema: FieldMaskSchema = {
+  apiScopes: {wire: 'api_scopes'},
 };
+
+const networkSpecFieldMaskSchema: FieldMaskSchema = {};
 
 const sandboxFieldMaskSchema: FieldMaskSchema = {
   createTime: {wire: 'create_time'},
@@ -1655,6 +1698,7 @@ const sandboxSpecFieldMaskSchema: FieldMaskSchema = {
     wire: 'environment',
     children: () => environmentSpecFieldMaskSchema,
   },
+  identity: {wire: 'identity', children: () => identitySpecFieldMaskSchema},
   network: {wire: 'network', children: () => networkSpecFieldMaskSchema},
   storage: {wire: 'storage', children: () => storageSpecFieldMaskSchema},
 };
@@ -1741,8 +1785,20 @@ function durationToWire(d: Temporal.Duration): string {
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n
@@ -1920,6 +1976,17 @@ export const GetSandboxRequest = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): GetSandboxRequest =>
     unmarshalGetSandboxRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts IdentitySpec messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IdentitySpec = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IdentitySpec): string =>
+    jsonBigint.stringify(marshalIdentitySpecSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IdentitySpec =>
+    unmarshalIdentitySpecSchema.parse(parseJson(json)),
 };
 
 /** Converts ListCommandsRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -1,5 +1,16 @@
 # Version changelog
 
+## Release v0.54.0 (2026-12-16)
+
+### Breaking Changes
+* Throw a `ClientOptionsError` when a client is created with `host`, `accountId`, or `workspaceId` set to `''`. Before, an empty `workspaceId` sent no `X-Databricks-Workspace-Id`, an empty `accountId` was kept, and an empty `host` failed the first call. An empty environment variable, such as `DATABRICKS_WORKSPACE_ID=`, is still unset.
+
+### API Changes
+* Add `deltaSharingSecureConnectEnablement` and `cleanRoomSecureConnectEnablement` fields for `v1.GetMetastoreSummaryResponse`.
+* Add `deltaSharingSecureConnectEnablement` and `cleanRoomSecureConnectEnablement` fields for `v1.MetastoreInfo`.
+* Add `deltaSharingSecureConnectEnablement` and `cleanRoomSecureConnectEnablement` fields for `v1.UpdateAccountsMetastore`.
+* Add `deltaSharingSecureConnectEnablement` and `cleanRoomSecureConnectEnablement` fields for `v1.UpdateMetastoreRequest`.
+
 ## Release v0.53.0 (2026-12-03)
 
 ### New Features and Improvements

@@ -82,7 +82,10 @@ export class RegisteredModelsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -559,7 +562,8 @@ export class RegisteredModelsClient {
   }
 
   /**
-   * Set an alias on the specified registered model.
+   * Set an alias on the specified registered model. If the alias already exists, it is moved to the
+   * given model version, which must have the READY status.
    *
    * The caller must be a metastore admin or an owner of the registered model.
    * For the latter case, the caller must also be the owner or have the **USE_CATALOG**
@@ -578,7 +582,7 @@ export class RegisteredModelsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/models/${encodePathVariable(req.fullNameArg)}/aliases/${encodePathVariable(req.aliasArg)}`;
     const body = marshalRequest(
-      req,
+      {...req, fullNameArg: undefined, aliasArg: undefined},
       marshalSetRegisteredModelAliasRequestSchema
     );
     let resp: RegisteredModelAliasInfo | undefined;
@@ -623,7 +627,10 @@ export class RegisteredModelsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/models/${encodePathVariable(req.fullNameArg)}/versions/${String(req.versionArg)}`;
-    const body = marshalRequest(req, marshalUpdateModelVersionRequestSchema);
+    const body = marshalRequest(
+      {...req, fullNameArg: undefined, versionArg: undefined},
+      marshalUpdateModelVersionRequestSchema
+    );
     let resp: ModelVersionInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -663,7 +670,10 @@ export class RegisteredModelsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/models/${encodePathVariable(req.fullNameArg)}`;
-    const body = marshalRequest(req, marshalUpdateRegisteredModelRequestSchema);
+    const body = marshalRequest(
+      {...req, fullNameArg: undefined},
+      marshalUpdateRegisteredModelRequestSchema
+    );
     let resp: RegisteredModelInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

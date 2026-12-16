@@ -63,7 +63,10 @@ export class ConnectionsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -242,7 +245,10 @@ export class ConnectionsClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/connections/${encodePathVariable(req.nameArg)}`;
-    const body = marshalRequest(req, marshalUpdateConnectionRequestSchema);
+    const body = marshalRequest(
+      {...req, nameArg: undefined},
+      marshalUpdateConnectionRequestSchema
+    );
     let resp: ConnectionInfo | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

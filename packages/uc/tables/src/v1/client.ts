@@ -79,7 +79,10 @@ export class TablesClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -552,7 +555,10 @@ export class TablesClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/unity-catalog/tables/${encodePathVariable(req.fullNameArg)}`;
-    const body = marshalRequest(req, marshalUpdateTableRequestSchema);
+    const body = marshalRequest(
+      {...req, fullNameArg: undefined},
+      marshalUpdateTableRequestSchema
+    );
     let resp: UpdateTableResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

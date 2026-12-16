@@ -7,7 +7,9 @@
 export {MetastoresClient} from './client';
 
 export {
+  CleanRoomSecureConnectEnablement_Enum,
   DeltaSharingScope_Enum,
+  DeltaSharingSecureConnectEnablement_Enum,
   AccountsCreateMetastoreAssignmentRequest,
   AccountsCreateMetastoreAssignmentResponse,
   AccountsCreateMetastoreRequest,
@@ -28,6 +30,7 @@ export {
   AccountsUpdateMetastoreAssignmentResponse,
   AccountsUpdateMetastoreRequest,
   AccountsUpdateMetastoreResponse,
+  CleanRoomSecureConnectEnablement,
   CreateAccountsMetastore,
   CreateMetastoreAssignmentRequest,
   CreateMetastoreAssignmentResponse,
@@ -37,6 +40,7 @@ export {
   DeleteMetastoreRequest,
   DeleteMetastoreResponse,
   DeltaSharingScope,
+  DeltaSharingSecureConnectEnablement,
   GetCurrentMetastoreAssignmentRequest,
   GetMetastoreRequest,
   GetMetastoreSummaryRequest,

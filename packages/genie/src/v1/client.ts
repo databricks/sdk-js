@@ -130,7 +130,10 @@ export class GenieClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -221,7 +224,15 @@ export class GenieClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/agents/${encodePathVariable(req.agentId)}/conversations/${encodePathVariable(req.conversationId)}/responses/${encodePathVariable(req.responseId)}/cancel`;
-    const body = marshalRequest(req, marshalGenieCancelResponseRequestSchema);
+    const body = marshalRequest(
+      {
+        ...req,
+        agentId: undefined,
+        conversationId: undefined,
+        responseId: undefined,
+      },
+      marshalGenieCancelResponseRequestSchema
+    );
     let resp: GenieMessage | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -262,7 +273,7 @@ export class GenieClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages`;
     const body = marshalRequest(
-      req,
+      {...req, spaceId: undefined, conversationId: undefined},
       marshalGenieCreateConversationMessageRequestSchema
     );
     let resp: GenieMessage | undefined;
@@ -332,7 +343,10 @@ export class GenieClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/eval-runs`;
-    const body = marshalRequest(req, marshalGenieCreateEvalRunRequestSchema);
+    const body = marshalRequest(
+      {...req, spaceId: undefined},
+      marshalGenieCreateEvalRunRequestSchema
+    );
     let resp: GenieEvalRunResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -371,7 +385,12 @@ export class GenieClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/comments`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        spaceId: undefined,
+        conversationId: undefined,
+        messageId: undefined,
+      },
       marshalGenieCreateMessageCommentRequestSchema
     );
     let resp: GenieMessageComment | undefined;
@@ -477,7 +496,13 @@ export class GenieClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/attachments/${encodePathVariable(req.attachmentId)}/execute-query`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        spaceId: undefined,
+        conversationId: undefined,
+        messageId: undefined,
+        attachmentId: undefined,
+      },
       marshalGenieExecuteMessageAttachmentQueryRequestSchema
     );
     let resp: GenieGetMessageQueryResultResponse | undefined;
@@ -521,7 +546,12 @@ export class GenieClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/execute-query`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        spaceId: undefined,
+        conversationId: undefined,
+        messageId: undefined,
+      },
       marshalGenieExecuteMessageQueryRequestSchema
     );
     let resp: GenieGetMessageQueryResultResponse | undefined;
@@ -588,7 +618,13 @@ export class GenieClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/attachments/${encodePathVariable(req.attachmentId)}/downloads`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        spaceId: undefined,
+        conversationId: undefined,
+        messageId: undefined,
+        attachmentId: undefined,
+      },
       marshalGenieGenerateDownloadFullQueryResultRequestSchema
     );
     let resp: GenieGenerateDownloadFullQueryResultResponse | undefined;
@@ -1322,7 +1358,12 @@ export class GenieClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/conversations/${encodePathVariable(req.conversationId)}/messages/${encodePathVariable(req.messageId)}/feedback`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        spaceId: undefined,
+        conversationId: undefined,
+        messageId: undefined,
+      },
       marshalGenieSendMessageFeedbackRequestSchema
     );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -1355,7 +1396,7 @@ export class GenieClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}/start-conversation`;
     const body = marshalRequest(
-      req,
+      {...req, spaceId: undefined},
       marshalGenieStartConversationRequestSchema
     );
     let resp: GenieStartConversationResponse | undefined;
@@ -1452,7 +1493,10 @@ export class GenieClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/genie/spaces/${encodePathVariable(req.spaceId)}`;
-    const body = marshalRequest(req, marshalGenieUpdateSpaceRequestSchema);
+    const body = marshalRequest(
+      {...req, spaceId: undefined},
+      marshalGenieUpdateSpaceRequestSchema
+    );
     let resp: GenieSpace | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

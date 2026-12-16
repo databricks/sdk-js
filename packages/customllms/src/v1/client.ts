@@ -62,7 +62,10 @@ export class CustomLlmsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -78,7 +81,7 @@ export class CustomLlmsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/custom-llms/${encodePathVariable(req.id)}/optimize/cancel`;
     const body = marshalRequest(
-      req,
+      {...req, id: undefined},
       marshalCancelCustomLlmOptimizationRunRequestSchema
     );
     const call = async (callSignal?: AbortSignal): Promise<void> => {
@@ -192,7 +195,7 @@ export class CustomLlmsClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/custom-llms/${encodePathVariable(req.id)}/optimize`;
     const body = marshalRequest(
-      req,
+      {...req, id: undefined},
       marshalStartCustomLlmOptimizationRunRequestSchema
     );
     let resp: CustomLlm | undefined;
@@ -223,7 +226,10 @@ export class CustomLlmsClient {
   ): Promise<CustomLlm> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/custom-llms/${encodePathVariable(req.id ?? '')}`;
-    const body = marshalRequest(req, marshalUpdateCustomLlmRequestSchema);
+    const body = marshalRequest(
+      {...req, id: undefined},
+      marshalUpdateCustomLlmRequestSchema
+    );
     let resp: CustomLlm | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

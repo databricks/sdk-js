@@ -132,7 +132,10 @@ export class ClustersClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -403,7 +406,7 @@ export class ClustersClient {
 
   /**
    * Retrieves the information for a cluster given its identifier.
-   * Clusters can be described while they are running, or up to 60 days after they are terminated.
+   * Clusters can be described while they are running, or up to 30 days after they are terminated. Pinned clusters can be described indefinitely.
    */
   async getCluster(
     req: GetClusterRequest,

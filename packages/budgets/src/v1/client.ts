@@ -74,7 +74,10 @@ export class BudgetsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -90,7 +93,13 @@ export class BudgetsClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/accounts/${encodePathVariable(req.budget?.accountId ?? accountId ?? '')}/budgets`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        budget:
+          req.budget === undefined
+            ? undefined
+            : {...req.budget, accountId: undefined},
+      },
       marshalCreateBudgetConfigurationRequestSchema
     );
     let resp: CreateBudgetConfigurationResponse | undefined;
@@ -340,7 +349,14 @@ export class BudgetsClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.1/accounts/${encodePathVariable(req.budget?.accountId ?? accountId ?? '')}/budgets/${encodePathVariable(req.budgetId)}`;
     const body = marshalRequest(
-      req,
+      {
+        ...req,
+        budget:
+          req.budget === undefined
+            ? undefined
+            : {...req.budget, accountId: undefined},
+        budgetId: undefined,
+      },
       marshalUpdateBudgetConfigurationRequestSchema
     );
     let resp: UpdateBudgetConfigurationResponse | undefined;

@@ -234,7 +234,7 @@ export interface CreateFunction {
   properties?: string | undefined;
   /**
    * Function dependencies. For external UDFs, dependencies may
-   * contain only credential, secret, or volume objects.
+   * contain only credential, secret, volume, or connection objects.
    */
   routineDependencies?: DependencyList | undefined;
   /** Unique identifier of parent metastore. */
@@ -407,7 +407,7 @@ export interface FunctionInfo {
   properties?: string | undefined;
   /**
    * Function dependencies. For external UDFs, dependencies may
-   * contain only credential, secret, or volume objects.
+   * contain only credential, secret, volume, or connection objects.
    */
   routineDependencies?: DependencyList | undefined;
   /** Unique identifier of parent metastore. */
@@ -610,7 +610,7 @@ export interface UpdateFunctionRequest {
   properties?: string | undefined;
   /**
    * Function dependencies. For external UDFs, dependencies may
-   * contain only credential, secret, or volume objects.
+   * contain only credential, secret, volume, or connection objects.
    */
   routineDependencies?: DependencyList | undefined;
   /** Unique identifier of parent metastore. */

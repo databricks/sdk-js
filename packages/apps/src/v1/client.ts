@@ -122,7 +122,10 @@ export class AppsClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -134,7 +137,10 @@ export class AppsClient {
   ): Promise<AppUpdate> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps/${encodePathVariable(req.appName ?? '')}/update`;
-    const body = marshalRequest(req, marshalAsyncUpdateAppRequestSchema);
+    const body = marshalRequest(
+      {...req, appName: undefined},
+      marshalAsyncUpdateAppRequestSchema
+    );
     let resp: AppUpdate | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -978,7 +984,10 @@ export class AppsClient {
   ): Promise<App> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}/start`;
-    const body = marshalRequest(req, marshalStartAppRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalStartAppRequestSchema
+    );
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1019,7 +1028,10 @@ export class AppsClient {
   ): Promise<App> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}/stop`;
-    const body = marshalRequest(req, marshalStopAppRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalStopAppRequestSchema
+    );
     let resp: App | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1147,7 +1159,10 @@ export class AppsClient {
   ): Promise<AppThumbnail> {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/apps/${encodePathVariable(req.name ?? '')}/thumbnail`;
-    const body = marshalRequest(req, marshalUpdateAppThumbnailRequestSchema);
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalUpdateAppThumbnailRequestSchema
+    );
     let resp: AppThumbnail | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});

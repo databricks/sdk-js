@@ -75,6 +75,40 @@ export type SchedulePauseStatus =
   | (typeof SchedulePauseStatus)[keyof typeof SchedulePauseStatus]
   | (string & {});
 
+/**
+ * The output format of an exported tabular data file. Must be set to a value other than
+ * `FILE_FORMAT_UNSPECIFIED`.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const Schedule_Attachment_DataAttachment_FileFormat = {
+  /** Each widget's data is exported as a comma-separated values (CSV) file. */
+  FILE_FORMAT_CSV: 'FILE_FORMAT_CSV',
+  /** Each widget's data is exported as a tab-separated values (TSV) file. */
+  FILE_FORMAT_TSV: 'FILE_FORMAT_TSV',
+  /**
+   * The data of all widgets is exported as a single Microsoft Excel (.xlsx) file, with one
+   * sheet per widget.
+   */
+  FILE_FORMAT_EXCEL: 'FILE_FORMAT_EXCEL',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type Schedule_Attachment_DataAttachment_FileFormat =
+  | (typeof Schedule_Attachment_DataAttachment_FileFormat)[keyof typeof Schedule_Attachment_DataAttachment_FileFormat]
+  | (string & {});
+
+/** Determines which dashboard pages are attached to the notification. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const Schedule_Attachment_PageAttachment_PageSelection = {
+  /** Attaches every page of the dashboard. */
+  PAGE_SELECTION_ALL: 'PAGE_SELECTION_ALL',
+  /** Attaches only the pages listed in `page_ids`. */
+  PAGE_SELECTION_SUBSET: 'PAGE_SELECTION_SUBSET',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type Schedule_Attachment_PageAttachment_PageSelection =
+  | (typeof Schedule_Attachment_PageAttachment_PageSelection)[keyof typeof Schedule_Attachment_PageAttachment_PageSelection]
+  | (string & {});
+
 export interface AuthorizationDetails {
   /**
    * The type of authorization downscoping policy. A `workspace_rule_set` policy defines access
@@ -84,8 +118,12 @@ export interface AuthorizationDetails {
   /**
    * The resource name to which the authorization rule applies.
    * This field is specific to the `workspace_rule_set` constraint.
-   * Format: `workspaces/{workspace_id}` for a workspace-level rule, or
-   * `workspaces/{workspace_id}/dashboards/{dashboard_id}` for a rule on a dashboard.
+   * Format: `workspaces/{workspace_id}` for a workspace-level rule,
+   * `workspaces/{workspace_id}/dashboards/{dashboard_id}` or
+   * `workspaces/{workspace_id}/dashboards/{tree_node_id}` for a rule on a dashboard, or
+   * `workspaces/{workspace_id}/inference-endpoints/{endpoint_id}` for a rule on a serving endpoint.
+   * The dashboard's access check uses the `{tree_node_id}` form. Pass the entries returned by
+   * `GetPublishedDashboardTokenInfo` rather than building them.
    */
   resourceName?: string | undefined;
   /** The legacy ACL path of the workspace object that the rule applies to. */
@@ -494,6 +532,131 @@ export interface Schedule {
    * omitted, the warehouse of the published dashboard is used.
    */
   warehouseId?: string | undefined;
+  /** Allows users to specify a custom subject line on the email sent to subscribers. */
+  customSubject?: string | undefined;
+  /**
+   * The configuration for the files attached to the dashboard snapshot notification. It
+   * controls the underlying data of dashboard widgets that are attached as data files and which
+   * pages are included in the attached PDF. If not specified, only the first dashboard page is
+   * included in the attached PDF, and no tabular data files are attached.
+   */
+  attachment?: Schedule_Attachment | undefined;
+  /**
+   * Dashboard filter values applied during schedule execution.
+   * Each entry targets a filter widget by `page_id` and `widget_id`.
+   * The limit is server-configured.
+   */
+  filters?: Schedule_Filter[] | undefined;
+}
+
+/**
+ * The configuration for the files attached to the dashboard snapshot notification sent to
+ * subscribers. `data_attachment` describes the underlying data of dashboard widgets attached
+ * as data files, and `page_attachment` describes which dashboard pages are included in the
+ * attached PDF.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface Schedule_Attachment {
+  /**
+   * The configuration for the underlying data of dashboard widgets attached as tabular data
+   * files. If not specified, no tabular data is attached.
+   */
+  dataAttachment?: Schedule_Attachment_DataAttachment | undefined;
+  /**
+   * The selection of dashboard pages included in the attached PDF. If not specified, only the
+   * first page is included.
+   */
+  pageAttachment?: Schedule_Attachment_PageAttachment | undefined;
+}
+
+/**
+ * The configuration for the tabular data files attached to the dashboard snapshot. `widgets`
+ * lists the widgets whose data is exported and `file_format` is the output format.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface Schedule_Attachment_DataAttachment {
+  /**
+   * The widgets whose underlying data is exported. At least one widget must be referenced
+   * unless `include_applied_filters` is true. The number of widgets per schedule is limited to
+   * 5 by default, across all pages. This limit is configurable on the server. Requests that
+   * exceed the configured limit are rejected.
+   */
+  widgets?: Schedule_Attachment_DataAttachment_Widget[] | undefined;
+  /**
+   * The file format of the exported tabular data files. Required: one of `FILE_FORMAT_CSV`,
+   * `FILE_FORMAT_TSV`, or `FILE_FORMAT_EXCEL`.
+   */
+  fileFormat?: Schedule_Attachment_DataAttachment_FileFormat | undefined;
+  /**
+   * When true, the dashboard filter values applied when the schedule runs are included
+   * alongside the tabular data as an additional attached file.
+   */
+  includeAppliedFilters?: boolean | undefined;
+}
+
+/** Identifies the dashboard widget whose data is attached. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface Schedule_Attachment_DataAttachment_Widget {
+  /**
+   * The URL identifier of the page containing the widget. This is the value of the `name`
+   * field of the corresponding entry under `pages` in the serialized dashboard definition.
+   */
+  pageId?: string | undefined;
+  /**
+   * The URL identifier of the widget. This is the value of the `name` field of the
+   * corresponding widget under that page's `layout` in the serialized dashboard definition.
+   */
+  widgetId?: string | undefined;
+}
+
+/**
+ * The selection of dashboard pages included in the attached PDF. `page_selection` chooses
+ * between all pages, the first page only, or an explicit subset listed in `page_ids`.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface Schedule_Attachment_PageAttachment {
+  /**
+   * How the attached pages are selected. When set to `PAGE_SELECTION_SUBSET`, the pages to
+   * include are listed in `page_ids`. If not set, only the first page is attached.
+   */
+  pageSelection?: Schedule_Attachment_PageAttachment_PageSelection | undefined;
+  /**
+   * The identifiers of the pages to include in the PDF. Required and non-empty when
+   * `page_selection` is `PAGE_SELECTION_SUBSET`, and must be empty otherwise. Each value is the
+   * identifier of a page in the dashboard's serialized definition returned by the Get dashboard
+   * API (`serialized_dashboard`): the value of the `name` field of an entry under `pages`.
+   * At most 15 IDs, the same limit as the dashboard UI. Create and Update reject a longer
+   * list, including one returned by Get for a schedule saved outside this API.
+   */
+  pageIds?: string[] | undefined;
+}
+
+/** A value applied to one filter widget on the dashboard when the schedule runs. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface Schedule_Filter {
+  /**
+   * The URL identifier of the page containing the filter widget. This is the value of the `name`
+   * field of the corresponding entry under `pages` in the serialized dashboard definition.
+   */
+  pageId?: string | undefined;
+  /**
+   * The URL identifier of the filter widget. This is the value of the `name` field of the
+   * corresponding widget under that page's `layout` in the serialized dashboard definition.
+   */
+  widgetId?: string | undefined;
+  /**
+   * The filter value. The format depends on the filter type:
+   * - For text and single-select filters, provide a single value (e.g. `"value"`).
+   * - For date and datetime filters, provide the value in ISO 8601 format
+   * (e.g. `"2000-01-01T00:00:00"`).
+   * - For multi-select filters, provide a JSON array of values (e.g. `"[\"value1\",\"value2\"]"`).
+   * - For range and date range filters, provide a JSON object with `start` and `end`
+   * (e.g. `"{\"start\":\"1\",\"end\":\"10\"}"`).
+   * To select the empty string, include `""` in a JSON array (e.g. `"[\"\"]"`).
+   */
+  value?: string | undefined;
+  /** When true, the filter excludes the given values instead of including them. */
+  isExclude?: boolean | undefined;
 }
 
 /**
@@ -525,6 +688,21 @@ export interface ScheduleCreate {
    * omitted, the warehouse of the published dashboard is used.
    */
   warehouseId?: string | undefined;
+  /** Allows users to specify a custom subject line on the email sent to subscribers. */
+  customSubject?: string | undefined;
+  /**
+   * The configuration for the files attached to the dashboard snapshot notification. It
+   * controls the underlying data of dashboard widgets that are attached as data files and which
+   * pages are included in the attached PDF. If not specified, only the first dashboard page is
+   * included in the attached PDF, and no tabular data files are attached.
+   */
+  attachment?: Schedule_Attachment | undefined;
+  /**
+   * Dashboard filter values applied during schedule execution.
+   * Each entry targets a filter widget by `page_id` and `widget_id`.
+   * The limit is server-configured.
+   */
+  filters?: Schedule_Filter[] | undefined;
 }
 
 /**
@@ -1307,6 +1485,18 @@ export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    custom_subject: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    attachment: z
+      .lazy(() => unmarshalSchedule_AttachmentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    filters: z
+      .array(z.lazy(() => unmarshalSchedule_FilterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     scheduleId: d.schedule_id,
@@ -1318,6 +1508,115 @@ export const unmarshalScheduleSchema: z.ZodType<Schedule> = z
     createTime: d.create_time,
     updateTime: d.update_time,
     warehouseId: d.warehouse_id,
+    customSubject: d.custom_subject,
+    attachment: d.attachment,
+    filters: d.filters,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSchedule_AttachmentSchema: z.ZodType<Schedule_Attachment> =
+  z
+    .object({
+      data_attachment: z
+        .lazy(() => unmarshalSchedule_Attachment_DataAttachmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_attachment: z
+        .lazy(() => unmarshalSchedule_Attachment_PageAttachmentSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dataAttachment: d.data_attachment,
+      pageAttachment: d.page_attachment,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSchedule_Attachment_DataAttachmentSchema: z.ZodType<Schedule_Attachment_DataAttachment> =
+  z
+    .object({
+      widgets: z
+        .array(
+          z.lazy(() => unmarshalSchedule_Attachment_DataAttachment_WidgetSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      file_format: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_applied_filters: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      widgets: d.widgets,
+      fileFormat: d.file_format,
+      includeAppliedFilters: d.include_applied_filters,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSchedule_Attachment_DataAttachment_WidgetSchema: z.ZodType<Schedule_Attachment_DataAttachment_Widget> =
+  z
+    .object({
+      page_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      widget_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageId: d.page_id,
+      widgetId: d.widget_id,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSchedule_Attachment_PageAttachmentSchema: z.ZodType<Schedule_Attachment_PageAttachment> =
+  z
+    .object({
+      page_selection: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      page_ids: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      pageSelection: d.page_selection,
+      pageIds: d.page_ids,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalSchedule_FilterSchema: z.ZodType<Schedule_Filter> = z
+  .object({
+    page_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    widget_id: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    value: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    is_exclude: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    pageId: d.page_id,
+    widgetId: d.widget_id,
+    value: d.value,
+    isExclude: d.is_exclude,
   }));
 
 export const unmarshalScheduleCreateSchema: z.ZodType<ScheduleCreate> = z
@@ -1356,6 +1655,18 @@ export const unmarshalScheduleCreateSchema: z.ZodType<ScheduleCreate> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    custom_subject: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    attachment: z
+      .lazy(() => unmarshalSchedule_AttachmentSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    filters: z
+      .array(z.lazy(() => unmarshalSchedule_FilterSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     scheduleId: d.schedule_id,
@@ -1366,6 +1677,9 @@ export const unmarshalScheduleCreateSchema: z.ZodType<ScheduleCreate> = z
     createTime: d.create_time,
     updateTime: d.update_time,
     warehouseId: d.warehouse_id,
+    customSubject: d.custom_subject,
+    attachment: d.attachment,
+    filters: d.filters,
   }));
 
 export const unmarshalSubscriptionSchema: z.ZodType<Subscription> = z
@@ -1944,6 +2258,9 @@ export const marshalScheduleSchema: z.ZodType = z
       .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     warehouseId: z.string().optional(),
+    customSubject: z.string().optional(),
+    attachment: z.lazy(() => marshalSchedule_AttachmentSchema).optional(),
+    filters: z.array(z.lazy(() => marshalSchedule_FilterSchema)).optional(),
   })
   .transform(d => ({
     schedule_id: d.scheduleId,
@@ -1955,6 +2272,79 @@ export const marshalScheduleSchema: z.ZodType = z
     create_time: d.createTime,
     update_time: d.updateTime,
     warehouse_id: d.warehouseId,
+    custom_subject: d.customSubject,
+    attachment: d.attachment,
+    filters: d.filters,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSchedule_AttachmentSchema: z.ZodType = z
+  .object({
+    dataAttachment: z
+      .lazy(() => marshalSchedule_Attachment_DataAttachmentSchema)
+      .optional(),
+    pageAttachment: z
+      .lazy(() => marshalSchedule_Attachment_PageAttachmentSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    data_attachment: d.dataAttachment,
+    page_attachment: d.pageAttachment,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSchedule_Attachment_DataAttachmentSchema: z.ZodType = z
+  .object({
+    widgets: z
+      .array(
+        z.lazy(() => marshalSchedule_Attachment_DataAttachment_WidgetSchema)
+      )
+      .optional(),
+    fileFormat: z.string().optional(),
+    includeAppliedFilters: z.boolean().optional(),
+  })
+  .transform(d => ({
+    widgets: d.widgets,
+    file_format: d.fileFormat,
+    include_applied_filters: d.includeAppliedFilters,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSchedule_Attachment_DataAttachment_WidgetSchema: z.ZodType =
+  z
+    .object({
+      pageId: z.string().optional(),
+      widgetId: z.string().optional(),
+    })
+    .transform(d => ({
+      page_id: d.pageId,
+      widget_id: d.widgetId,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSchedule_Attachment_PageAttachmentSchema: z.ZodType = z
+  .object({
+    pageSelection: z.string().optional(),
+    pageIds: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    page_selection: d.pageSelection,
+    page_ids: d.pageIds,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalSchedule_FilterSchema: z.ZodType = z
+  .object({
+    pageId: z.string().optional(),
+    widgetId: z.string().optional(),
+    value: z.string().optional(),
+    isExclude: z.boolean().optional(),
+  })
+  .transform(d => ({
+    page_id: d.pageId,
+    widget_id: d.widgetId,
+    value: d.value,
+    is_exclude: d.isExclude,
   }));
 
 export const marshalScheduleCreateSchema: z.ZodType = z
@@ -1973,6 +2363,9 @@ export const marshalScheduleCreateSchema: z.ZodType = z
       .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
     warehouseId: z.string().optional(),
+    customSubject: z.string().optional(),
+    attachment: z.lazy(() => marshalSchedule_AttachmentSchema).optional(),
+    filters: z.array(z.lazy(() => marshalSchedule_FilterSchema)).optional(),
   })
   .transform(d => ({
     schedule_id: d.scheduleId,
@@ -1983,6 +2376,9 @@ export const marshalScheduleCreateSchema: z.ZodType = z
     create_time: d.createTime,
     update_time: d.updateTime,
     warehouse_id: d.warehouseId,
+    custom_subject: d.customSubject,
+    attachment: d.attachment,
+    filters: d.filters,
   }));
 
 export const marshalSubscriptionSchema: z.ZodType = z
@@ -2117,8 +2513,20 @@ export const marshalUpdateScheduleRequestSchema: z.ZodType = z
   }));
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
+// Throws a RangeError on a timestamp before 0001-01-01 or after 9999-12-31, which a
+// ProtoJSON timestamp cannot hold.
 function timestampToWire(t: Temporal.Instant): string {
   const nanos = t.epochNanoseconds;
+  if (nanos < -62_135_596_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is before 0001-01-01, the earliest that a JSON timestamp holds`
+    );
+  }
+  if (nanos >= 253_402_300_800_000_000_000n) {
+    throw new RangeError(
+      `Timestamp ${t.toString()} is after 9999-12-31, the latest that a JSON timestamp holds`
+    );
+  }
   return t.toString({
     fractionalSecondDigits:
       nanos % 1_000_000_000n === 0n
@@ -2447,6 +2855,69 @@ export const Schedule = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): Schedule =>
     unmarshalScheduleSchema.parse(parseJson(json)),
+};
+
+/** Converts Schedule_Attachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schedule_Attachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schedule_Attachment): string =>
+    jsonBigint.stringify(marshalSchedule_AttachmentSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schedule_Attachment =>
+    unmarshalSchedule_AttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts Schedule_Attachment_DataAttachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schedule_Attachment_DataAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schedule_Attachment_DataAttachment): string =>
+    jsonBigint.stringify(
+      marshalSchedule_Attachment_DataAttachmentSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schedule_Attachment_DataAttachment =>
+    unmarshalSchedule_Attachment_DataAttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts Schedule_Attachment_DataAttachment_Widget messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schedule_Attachment_DataAttachment_Widget = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schedule_Attachment_DataAttachment_Widget): string =>
+    jsonBigint.stringify(
+      marshalSchedule_Attachment_DataAttachment_WidgetSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schedule_Attachment_DataAttachment_Widget =>
+    unmarshalSchedule_Attachment_DataAttachment_WidgetSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts Schedule_Attachment_PageAttachment messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schedule_Attachment_PageAttachment = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schedule_Attachment_PageAttachment): string =>
+    jsonBigint.stringify(
+      marshalSchedule_Attachment_PageAttachmentSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schedule_Attachment_PageAttachment =>
+    unmarshalSchedule_Attachment_PageAttachmentSchema.parse(parseJson(json)),
+};
+
+/** Converts Schedule_Filter messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const Schedule_Filter = {
+  /** Returns the JSON of the message. */
+  toJson: (message: Schedule_Filter): string =>
+    jsonBigint.stringify(marshalSchedule_FilterSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): Schedule_Filter =>
+    unmarshalSchedule_FilterSchema.parse(parseJson(json)),
 };
 
 /** Converts ScheduleCreate messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

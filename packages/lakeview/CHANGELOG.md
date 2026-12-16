@@ -1,5 +1,17 @@
 # Version changelog
 
+## Release v0.56.0 (2026-12-16)
+
+### Breaking Changes
+* Throw a `ClientOptionsError` when a client is created with `host`, `accountId`, or `workspaceId` set to `''`. Before, an empty `workspaceId` sent no `X-Databricks-Workspace-Id`, an empty `accountId` was kept, and an empty `host` failed the first call. An empty environment variable, such as `DATABRICKS_WORKSPACE_ID=`, is still unset.
+
+### Bug Fixes
+* Throw a `RangeError` before sending a timestamp before 0001-01-01 or after 9999-12-31, which the API can't read, as the Go SDK does. This covers a timestamp in a request body and in `toJson`. For example, `toJson` of a message whose timestamp is `Temporal.Instant.from('+010000-01-01T00:00:00Z')` now throws instead of writing `+010000-01-01T00:00:00Z`.
+
+### API Changes
+* Add `customSubject`, `attachment` and `filters` fields for `v1.Schedule`.
+* Add `customSubject`, `attachment` and `filters` fields for `v1.ScheduleCreate`.
+
 ## Release v0.55.1 (2026-12-07)
 
 ### Bug Fixes

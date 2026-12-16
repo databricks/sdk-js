@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.57.0 (2026-12-16)
+
+### Breaking Changes
+* Throw a `ClientOptionsError` when a client is created with `host`, `accountId`, or `workspaceId` set to `''`. Before, an empty `workspaceId` sent no `X-Databricks-Workspace-Id`, an empty `accountId` was kept, and an empty `host` failed the first call. An empty environment variable, such as `DATABRICKS_WORKSPACE_ID=`, is still unset.
+
 ## Release v0.56.0 (2026-12-03)
 
 ### New Features and Improvements

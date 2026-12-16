@@ -92,7 +92,10 @@ export class OAuthClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -158,7 +161,7 @@ export class OAuthClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/custom-app-integrations`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined},
       marshalCreateCustomOAuthAppIntegrationRequestSchema
     );
     let resp: CustomOAuthAppIntegrationSecret | undefined;
@@ -197,7 +200,7 @@ export class OAuthClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-app-integrations`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined},
       marshalCreatePublishedOAuthAppIntegrationRequestSchema
     );
     let resp: CreatePublishedOAuthAppIntegrationResponse | undefined;
@@ -545,7 +548,7 @@ export class OAuthClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/custom-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, integrationId: undefined},
       marshalUpdateCustomOAuthAppIntegrationRequestSchema
     );
     let resp: UpdateCustomOAuthAppIntegrationResponse | undefined;
@@ -583,7 +586,7 @@ export class OAuthClient {
     const {host, accountId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/accounts/${encodePathVariable(req.accountId ?? accountId ?? '')}/oauth2/published-app-integrations/${encodePathVariable(req.integrationId ?? '')}`;
     const body = marshalRequest(
-      req,
+      {...req, accountId: undefined, integrationId: undefined},
       marshalUpdatePublishedOAuthAppIntegrationRequestSchema
     );
     let resp: UpdatePublishedOAuthAppIntegrationResponse | undefined;

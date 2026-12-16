@@ -147,7 +147,10 @@ export class AgentKitClient {
       .with({key: 'sdk-js-auth', value: AUTH_VERSION});
   }
 
-  private resolveConfig(): Promise<ResolvedClientConfig> {
+  // Internal SDK implementation: do not depend on this method. It resolves and
+  // memoizes client configuration so the host, credentials, User-Agent, and
+  // authenticated HTTP client stay consistent.
+  protected resolveConfig(): Promise<ResolvedClientConfig> {
     this.config ??= resolveClientConfig(this.options, this.clientInfo);
     return this.config;
   }
@@ -162,7 +165,10 @@ export class AgentKitClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/items:append`;
-    const body = marshalRequest(req, marshalAppendSessionItemsRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalAppendSessionItemsRequestSchema
+    );
     let resp: AppendSessionItemsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -194,7 +200,10 @@ export class AgentKitClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/items:clear`;
-    const body = marshalRequest(req, marshalClearSessionItemsRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalClearSessionItemsRequestSchema
+    );
     let resp: ClearSessionItemsResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -548,7 +557,10 @@ export class AgentKitClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.sessionStore)}/sessions/${encodePathVariable(req.sessionId)}/extractions`;
-    const body = marshalRequest(req, marshalExtractMemoriesRequestSchema);
+    const body = marshalRequest(
+      {...req, sessionStore: undefined, sessionId: undefined},
+      marshalExtractMemoriesRequestSchema
+    );
     let resp: ExtractMemoriesResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -583,7 +595,10 @@ export class AgentKitClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/sessions:fork`;
-    const body = marshalRequest(req, marshalForkSessionRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalForkSessionRequestSchema
+    );
     let resp: ForkSessionResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -815,7 +830,7 @@ export class AgentKitClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:grant`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalGrantMemoryStorePermissionRequestSchema
     );
     let resp: GrantMemoryStorePermissionResponse | undefined;
@@ -853,7 +868,7 @@ export class AgentKitClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:grant`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalGrantSessionStorePermissionRequestSchema
     );
     let resp: GrantSessionStorePermissionResponse | undefined;
@@ -1328,7 +1343,10 @@ export class AgentKitClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/items:pop`;
-    const body = marshalRequest(req, marshalPopSessionItemRequestSchema);
+    const body = marshalRequest(
+      {...req, parent: undefined},
+      marshalPopSessionItemRequestSchema
+    );
     let resp: PopSessionItemResponse | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers({'Content-Type': 'application/json'});
@@ -1361,7 +1379,7 @@ export class AgentKitClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:revoke`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalRevokeMemoryStorePermissionRequestSchema
     );
     let resp: RevokeMemoryStorePermissionResponse | undefined;
@@ -1399,7 +1417,7 @@ export class AgentKitClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.name)}/permissions:revoke`;
     const body = marshalRequest(
-      req,
+      {...req, name: undefined},
       marshalRevokeSessionStorePermissionRequestSchema
     );
     let resp: RevokeSessionStorePermissionResponse | undefined;
@@ -1440,7 +1458,7 @@ export class AgentKitClient {
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/agents/${encodePathVariable(req.parent)}/entries:search`;
     const body = marshalRequest(
-      req,
+      {...req, parent: undefined},
       marshalSearchManagedMemoryEntriesRequestSchema
     );
     let resp: SearchManagedMemoryEntriesResponse | undefined;

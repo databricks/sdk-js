@@ -61,6 +61,10 @@ export type ActionConfigurationType =
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const AlertConfigurationQuantityType = {
+  /**
+   * US dollars. Despite its name, this value is used for budgets of any pricing basis: the
+   * budget's `pricing_basis` determines whether spend is calculated at list or contract prices.
+   */
   LIST_PRICE_DOLLARS_USD: 'LIST_PRICE_DOLLARS_USD',
 } as const;
 export type AlertConfigurationQuantityType =
@@ -150,7 +154,11 @@ export interface AlertConfiguration {
   timePeriod?: AlertConfigurationTimePeriod | undefined;
   /** The evaluation method to determine when this budget alert is in a triggered state. */
   triggerType?: AlertConfigurationTriggerType | undefined;
-  /** The way to calculate cost for this budget alert. This is what `quantity_threshold` is measured in. */
+  /**
+   * The unit `quantity_threshold` is measured in. `LIST_PRICE_DOLLARS_USD` means US dollars, for
+   * budgets of any `pricing_basis`: the budget's `pricing_basis` determines whether spend is
+   * calculated at list or contract prices.
+   */
   quantityType?: AlertConfigurationQuantityType | undefined;
   /**
    * The threshold for the budget alert to determine if it is in a triggered state. The number is evaluated based on `quantity_type`.
@@ -354,7 +362,11 @@ export interface CreateBudgetConfigurationBudgetAlertConfigurations {
   timePeriod?: AlertConfigurationTimePeriod | undefined;
   /** The evaluation method to determine when this budget alert is in a triggered state. */
   triggerType?: AlertConfigurationTriggerType | undefined;
-  /** The way to calculate cost for this budget alert. This is what `quantity_threshold` is measured in. */
+  /**
+   * The unit `quantity_threshold` is measured in. `LIST_PRICE_DOLLARS_USD` means US dollars, for
+   * budgets of any `pricing_basis`: the budget's `pricing_basis` determines whether spend is
+   * calculated at list or contract prices.
+   */
   quantityType?: AlertConfigurationQuantityType | undefined;
   /**
    * The threshold for the budget alert to determine if it is in a triggered state. The number is evaluated based on `quantity_type`.
