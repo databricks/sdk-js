@@ -12,6 +12,7 @@ export {
   AsyncUpdateAppWaiter,
   CreateAppDeploymentWaiter,
   CreateAppWaiter,
+  RollbackAppDeploymentWaiter,
   StartAppWaiter,
   StopAppWaiter,
 } from './client';
@@ -111,6 +112,7 @@ export {
   ListSpacesRequest,
   ListSpacesResponse,
   Operation,
+  RollbackAppDeploymentRequest,
   Space,
   SpaceStatus,
   SpaceUpdate,

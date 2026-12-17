@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.6.0 (2026-12-17)
+
+### API Changes
+* Add `warnings` field for `v1.Endpoint`.
+
 ## Release v0.5.0 (2026-12-16)
 
 ### Breaking Changes

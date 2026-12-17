@@ -48,19 +48,16 @@ function withExactIntegers(value: unknown, numberText: unknown): unknown {
   return value;
 }
 
-/** Terminal status of a unary command execution. */
+/** Terminal status of a command execution. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ExecuteCommandStatus = {
   /** Default; never set on a response. */
   EXECUTE_COMMAND_STATUS_UNSPECIFIED: 'EXECUTE_COMMAND_STATUS_UNSPECIFIED',
-  /** The command ran to completion; `exit_code` is populated. */
+  /** The command exited normally, including with a nonzero exit code. */
   EXECUTE_COMMAND_STATUS_COMPLETED: 'EXECUTE_COMMAND_STATUS_COMPLETED',
-  /** The command was terminated because `timeout` elapsed. */
+  /** The command exceeded execution_timeout. */
   EXECUTE_COMMAND_STATUS_TIMED_OUT: 'EXECUTE_COMMAND_STATUS_TIMED_OUT',
-  /**
-   * The command failed to start or was terminated without a normal exit;
-   * `exit_code` is unset.
-   */
+  /** The command failed to start or terminated without a normal exit. */
   EXECUTE_COMMAND_STATUS_FAILED: 'EXECUTE_COMMAND_STATUS_FAILED',
 } as const;
 export type ExecuteCommandStatus =
@@ -262,7 +259,7 @@ export interface ExecuteCommandSyncRequest {
    * `sandboxes/{sandbox_id}`. Bound from the URL path.
    */
   name?: string | undefined;
-  /** Executable or command to run (e.g. `/bin/echo`, `python3`). */
+  /** Program to execute (e.g. `/bin/echo`). */
   cmd?: string | undefined;
   /** Arguments passed to `cmd`. */
   args?: string[] | undefined;
@@ -272,7 +269,11 @@ export interface ExecuteCommandSyncRequest {
    */
   envs?: Record<string, string> | undefined;
   /**
-   * Maximum time to wait for the command to finish; expiration returns TIMED_OUT.
+   * Maximum execution duration. If omitted, the service default applies.
+   * The effective limit is bounded by the service maximum
+   * and the remaining API request budget minus response-processing headroom.
+   * Expiration returns TIMED_OUT and terminates the command.
+   * The execution limit is separate from transport deadlines and cleanup.
    * Zero, negative or invalid durations are rejected with INVALID_ARGUMENT.
    */
   executionTimeout?: Temporal.Duration | undefined;
@@ -284,9 +285,8 @@ export interface ExecuteCommandSyncRequest {
  */
 export interface ExecuteCommandSyncResponse {
   /**
-   * Process exit code. Unset when the process was terminated by a signal
-   * (e.g. on `TIMED_OUT`) or never started (`FAILED`) rather than exiting
-   * normally.
+   * Process exit code. Unset for signal termination (e.g. TIMED_OUT) or failure
+   * to start (FAILED).
    */
   exitCode?: number | undefined;
   /**
@@ -301,12 +301,12 @@ export interface ExecuteCommandSyncResponse {
   stdout?: string | undefined;
   /** Captured standard error, with the same UTF-8 semantics as `stdout`. */
   stderr?: string | undefined;
-  /**
-   * Daemon-generated identifier for this command execution, for correlation
-   * (for example in `ListCommands`).
-   */
+  /** Identifier for this execution, for correlation (for example in ListCommands). */
   commandId?: string | undefined;
-  /** True when stdout or stderr exceeded its independent 512 KiB capture cap. */
+  /**
+   * True if any output was omitted. Stdout and stderr each retain at most
+   * 512 KiB, independently.
+   */
   truncated?: boolean | undefined;
 }
 

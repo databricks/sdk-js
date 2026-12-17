@@ -623,6 +623,23 @@ export type SdpSourceState =
   | (typeof SdpSourceState)[keyof typeof SdpSourceState]
   | (string & {});
 
+/** Execution phase of a backfill. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const BackfillOperationMetadata_Phase = {
+  /** The backfill phase is unspecified. */
+  PHASE_UNSPECIFIED: 'PHASE_UNSPECIFIED',
+  /** Refreshing upstream pipelines before computing feature values. */
+  REFRESHING_UPSTREAM: 'REFRESHING_UPSTREAM',
+  /** Computing and writing offline feature values. */
+  WRITING_OFFLINE: 'WRITING_OFFLINE',
+  /** Publishing updated feature values to online tables. */
+  PUBLISHING_ONLINE: 'PUBLISHING_ONLINE',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type BackfillOperationMetadata_Phase =
+  | (typeof BackfillOperationMetadata_Phase)[keyof typeof BackfillOperationMetadata_Phase]
+  | (string & {});
+
 /** Lifecycle state of a backfill. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const BackfillOperationMetadata_State = {
@@ -939,6 +956,25 @@ export interface AvgFunction {
   input?: string | undefined;
 }
 
+/** Backfill state of a range of output dates. */
+export interface BackfillDateRangeStatus {
+  /**
+   * Output dates, not source data. Unlike in a request, an unset start or end means that side is
+   * unbounded.
+   */
+  dateRange?: BackfillRange | undefined;
+  /**
+   * Backfill state of these dates: PENDING (not finished yet, including in progress), SUCCEEDED,
+   * FAILED or CANCELLED. Ranges never use RUNNING.
+   */
+  state?: BackfillOperationMetadata_State | undefined;
+  /**
+   * For PENDING and CANCELLED ranges, the earliest phase that still has pending work; for FAILED,
+   * the phase it failed in. Unset for SUCCEEDED.
+   */
+  phase?: BackfillOperationMetadata_Phase | undefined;
+}
+
 export interface BackfillFeaturesRequest {
   /**
    * Full names of the features to backfill. All features must share the same interval between
@@ -982,6 +1018,38 @@ export interface BackfillOperationMetadata {
   backfillRanges?: BackfillRange[] | undefined;
   /** Current state of the backfill. */
   state?: BackfillOperationMetadata_State | undefined;
+  /**
+   * One entry per requested feature (feature_full_names). Empty when no requested feature has
+   * offline output (e.g. a column-selection-only backfill).
+   */
+  featureStatuses?: FeatureBackfillStatus[] | undefined;
+  /**
+   * The phase the backfill is in now. Unset when the backfill isn't running or when
+   * feature_statuses is empty.
+   */
+  phase?: BackfillOperationMetadata_Phase | undefined;
+  /**
+   * When the backfill last recorded progress. Unset before the first progress report or when
+   * feature_statuses is empty.
+   */
+  lastProgressTime?: Temporal.Instant | undefined;
+  /**
+   * Overall completion percentage across all features, from 0 to 100: 0 before it starts, 100 once
+   * SUCCEEDED, and the share finished once FAILED or CANCELLED. Unset when feature_statuses is
+   * empty or the total amount of work is unknown.
+   */
+  percentComplete?: number | undefined;
+  /**
+   * Estimated completion time of offline feature computation. Unset before any progress is made,
+   * after offline computation finishes, once the backfill ends, or when feature_statuses is empty
+   * or the total amount of work is unknown.
+   */
+  estimatedEndTime?: Temporal.Instant | undefined;
+  /**
+   * Rows written to offline tables so far, summed over all offline table writes. Unset until an
+   * offline write succeeds or when feature_statuses is empty.
+   */
+  offlineRowsWritten?: bigint | undefined;
 }
 
 /**
@@ -1413,6 +1481,19 @@ export interface Feature {
         outputTypeText: string;
       }
     | undefined;
+}
+
+/** Backfill status of one requested feature. */
+export interface FeatureBackfillStatus {
+  /** Full name of the feature. */
+  featureFullName?: string | undefined;
+  /**
+   * Status of each output date range, covering each requested range plus one window after its end;
+   * adjacent ranges with the same state and phase are merged. Failed ranges appear while the
+   * backfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection
+   * features.
+   */
+  dateStatuses?: BackfillDateRangeStatus[] | undefined;
 }
 
 /** A Python UDF that computes a feature. */
@@ -2658,6 +2739,12 @@ export interface SawtoothWindow {
    * created before this field existed report their step_duration, or 24 hours when that is unset.
    */
   effectiveStepDuration?: Temporal.Duration | undefined;
+  /**
+   * When serving switches to a step's batch value, relative to the start of that step; before then
+   * it serves the previous step's. Resolved from effective_step_duration on every read: 18 hours
+   * for a 24-hour step. Training sets use it to match serving.
+   */
+  refreshCutoffOffset?: Temporal.Duration | undefined;
 }
 
 export interface SchemaConfig {
@@ -3563,6 +3650,28 @@ export const unmarshalAvgFunctionSchema: z.ZodType<AvgFunction> = z
     input: d.input,
   }));
 
+export const unmarshalBackfillDateRangeStatusSchema: z.ZodType<BackfillDateRangeStatus> =
+  z
+    .object({
+      date_range: z
+        .lazy(() => unmarshalBackfillRangeSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      state: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      phase: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      dateRange: d.date_range,
+      state: d.state,
+      phase: d.phase,
+    }));
+
 export const unmarshalBackfillFeaturesRequestSchema: z.ZodType<BackfillFeaturesRequest> =
   z
     .object({
@@ -3613,11 +3722,45 @@ export const unmarshalBackfillOperationMetadataSchema: z.ZodType<BackfillOperati
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      feature_statuses: z
+        .array(z.lazy(() => unmarshalFeatureBackfillStatusSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+      phase: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      last_progress_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      percent_complete: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      estimated_end_time: z
+        .string()
+        .transform(s => Temporal.Instant.from(s))
+        .nullish()
+        .transform(v => v ?? undefined),
+      offline_rows_written: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       featureFullNames: d.feature_full_names,
       backfillRanges: d.backfill_ranges,
       state: d.state,
+      featureStatuses: d.feature_statuses,
+      phase: d.phase,
+      lastProgressTime: d.last_progress_time,
+      percentComplete: d.percent_complete,
+      estimatedEndTime: d.estimated_end_time,
+      offlineRowsWritten: d.offline_rows_written,
     }));
 
 export const unmarshalBackfillRangeSchema: z.ZodType<BackfillRange> = z
@@ -4289,6 +4432,23 @@ export const unmarshalFeatureSchema: z.ZodType<Feature> = z
         ? {$case: 'outputTypeText' as const, outputTypeText: d.output_type_text}
         : undefined,
   }));
+
+export const unmarshalFeatureBackfillStatusSchema: z.ZodType<FeatureBackfillStatus> =
+  z
+    .object({
+      feature_full_name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      date_statuses: z
+        .array(z.lazy(() => unmarshalBackfillDateRangeStatusSchema))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      featureFullName: d.feature_full_name,
+      dateStatuses: d.date_statuses,
+    }));
 
 export const unmarshalFeatureFunctionSchema: z.ZodType<FeatureFunction> = z
   .object({
@@ -6198,6 +6358,17 @@ export const unmarshalSawtoothWindowSchema: z.ZodType<SawtoothWindow> = z
       )
       .nullish()
       .transform(v => v ?? undefined),
+    refresh_cutoff_offset: z
+      .string()
+      .transform(s =>
+        Temporal.Duration.from(
+          s.startsWith('-')
+            ? '-PT' + s.slice(1).toUpperCase()
+            : 'PT' + s.toUpperCase()
+        )
+      )
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     windowDuration: d.window_duration,
@@ -6205,6 +6376,7 @@ export const unmarshalSawtoothWindowSchema: z.ZodType<SawtoothWindow> = z
     stepDuration: d.step_duration,
     stepPolicy: d.step_policy,
     effectiveStepDuration: d.effective_step_duration,
+    refreshCutoffOffset: d.refresh_cutoff_offset,
   }));
 
 export const unmarshalSchemaConfigSchema: z.ZodType<SchemaConfig> = z
@@ -7268,6 +7440,18 @@ export const marshalAvgFunctionSchema: z.ZodType = z
     input: d.input,
   }));
 
+export const marshalBackfillDateRangeStatusSchema: z.ZodType = z
+  .object({
+    dateRange: z.lazy(() => marshalBackfillRangeSchema).optional(),
+    state: z.string().optional(),
+    phase: z.string().optional(),
+  })
+  .transform(d => ({
+    date_range: d.dateRange,
+    state: d.state,
+    phase: d.phase,
+  }));
+
 export const marshalBackfillFeaturesRequestSchema: z.ZodType = z
   .object({
     featureFullNames: z.array(z.string()).optional(),
@@ -7295,11 +7479,31 @@ export const marshalBackfillOperationMetadataSchema: z.ZodType = z
       .array(z.lazy(() => marshalBackfillRangeSchema))
       .optional(),
     state: z.string().optional(),
+    featureStatuses: z
+      .array(z.lazy(() => marshalFeatureBackfillStatusSchema))
+      .optional(),
+    phase: z.string().optional(),
+    lastProgressTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    percentComplete: z.number().optional(),
+    estimatedEndTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
+    offlineRowsWritten: z.bigint().optional(),
   })
   .transform(d => ({
     feature_full_names: d.featureFullNames,
     backfill_ranges: d.backfillRanges,
     state: d.state,
+    feature_statuses: d.featureStatuses,
+    phase: d.phase,
+    last_progress_time: d.lastProgressTime,
+    percent_complete: d.percentComplete,
+    estimated_end_time: d.estimatedEndTime,
+    offline_rows_written: d.offlineRowsWritten,
   }));
 
 export const marshalBackfillRangeSchema: z.ZodType = z
@@ -7746,6 +7950,18 @@ export const marshalFeatureSchema: z.ZodType = z
     ...(d.outputDataType?.$case === 'outputTypeText' && {
       output_type_text: d.outputDataType.outputTypeText,
     }),
+  }));
+
+export const marshalFeatureBackfillStatusSchema: z.ZodType = z
+  .object({
+    featureFullName: z.string().optional(),
+    dateStatuses: z
+      .array(z.lazy(() => marshalBackfillDateRangeStatusSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    feature_full_name: d.featureFullName,
+    date_statuses: d.dateStatuses,
   }));
 
 export const marshalFeatureFunctionSchema: z.ZodType = z
@@ -8930,6 +9146,10 @@ export const marshalSawtoothWindowSchema: z.ZodType = z
       .any()
       .transform((d: Temporal.Duration) => durationToWire(d))
       .optional(),
+    refreshCutoffOffset: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
   })
   .transform(d => ({
     window_duration: d.windowDuration,
@@ -8937,6 +9157,7 @@ export const marshalSawtoothWindowSchema: z.ZodType = z
     step_duration: d.stepDuration,
     step_policy: d.stepPolicy,
     effective_step_duration: d.effectiveStepDuration,
+    refresh_cutoff_offset: d.refreshCutoffOffset,
   }));
 
 export const marshalSchemaConfigSchema: z.ZodType = z
@@ -10036,6 +10257,7 @@ const rollingWindowFieldMaskSchema: FieldMaskSchema = {
 const sawtoothWindowFieldMaskSchema: FieldMaskSchema = {
   delay: {wire: 'delay'},
   effectiveStepDuration: {wire: 'effective_step_duration'},
+  refreshCutoffOffset: {wire: 'refresh_cutoff_offset'},
   stepDuration: {wire: 'step_duration'},
   stepPolicy: {wire: 'step_policy'},
   windowDuration: {wire: 'window_duration'},
@@ -10424,6 +10646,17 @@ export const AvgFunction = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): AvgFunction =>
     unmarshalAvgFunctionSchema.parse(parseJson(json)),
+};
+
+/** Converts BackfillDateRangeStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const BackfillDateRangeStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: BackfillDateRangeStatus): string =>
+    jsonBigint.stringify(marshalBackfillDateRangeStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): BackfillDateRangeStatus =>
+    unmarshalBackfillDateRangeStatusSchema.parse(parseJson(json)),
 };
 
 /** Converts BackfillFeaturesRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
@@ -10847,6 +11080,17 @@ export const Feature = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): Feature =>
     unmarshalFeatureSchema.parse(parseJson(json)),
+};
+
+/** Converts FeatureBackfillStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const FeatureBackfillStatus = {
+  /** Returns the JSON of the message. */
+  toJson: (message: FeatureBackfillStatus): string =>
+    jsonBigint.stringify(marshalFeatureBackfillStatusSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): FeatureBackfillStatus =>
+    unmarshalFeatureBackfillStatusSchema.parse(parseJson(json)),
 };
 
 /** Converts FeatureFunction messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
