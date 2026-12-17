@@ -1,6 +1,11 @@
 # Version changelog
 
 
+## Release v0.4.0 (2026-12-17)
+
+### API Changes
+* [Breaking] Remove `revision` and `releaseNotes` fields for `v1.ContentLibraryRule`.
+
 ## Release v0.3.0 (2026-12-16)
 
 ### Breaking Changes

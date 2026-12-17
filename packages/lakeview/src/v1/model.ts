@@ -652,7 +652,6 @@ export interface Schedule_Filter {
    * - For multi-select filters, provide a JSON array of values (e.g. `"[\"value1\",\"value2\"]"`).
    * - For range and date range filters, provide a JSON object with `start` and `end`
    * (e.g. `"{\"start\":\"1\",\"end\":\"10\"}"`).
-   * To select the empty string, include `""` in a JSON array (e.g. `"[\"\"]"`).
    */
   value?: string | undefined;
   /** When true, the filter excludes the given values instead of including them. */

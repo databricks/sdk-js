@@ -290,6 +290,7 @@ export {
   TerminationDetails,
   TerminationType,
   TriggerConfiguration,
+  TriggerConfiguration_Overrides,
   TriggerDetails,
   TriggerEvaluation,
   TriggerHistory,

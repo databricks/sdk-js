@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.61.0 (2026-12-17)
+
+### API Changes
+* Add `overrides` field for `v2.TriggerConfiguration`.
+
 ## Release v0.60.0 (2026-12-16)
 
 ### Breaking Changes

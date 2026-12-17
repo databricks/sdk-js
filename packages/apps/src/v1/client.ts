@@ -56,6 +56,7 @@ import type {
   ListSpacesRequest,
   ListSpacesResponse,
   Operation,
+  RollbackAppDeploymentRequest,
   Space,
   SpaceUpdate,
   StartAppRequest,
@@ -75,6 +76,7 @@ import {
   marshalAppSchema,
   marshalAsyncUpdateAppRequestSchema,
   marshalCustomTemplateSchema,
+  marshalRollbackAppDeploymentRequestSchema,
   marshalSpaceSchema,
   marshalStartAppRequestSchema,
   marshalStopAppRequestSchema,
@@ -977,6 +979,66 @@ export class AppsClient {
     }
   }
 
+  /**
+   * Rolls back an app to a previously succeeded deployment. For scalable/container apps this
+   * relaunches the image the target deployment already built, skipping the source download and
+   * build phases, so a rollback is significantly faster than a fresh deployment.
+   */
+  private async rollbackAppDeploymentBase(
+    req: RollbackAppDeploymentRequest,
+    options?: CallOptions
+  ): Promise<AppDeployment> {
+    if (req.name === undefined) {
+      throw new Error('path parameter "name" is required');
+    }
+    const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
+    const url = `${host}/api/2.0/apps/${encodePathVariable(req.name)}/rollback`;
+    const body = marshalRequest(
+      {...req, name: undefined},
+      marshalRollbackAppDeploymentRequestSchema
+    );
+    let resp: AppDeployment | undefined;
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const headers = new Headers({'Content-Type': 'application/json'});
+      if (workspaceId !== undefined && workspaceId !== '') {
+        headers.set('X-Databricks-Workspace-Id', workspaceId);
+      }
+      const httpReq = buildHttpRequest('POST', url, headers, callSignal, body);
+      const respBody = await executeHttpCall({
+        request: httpReq,
+        httpClient,
+        logger: this.logger,
+      });
+      resp = parseResponse(respBody, unmarshalAppDeploymentSchema);
+    };
+    await executeCall(call, options, timeout);
+    if (resp === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return resp;
+  }
+
+  /**
+   * Rolls back an app to a previously succeeded deployment. For scalable/container apps this
+   * relaunches the image the target deployment already built, skipping the source download and
+   * build phases, so a rollback is significantly faster than a fresh deployment.
+   */
+  async rollbackAppDeployment(
+    req: RollbackAppDeploymentRequest,
+    options?: CallOptions
+  ): Promise<RollbackAppDeploymentWaiter> {
+    if (req.name === undefined) {
+      throw new Error('request field name required for polling is missing');
+    }
+    const resp = await this.rollbackAppDeploymentBase(req, options);
+    if (resp.deploymentId === undefined) {
+      throw new Error(
+        'response field deploymentId required for polling is missing'
+      );
+    }
+    return new RollbackAppDeploymentWaiter(this, resp.deploymentId, req.name);
+  }
+
   /** Start the last active deployment of the app in the workspace. */
   private async startAppBase(
     req: StartAppRequest,
@@ -1688,6 +1750,80 @@ export class CreateAppWaiter {
 }
 
 export class CreateAppDeploymentWaiter {
+  constructor(
+    private readonly client: AppsClient,
+    readonly deploymentId: string,
+    readonly appName: string
+  ) {}
+
+  /**
+   * Polls until the operation reaches a terminal state.
+   *
+   * Throws if a failure state is reached.
+   */
+  async wait(options?: LroOptions): Promise<AppDeployment> {
+    let result: AppDeployment | undefined;
+
+    const call = async (callSignal?: AbortSignal): Promise<void> => {
+      const pollResp = await this.client.getAppDeployment(
+        {
+          deploymentId: this.deploymentId,
+          appName: this.appName,
+        },
+        callSignal !== undefined ? {signal: callSignal} : undefined
+      );
+
+      const status = pollResp.status?.state;
+      if (status === undefined) {
+        throw new Error('response missing required status field');
+      }
+
+      switch (status) {
+        case AppDeployment_State.SUCCEEDED:
+          result = pollResp;
+          return;
+        case AppDeployment_State.FAILED: {
+          const msg = pollResp.status?.message ?? '(no message)';
+          throw new Error(`terminal state ${status}: ${msg}`);
+        }
+        default:
+          throw new StillRunningError();
+      }
+    };
+
+    await executeWait(call, options);
+    if (result === undefined) {
+      throw new Error('operation completed without a result.');
+    }
+    return result;
+  }
+
+  /** Checks whether the operation has reached a terminal state. */
+  async done(options?: CallOptions): Promise<boolean> {
+    const pollResp = await this.client.getAppDeployment(
+      {
+        deploymentId: this.deploymentId,
+        appName: this.appName,
+      },
+      options
+    );
+
+    const status = pollResp.status?.state;
+    if (status === undefined) {
+      throw new Error('response missing required status field');
+    }
+
+    switch (status) {
+      case AppDeployment_State.SUCCEEDED:
+      case AppDeployment_State.FAILED:
+        return true;
+      default:
+        return false;
+    }
+  }
+}
+
+export class RollbackAppDeploymentWaiter {
   constructor(
     private readonly client: AppsClient,
     readonly deploymentId: string,

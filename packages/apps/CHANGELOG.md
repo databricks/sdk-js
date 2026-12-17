@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.58.0 (2026-12-17)
+
+### API Changes
+* Add `rollbackAppDeployment` method for `v1.AppsClient`.
+
 ## Release v0.57.0 (2026-12-16)
 
 ### Breaking Changes

@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.56.0 (2026-12-17)
+
+### API Changes
+* Add `crossWorkspacePolicy` field for `v1.AccountNetworkPolicy`.
+
 ## Release v0.55.0 (2026-12-16)
 
 ### Breaking Changes

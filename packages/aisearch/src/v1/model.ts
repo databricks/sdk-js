@@ -224,6 +224,27 @@ export type ThroughputChangeRequestState =
   | (typeof ThroughputChangeRequestState)[keyof typeof ThroughputChangeRequestState]
   | (string & {});
 
+/** Status code categorizing an advisory warning surfaced on an AI Search endpoint. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const WarningStatusCode = {
+  /** Default value; no specific warning status. */
+  WARNING_STATUS_CODE_UNSPECIFIED: 'WARNING_STATUS_CODE_UNSPECIFIED',
+  /**
+   * At least one index on the endpoint is a Delta Sync index whose embeddings are computed by a
+   * model serving endpoint.
+   */
+  ENDPOINT_HAS_MANAGED_INDEX: 'ENDPOINT_HAS_MANAGED_INDEX',
+  /**
+   * At least one index on the endpoint cannot be queried through the network-optimized route, so
+   * its queries take a route with lower throughput.
+   */
+  ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE:
+    'ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE',
+} as const;
+export type WarningStatusCode =
+  | (typeof WarningStatusCode)[keyof typeof WarningStatusCode]
+  | (string & {});
+
 /** Reason an in-progress scaling change is delayed. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const EndpointScalingInfo_DelayReason = {
@@ -584,6 +605,12 @@ export interface Endpoint {
    */
   targetQps?: number | undefined;
   /**
+   * Advisory warnings about the endpoint's indexes that can limit its query throughput, covering
+   * only the indexes the caller can access. Returned only by `GetEndpoint`, and only for a Standard
+   * endpoint with a Target QPS set. Can be empty.
+   */
+  warnings?: EndpointWarning[] | undefined;
+  /**
    * Guidance for this endpoint: the guidance types that can apply to it and when Target QPS was
    * last changed. Returned by `GetEndpoint` and `UpdateEndpoint` when endpoint guidance is available
    * in the workspace; unset otherwise.
@@ -730,6 +757,19 @@ export interface EndpointThroughputInfo {
   requestedNumReplicas?: number | undefined;
   /** The current number of replicas allocated to the endpoint */
   currentNumReplicas?: number | undefined;
+}
+
+/**
+ * Advisory warning about an AI Search endpoint: a non-fatal condition that can limit the
+ * endpoint's query throughput, such as an index that can't use the network-optimized query route.
+ */
+export interface EndpointWarning {
+  /** Status code categorizing the warning. */
+  statusCode?: WarningStatusCode | undefined;
+  /** Human-readable detail about the warning, when available. */
+  message?: string | undefined;
+  /** Full names of the indexes the warning applies to, limited to indexes the caller can access. */
+  indexNames?: string[] | undefined;
 }
 
 /** Facet aggregation rows returned by a query. */
@@ -1464,6 +1504,10 @@ export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
       .int()
       .nullish()
       .transform(v => v ?? undefined),
+    warnings: z
+      .array(z.lazy(() => unmarshalEndpointWarningSchema))
+      .nullish()
+      .transform(v => v ?? undefined),
     guidance: z
       .lazy(() => unmarshalEndpointGuidanceSchema)
       .nullish()
@@ -1487,6 +1531,7 @@ export const unmarshalEndpointSchema: z.ZodType<Endpoint> = z
     usagePolicyId: d.usage_policy_id,
     replicaCount: d.replica_count,
     targetQps: d.target_qps,
+    warnings: d.warnings,
     guidance: d.guidance,
   }));
 
@@ -1703,6 +1748,27 @@ export const unmarshalEndpointThroughputInfoSchema: z.ZodType<EndpointThroughput
       requestedNumReplicas: d.requested_num_replicas,
       currentNumReplicas: d.current_num_replicas,
     }));
+
+export const unmarshalEndpointWarningSchema: z.ZodType<EndpointWarning> = z
+  .object({
+    status_code: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    message: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    index_names: z
+      .array(z.string())
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    statusCode: d.status_code,
+    message: d.message,
+    indexNames: d.index_names,
+  }));
 
 export const unmarshalFacetResultDataSchema: z.ZodType<FacetResultData> = z
   .object({
@@ -2462,6 +2528,7 @@ export const marshalEndpointSchema: z.ZodType = z
     usagePolicyId: z.string().optional(),
     replicaCount: z.number().int().optional(),
     targetQps: z.number().int().optional(),
+    warnings: z.array(z.lazy(() => marshalEndpointWarningSchema)).optional(),
     guidance: z.lazy(() => marshalEndpointGuidanceSchema).optional(),
   })
   .transform(d => ({
@@ -2482,6 +2549,7 @@ export const marshalEndpointSchema: z.ZodType = z
     usage_policy_id: d.usagePolicyId,
     replica_count: d.replicaCount,
     target_qps: d.targetQps,
+    warnings: d.warnings,
     guidance: d.guidance,
   }));
 
@@ -2602,6 +2670,18 @@ export const marshalEndpointThroughputInfoSchema: z.ZodType = z
     change_request_message: d.changeRequestMessage,
     requested_num_replicas: d.requestedNumReplicas,
     current_num_replicas: d.currentNumReplicas,
+  }));
+
+export const marshalEndpointWarningSchema: z.ZodType = z
+  .object({
+    statusCode: z.string().optional(),
+    message: z.string().optional(),
+    indexNames: z.array(z.string()).optional(),
+  })
+  .transform(d => ({
+    status_code: d.statusCode,
+    message: d.message,
+    index_names: d.indexNames,
   }));
 
 export const marshalFacetResultDataSchema: z.ZodType = z
@@ -2973,6 +3053,7 @@ const endpointFieldMaskSchema: FieldMaskSchema = {
   },
   updateTime: {wire: 'update_time'},
   usagePolicyId: {wire: 'usage_policy_id'},
+  warnings: {wire: 'warnings'},
 };
 
 export function endpointFieldMask(...paths: string[]): FieldMask<Endpoint> {
@@ -3333,6 +3414,17 @@ export const EndpointThroughputInfo = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): EndpointThroughputInfo =>
     unmarshalEndpointThroughputInfoSchema.parse(parseJson(json)),
+};
+
+/** Converts EndpointWarning messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EndpointWarning = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EndpointWarning): string =>
+    jsonBigint.stringify(marshalEndpointWarningSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EndpointWarning =>
+    unmarshalEndpointWarningSchema.parse(parseJson(json)),
 };
 
 /** Converts FacetResultData messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

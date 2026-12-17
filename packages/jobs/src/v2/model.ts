@@ -6403,6 +6403,19 @@ export interface TriggerConfiguration {
   jobCompletion?: JobCompletionTriggerConfiguration | undefined;
   /** Optional SQL condition that gates whether this trigger fires. */
   sqlCondition?: SqlConditionConfiguration | undefined;
+  /** Overrides applied to runs started by this trigger. */
+  overrides?: TriggerConfiguration_Overrides | undefined;
+}
+
+/** Settings that override job defaults for runs started by this trigger. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface TriggerConfiguration_Overrides {
+  /**
+   * Job parameter values keyed by name. Keys must be defined on the job.
+   * Omitted parameters inherit their job defaults. Values support the dynamic value
+   * references available for this trigger type.
+   */
+  jobParameters?: Record<string, string> | undefined;
 }
 
 /**
@@ -14216,6 +14229,10 @@ export const unmarshalTriggerConfigurationSchema: z.ZodType<TriggerConfiguration
         .lazy(() => unmarshalSqlConditionConfigurationSchema)
         .nullish()
         .transform(v => v ?? undefined),
+      overrides: z
+        .lazy(() => unmarshalTriggerConfiguration_OverridesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       pauseStatus: d.pause_status,
@@ -14227,6 +14244,20 @@ export const unmarshalTriggerConfigurationSchema: z.ZodType<TriggerConfiguration
       model: d.model,
       jobCompletion: d.job_completion,
       sqlCondition: d.sql_condition,
+      overrides: d.overrides,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalTriggerConfiguration_OverridesSchema: z.ZodType<TriggerConfiguration_Overrides> =
+  z
+    .object({
+      job_parameters: z
+        .record(z.string(), z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      jobParameters: d.job_parameters,
     }));
 
 export const unmarshalTriggerDetailsSchema: z.ZodType<TriggerDetails> = z
@@ -18978,6 +19009,9 @@ export const marshalTriggerConfigurationSchema: z.ZodType = z
     sqlCondition: z
       .lazy(() => marshalSqlConditionConfigurationSchema)
       .optional(),
+    overrides: z
+      .lazy(() => marshalTriggerConfiguration_OverridesSchema)
+      .optional(),
   })
   .transform(d => ({
     pause_status: d.pauseStatus,
@@ -18989,6 +19023,16 @@ export const marshalTriggerConfigurationSchema: z.ZodType = z
     model: d.model,
     job_completion: d.jobCompletion,
     sql_condition: d.sqlCondition,
+    overrides: d.overrides,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalTriggerConfiguration_OverridesSchema: z.ZodType = z
+  .object({
+    jobParameters: z.record(z.string(), z.string()).optional(),
+  })
+  .transform(d => ({
+    job_parameters: d.jobParameters,
   }));
 
 export const marshalTriggerDetailsSchema: z.ZodType = z
@@ -21886,6 +21930,19 @@ export const TriggerConfiguration = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): TriggerConfiguration =>
     unmarshalTriggerConfigurationSchema.parse(parseJson(json)),
+};
+
+/** Converts TriggerConfiguration_Overrides messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TriggerConfiguration_Overrides = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TriggerConfiguration_Overrides): string =>
+    jsonBigint.stringify(
+      marshalTriggerConfiguration_OverridesSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TriggerConfiguration_Overrides =>
+    unmarshalTriggerConfiguration_OverridesSchema.parse(parseJson(json)),
 };
 
 /** Converts TriggerDetails messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

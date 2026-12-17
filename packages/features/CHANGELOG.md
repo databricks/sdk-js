@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.63.0 (2026-12-17)
+
+### API Changes
+* Add `refreshCutoffOffset` field for `v1.SawtoothWindow`.
+
 ## Release v0.62.0 (2026-12-16)
 
 ### Breaking Changes

@@ -470,8 +470,8 @@ export interface CommonConfig {
 }
 
 /**
- * A rule in the Content Library. List omits `template`, `revision` and `release_notes`, while
- * GetContentLibraryRule always returns `template` and `revision`.
+ * A rule in the Content Library. List omits `template`, while GetContentLibraryRule always
+ * returns it.
  */
 export interface ContentLibraryRule {
   /** Resource name. Format: `content-library/rules/{content_resource_id}`. */
@@ -509,16 +509,6 @@ export interface ContentLibraryRule {
    * IDs. Empty when the publisher indexed no technique names.
    */
   mitreTechniques?: string[] | undefined;
-  /**
-   * The rule's own revision in the Content Library. It goes up only when this rule's published
-   * content changes. Set by GetContentLibraryRule; List omits it.
-   */
-  revision?: number | undefined;
-  /**
-   * Release notes for `revision`, when the publisher wrote them. Set by GetContentLibraryRule;
-   * List omits it.
-   */
-  releaseNotes?: string | undefined;
 }
 
 /**
@@ -2563,15 +2553,6 @@ export const unmarshalContentLibraryRuleSchema: z.ZodType<ContentLibraryRule> =
         .array(z.string())
         .nullish()
         .transform(v => v ?? undefined),
-      revision: z
-        .number()
-        .int()
-        .nullish()
-        .transform(v => v ?? undefined),
-      release_notes: z
-        .string()
-        .nullish()
-        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2585,8 +2566,6 @@ export const unmarshalContentLibraryRuleSchema: z.ZodType<ContentLibraryRule> =
       parserIds: d.parser_ids,
       template: d.template,
       mitreTechniques: d.mitre_techniques,
-      revision: d.revision,
-      releaseNotes: d.release_notes,
     }));
 
 export const unmarshalContentLibraryRuleTemplateSchema: z.ZodType<ContentLibraryRuleTemplate> =
@@ -4985,8 +4964,6 @@ export const marshalContentLibraryRuleSchema: z.ZodType = z
     parserIds: z.array(z.string()).optional(),
     template: z.lazy(() => marshalContentLibraryRuleTemplateSchema).optional(),
     mitreTechniques: z.array(z.string()).optional(),
-    revision: z.number().int().optional(),
-    releaseNotes: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -5000,8 +4977,6 @@ export const marshalContentLibraryRuleSchema: z.ZodType = z
     parser_ids: d.parserIds,
     template: d.template,
     mitre_techniques: d.mitreTechniques,
-    revision: d.revision,
-    release_notes: d.releaseNotes,
   }));
 
 export const marshalContentLibraryRuleTemplateSchema: z.ZodType = z

@@ -651,6 +651,23 @@ export type AccountIpAccessListType_IpAccessListType =
   | (typeof AccountIpAccessListType_IpAccessListType)[keyof typeof AccountIpAccessListType_IpAccessListType]
   | (string & {});
 
+/** Controls ingress and egress together; rules apply only in restricted mode. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const CrossWorkspacePolicy_RestrictionMode = {
+  /** Preserves legacy cross-workspace behavior, like COMPATIBILITY_MODE. */
+  RESTRICTION_MODE_UNSPECIFIED: 'RESTRICTION_MODE_UNSPECIFIED',
+  /** Allows cross-workspace traffic, subject to the other workspace's controls. */
+  FULL_ACCESS: 'FULL_ACCESS',
+  /** Allows only traffic matched by allow rules and not by ingress deny rules. */
+  RESTRICTED_ACCESS: 'RESTRICTED_ACCESS',
+  /** Preserves legacy ingress checks and internet-derived egress behavior. */
+  COMPATIBILITY_MODE: 'COMPATIBILITY_MODE',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type CrossWorkspacePolicy_RestrictionMode =
+  | (typeof CrossWorkspacePolicy_RestrictionMode)[keyof typeof CrossWorkspacePolicy_RestrictionMode]
+  | (string & {});
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination_InternetDestinationType =
   {
@@ -1050,6 +1067,8 @@ export interface AccountNetworkPolicy {
    * and emit logs only without blocking requests.
    */
   ingressDryRun?: IngressNetworkPolicy | undefined;
+  /** Access between workspaces, controlled independently from internet access. */
+  crossWorkspacePolicy?: CrossWorkspacePolicy | undefined;
 }
 
 /** Databricks Error that is returned by all Databricks APIs. */
@@ -1314,6 +1333,84 @@ export interface CreateVpcEndpointRequest {
         gcpVpcEndpointInfo: GcpVpcEndpointInfo;
       }
     | undefined;
+}
+
+/** Cross-workspace controls for the workspaces bound to this account network policy. */
+export interface CrossWorkspacePolicy {
+  /** One mode for ingress and egress. Absent or unspecified means compatibility mode. */
+  restrictionMode?: CrossWorkspacePolicy_RestrictionMode | undefined;
+  /** Evaluated in restricted mode; compatibility permits only its backfilled egress rule. */
+  allowRules?: CrossWorkspacePolicy_CrossWorkspaceRule[] | undefined;
+  /** Evaluated at ingress only, before allow rules. */
+  denyRules?: CrossWorkspacePolicy_CrossWorkspaceRule[] | undefined;
+}
+
+/** Matches a directed source-to-destination relationship with optional ingress constraints. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface CrossWorkspacePolicy_CrossWorkspaceRule {
+  /** Source workspaces to which the rule applies. */
+  sourceWorkspaces?: CrossWorkspacePolicy_SourceWorkspaces | undefined;
+  /** Destination workspaces to which the rule applies. */
+  destinationWorkspaces?:
+    | CrossWorkspacePolicy_DestinationWorkspaces
+    | undefined;
+  /** API constraint, evaluated only at ingress. */
+  destinationScope?: IngressNetworkPolicy_RequestDestination | undefined;
+  /** Principal constraint, evaluated only at ingress. */
+  authentication?: IngressNetworkPolicy_Authentication | undefined;
+  /** Optional label identifying the rule in policy logs. */
+  label?: string | undefined;
+}
+
+/** Selects the destination workspaces matched by a rule. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface CrossWorkspacePolicy_DestinationWorkspaces {
+  destination?:
+    | {
+        $case: 'allWorkspaces';
+        /** Match all destination workspaces. Must be true when selected. */
+        allWorkspaces: boolean;
+      }
+    | {
+        $case: 'selectedWorkspaces';
+        /** Match an explicit list of destination workspaces. */
+        selectedWorkspaces: CrossWorkspacePolicy_WorkspaceIdList;
+      }
+    | {
+        $case: 'attachedWorkspaces';
+        /** Match workspaces currently bound to this policy. Must be true when selected. */
+        attachedWorkspaces: boolean;
+      }
+    | undefined;
+}
+
+/** Selects the source workspaces matched by a rule. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface CrossWorkspacePolicy_SourceWorkspaces {
+  source?:
+    | {
+        $case: 'allWorkspaces';
+        /** Match all source workspaces. Must be true when selected. */
+        allWorkspaces: boolean;
+      }
+    | {
+        $case: 'selectedWorkspaces';
+        /** Match an explicit list of source workspaces. */
+        selectedWorkspaces: CrossWorkspacePolicy_WorkspaceIdList;
+      }
+    | {
+        $case: 'attachedWorkspaces';
+        /** Match workspaces currently bound to this policy. Must be true when selected. */
+        attachedWorkspaces: boolean;
+      }
+    | undefined;
+}
+
+/** An explicit list of workspace IDs selected by a rule. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface CrossWorkspacePolicy_WorkspaceIdList {
+  /** Workspace IDs selected by this rule. */
+  workspaceIds?: bigint[] | undefined;
 }
 
 export interface CustomerFacingNetworkConnectivityConfigEgressConfig {
@@ -3056,6 +3153,10 @@ export const unmarshalAccountNetworkPolicySchema: z.ZodType<AccountNetworkPolicy
         .lazy(() => unmarshalIngressNetworkPolicySchema)
         .nullish()
         .transform(v => v ?? undefined),
+      cross_workspace_policy: z
+        .lazy(() => unmarshalCrossWorkspacePolicySchema)
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       networkPolicyId: d.network_policy_id,
@@ -3063,6 +3164,7 @@ export const unmarshalAccountNetworkPolicySchema: z.ZodType<AccountNetworkPolicy
       egress: d.egress,
       ingress: d.ingress,
       ingressDryRun: d.ingress_dry_run,
+      crossWorkspacePolicy: d.cross_workspace_policy,
     }));
 
 export const unmarshalApiErrorSchema: z.ZodType<ApiError> = z
@@ -3573,6 +3675,170 @@ export const unmarshalCreateVpcEndpointRequestSchema: z.ZodType<CreateVpcEndpoin
               gcpVpcEndpointInfo: d.gcp_vpc_endpoint_info,
             }
           : undefined,
+    }));
+
+export const unmarshalCrossWorkspacePolicySchema: z.ZodType<CrossWorkspacePolicy> =
+  z
+    .object({
+      restriction_mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      allow_rules: z
+        .array(
+          z.lazy(() => unmarshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+      deny_rules: z
+        .array(
+          z.lazy(() => unmarshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema)
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      restrictionMode: d.restriction_mode,
+      allowRules: d.allow_rules,
+      denyRules: d.deny_rules,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema: z.ZodType<CrossWorkspacePolicy_CrossWorkspaceRule> =
+  z
+    .object({
+      source_workspaces: z
+        .lazy(() => unmarshalCrossWorkspacePolicy_SourceWorkspacesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_workspaces: z
+        .lazy(() => unmarshalCrossWorkspacePolicy_DestinationWorkspacesSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      destination_scope: z
+        .lazy(() => unmarshalIngressNetworkPolicy_RequestDestinationSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      authentication: z
+        .lazy(() => unmarshalIngressNetworkPolicy_AuthenticationSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      label: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      sourceWorkspaces: d.source_workspaces,
+      destinationWorkspaces: d.destination_workspaces,
+      destinationScope: d.destination_scope,
+      authentication: d.authentication,
+      label: d.label,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCrossWorkspacePolicy_DestinationWorkspacesSchema: z.ZodType<CrossWorkspacePolicy_DestinationWorkspaces> =
+  z
+    .object({
+      all_workspaces: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      selected_workspaces: z
+        .lazy(() => unmarshalCrossWorkspacePolicy_WorkspaceIdListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      attached_workspaces: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.all_workspaces, d.selected_workspaces, d.attached_workspaces].filter(
+          v => v !== undefined
+        ).length <= 1,
+      {
+        message:
+          'CrossWorkspacePolicy_DestinationWorkspaces.Destination: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      destination:
+        d.all_workspaces !== undefined
+          ? {$case: 'allWorkspaces' as const, allWorkspaces: d.all_workspaces}
+          : d.selected_workspaces !== undefined
+            ? {
+                $case: 'selectedWorkspaces' as const,
+                selectedWorkspaces: d.selected_workspaces,
+              }
+            : d.attached_workspaces !== undefined
+              ? {
+                  $case: 'attachedWorkspaces' as const,
+                  attachedWorkspaces: d.attached_workspaces,
+                }
+              : undefined,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCrossWorkspacePolicy_SourceWorkspacesSchema: z.ZodType<CrossWorkspacePolicy_SourceWorkspaces> =
+  z
+    .object({
+      all_workspaces: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      selected_workspaces: z
+        .lazy(() => unmarshalCrossWorkspacePolicy_WorkspaceIdListSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+      attached_workspaces: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .refine(
+      d =>
+        [d.all_workspaces, d.selected_workspaces, d.attached_workspaces].filter(
+          v => v !== undefined
+        ).length <= 1,
+      {
+        message:
+          'CrossWorkspacePolicy_SourceWorkspaces.Source: multiple oneof members set',
+      }
+    )
+    .transform(d => ({
+      source:
+        d.all_workspaces !== undefined
+          ? {$case: 'allWorkspaces' as const, allWorkspaces: d.all_workspaces}
+          : d.selected_workspaces !== undefined
+            ? {
+                $case: 'selectedWorkspaces' as const,
+                selectedWorkspaces: d.selected_workspaces,
+              }
+            : d.attached_workspaces !== undefined
+              ? {
+                  $case: 'attachedWorkspaces' as const,
+                  attachedWorkspaces: d.attached_workspaces,
+                }
+              : undefined,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalCrossWorkspacePolicy_WorkspaceIdListSchema: z.ZodType<CrossWorkspacePolicy_WorkspaceIdList> =
+  z
+    .object({
+      workspace_ids: z
+        .array(
+          z
+            .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+            .transform(v => BigInt(v))
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      workspaceIds: d.workspace_ids,
     }));
 
 export const unmarshalCustomerFacingNetworkConnectivityConfigEgressConfigSchema: z.ZodType<CustomerFacingNetworkConnectivityConfigEgressConfig> =
@@ -6694,6 +6960,9 @@ export const marshalAccountNetworkPolicySchema: z.ZodType = z
     egress: z.lazy(() => marshalEgressNetworkPolicySchema).optional(),
     ingress: z.lazy(() => marshalIngressNetworkPolicySchema).optional(),
     ingressDryRun: z.lazy(() => marshalIngressNetworkPolicySchema).optional(),
+    crossWorkspacePolicy: z
+      .lazy(() => marshalCrossWorkspacePolicySchema)
+      .optional(),
   })
   .transform(d => ({
     network_policy_id: d.networkPolicyId,
@@ -6701,6 +6970,7 @@ export const marshalAccountNetworkPolicySchema: z.ZodType = z
     egress: d.egress,
     ingress: d.ingress,
     ingress_dry_run: d.ingressDryRun,
+    cross_workspace_policy: d.crossWorkspacePolicy,
   }));
 
 export const marshalApiErrorSchema: z.ZodType = z
@@ -6981,6 +7251,125 @@ export const marshalCreateVpcEndpointRequestSchema: z.ZodType = z
     ...(d.vpcEndpointInfo?.$case === 'gcpVpcEndpointInfo' && {
       gcp_vpc_endpoint_info: d.vpcEndpointInfo.gcpVpcEndpointInfo,
     }),
+  }));
+
+export const marshalCrossWorkspacePolicySchema: z.ZodType = z
+  .object({
+    restrictionMode: z.string().optional(),
+    allowRules: z
+      .array(z.lazy(() => marshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema))
+      .optional(),
+    denyRules: z
+      .array(z.lazy(() => marshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema))
+      .optional(),
+  })
+  .transform(d => ({
+    restriction_mode: d.restrictionMode,
+    allow_rules: d.allowRules,
+    deny_rules: d.denyRules,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema: z.ZodType = z
+  .object({
+    sourceWorkspaces: z
+      .lazy(() => marshalCrossWorkspacePolicy_SourceWorkspacesSchema)
+      .optional(),
+    destinationWorkspaces: z
+      .lazy(() => marshalCrossWorkspacePolicy_DestinationWorkspacesSchema)
+      .optional(),
+    destinationScope: z
+      .lazy(() => marshalIngressNetworkPolicy_RequestDestinationSchema)
+      .optional(),
+    authentication: z
+      .lazy(() => marshalIngressNetworkPolicy_AuthenticationSchema)
+      .optional(),
+    label: z.string().optional(),
+  })
+  .transform(d => ({
+    source_workspaces: d.sourceWorkspaces,
+    destination_workspaces: d.destinationWorkspaces,
+    destination_scope: d.destinationScope,
+    authentication: d.authentication,
+    label: d.label,
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCrossWorkspacePolicy_DestinationWorkspacesSchema: z.ZodType =
+  z
+    .object({
+      destination: z
+        .discriminatedUnion('$case', [
+          z.object({
+            $case: z.literal('allWorkspaces'),
+            allWorkspaces: z.boolean(),
+          }),
+          z.object({
+            $case: z.literal('selectedWorkspaces'),
+            selectedWorkspaces: z.lazy(
+              () => marshalCrossWorkspacePolicy_WorkspaceIdListSchema
+            ),
+          }),
+          z.object({
+            $case: z.literal('attachedWorkspaces'),
+            attachedWorkspaces: z.boolean(),
+          }),
+        ])
+        .optional(),
+    })
+    .transform(d => ({
+      ...(d.destination?.$case === 'allWorkspaces' && {
+        all_workspaces: d.destination.allWorkspaces,
+      }),
+      ...(d.destination?.$case === 'selectedWorkspaces' && {
+        selected_workspaces: d.destination.selectedWorkspaces,
+      }),
+      ...(d.destination?.$case === 'attachedWorkspaces' && {
+        attached_workspaces: d.destination.attachedWorkspaces,
+      }),
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCrossWorkspacePolicy_SourceWorkspacesSchema: z.ZodType = z
+  .object({
+    source: z
+      .discriminatedUnion('$case', [
+        z.object({
+          $case: z.literal('allWorkspaces'),
+          allWorkspaces: z.boolean(),
+        }),
+        z.object({
+          $case: z.literal('selectedWorkspaces'),
+          selectedWorkspaces: z.lazy(
+            () => marshalCrossWorkspacePolicy_WorkspaceIdListSchema
+          ),
+        }),
+        z.object({
+          $case: z.literal('attachedWorkspaces'),
+          attachedWorkspaces: z.boolean(),
+        }),
+      ])
+      .optional(),
+  })
+  .transform(d => ({
+    ...(d.source?.$case === 'allWorkspaces' && {
+      all_workspaces: d.source.allWorkspaces,
+    }),
+    ...(d.source?.$case === 'selectedWorkspaces' && {
+      selected_workspaces: d.source.selectedWorkspaces,
+    }),
+    ...(d.source?.$case === 'attachedWorkspaces' && {
+      attached_workspaces: d.source.attachedWorkspaces,
+    }),
+  }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalCrossWorkspacePolicy_WorkspaceIdListSchema: z.ZodType = z
+  .object({
+    workspaceIds: z.array(z.bigint()).optional(),
+  })
+  .transform(d => ({
+    workspace_ids: d.workspaceIds,
   }));
 
 export const marshalCustomerFacingNetworkConnectivityConfigEgressConfigSchema: z.ZodType =
@@ -9388,6 +9777,73 @@ export const CreateVpcEndpointRequest = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): CreateVpcEndpointRequest =>
     unmarshalCreateVpcEndpointRequestSchema.parse(parseJson(json)),
+};
+
+/** Converts CrossWorkspacePolicy messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CrossWorkspacePolicy = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CrossWorkspacePolicy): string =>
+    jsonBigint.stringify(marshalCrossWorkspacePolicySchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CrossWorkspacePolicy =>
+    unmarshalCrossWorkspacePolicySchema.parse(parseJson(json)),
+};
+
+/** Converts CrossWorkspacePolicy_CrossWorkspaceRule messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CrossWorkspacePolicy_CrossWorkspaceRule = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CrossWorkspacePolicy_CrossWorkspaceRule): string =>
+    jsonBigint.stringify(
+      marshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CrossWorkspacePolicy_CrossWorkspaceRule =>
+    unmarshalCrossWorkspacePolicy_CrossWorkspaceRuleSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CrossWorkspacePolicy_DestinationWorkspaces messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CrossWorkspacePolicy_DestinationWorkspaces = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CrossWorkspacePolicy_DestinationWorkspaces): string =>
+    jsonBigint.stringify(
+      marshalCrossWorkspacePolicy_DestinationWorkspacesSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CrossWorkspacePolicy_DestinationWorkspaces =>
+    unmarshalCrossWorkspacePolicy_DestinationWorkspacesSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts CrossWorkspacePolicy_SourceWorkspaces messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CrossWorkspacePolicy_SourceWorkspaces = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CrossWorkspacePolicy_SourceWorkspaces): string =>
+    jsonBigint.stringify(
+      marshalCrossWorkspacePolicy_SourceWorkspacesSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CrossWorkspacePolicy_SourceWorkspaces =>
+    unmarshalCrossWorkspacePolicy_SourceWorkspacesSchema.parse(parseJson(json)),
+};
+
+/** Converts CrossWorkspacePolicy_WorkspaceIdList messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const CrossWorkspacePolicy_WorkspaceIdList = {
+  /** Returns the JSON of the message. */
+  toJson: (message: CrossWorkspacePolicy_WorkspaceIdList): string =>
+    jsonBigint.stringify(
+      marshalCrossWorkspacePolicy_WorkspaceIdListSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): CrossWorkspacePolicy_WorkspaceIdList =>
+    unmarshalCrossWorkspacePolicy_WorkspaceIdListSchema.parse(parseJson(json)),
 };
 
 /** Converts CustomerFacingNetworkConnectivityConfigEgressConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

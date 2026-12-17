@@ -1871,6 +1871,13 @@ export interface Operation {
     | undefined;
 }
 
+export interface RollbackAppDeploymentRequest {
+  /** The name of the app to roll back. */
+  name?: string | undefined;
+  /** The id of the succeeded deployment to roll back to. */
+  deploymentId?: string | undefined;
+}
+
 /**
  * An app space groups Databricks apps and shares configuration across them. Resources, user API
  * scopes and the usage policy configured on a space apply to every app in the space. See
@@ -3655,6 +3662,23 @@ export const unmarshalOperationSchema: z.ZodType<Operation> = z
           : undefined,
   }));
 
+export const unmarshalRollbackAppDeploymentRequestSchema: z.ZodType<RollbackAppDeploymentRequest> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      deployment_id: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      deploymentId: d.deployment_id,
+    }));
+
 export const unmarshalSpaceSchema: z.ZodType<Space> = z
   .object({
     name: z
@@ -4928,6 +4952,16 @@ export const marshalOperationSchema: z.ZodType = z
     ...(d.result?.$case === 'response' && {response: d.result.response}),
   }));
 
+export const marshalRollbackAppDeploymentRequestSchema: z.ZodType = z
+  .object({
+    name: z.string().optional(),
+    deploymentId: z.string().optional(),
+  })
+  .transform(d => ({
+    name: d.name,
+    deployment_id: d.deploymentId,
+  }));
+
 export const marshalSpaceSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
@@ -6112,6 +6146,19 @@ export const Operation = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): Operation =>
     unmarshalOperationSchema.parse(parseJson(json)),
+};
+
+/** Converts RollbackAppDeploymentRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const RollbackAppDeploymentRequest = {
+  /** Returns the JSON of the message. */
+  toJson: (message: RollbackAppDeploymentRequest): string =>
+    jsonBigint.stringify(
+      marshalRollbackAppDeploymentRequestSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): RollbackAppDeploymentRequest =>
+    unmarshalRollbackAppDeploymentRequestSchema.parse(parseJson(json)),
 };
 
 /** Converts Space messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

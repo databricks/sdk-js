@@ -140,7 +140,7 @@ export type FunctionInfo_SqlDataAccess =
 
 /** A connection that is dependent on a SQL object. */
 export interface ConnectionDependency {
-  /** Full name of the dependent connection, in the form of __connection_name__. */
+  /** Name of the dependent connection: connection_name or catalog.schema.connection_name. */
   connectionName?: string | undefined;
 }
 
