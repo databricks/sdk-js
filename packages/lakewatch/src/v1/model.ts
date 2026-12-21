@@ -317,11 +317,13 @@ export interface AutoLoader {
    */
   overridePartitionColumns?: string[] | undefined;
   /**
-   * Table that stores the raw data before parsers schematize it. Every Auto Loader datasource
-   * writes its raw rows to this table before any parser reads them. The table must be in the
-   * datasource's catalog and schema; an omitted `catalog_name` or `schema_name` defaults to
-   * them. Cannot be changed after creation. Reads return the value as supplied; the table the
-   * data is written to is reported in `effective_raw_table`.
+   * Table that stores the raw data before parsers schematize it. Lakewatch manages this table. Do
+   * not write to it or alter it. When `status.ingestion_pipeline` is set, this is the pipeline's
+   * streaming table. Every Auto Loader datasource writes its raw rows to this table before any
+   * parser reads them. The table must be in the datasource's catalog and schema; an omitted
+   * `catalog_name` or `schema_name` defaults to them. Cannot be changed after creation. Reads
+   * return the value as supplied; the table the data is written to is reported in
+   * `effective_raw_table`.
    */
   rawTable?: TableName | undefined;
   /**
@@ -333,10 +335,7 @@ export interface AutoLoader {
    * URL of a customer-managed Amazon SQS queue that receives file-arrival notifications. Set it
    * to discover new files through the queue. If unset, new files are discovered through the
    * file events of the source's Unity Catalog external location when it has them configured,
-   * and by directory listing otherwise. A datasource that sets `update_mode` can't set this
-   * field; one that reads content appended to files it has already ingested uses directory
-   * listing, since appends raise no file events.
-   * Cannot be changed after creation.
+   * and by directory listing otherwise. Cannot be changed after creation.
    */
   queueUrl?: string | undefined;
   /**
@@ -820,6 +819,16 @@ export interface Datasource {
    */
   parsers?: ParserRef[] | undefined;
   /**
+   * Event recovery settings, returned exactly as supplied, including an omitted or empty stanza.
+   * The settings in effect are reported in `effective_event_recovery_queue`.
+   */
+  eventRecoveryQueue?: EventRecoveryQueue | undefined;
+  /**
+   * Whether event recovery is in effect, and the table that retains the records the datasource
+   * cannot parse or match.
+   */
+  effectiveEventRecoveryQueue?: EffectiveEventRecoveryQueue | undefined;
+  /**
    * Schedule on which the datasource's ingestion job runs. A datasource cannot be paused, so a
    * request that sets `schedule.enabled` to `false` is rejected. Continuous schedules are not
    * supported for Unity Catalog connection datasources. For an existing-table datasource, runs
@@ -833,6 +842,22 @@ export interface Datasource {
    * the catalog has none.
    */
   computeMode?: DatasourceComputeMode | undefined;
+  /**
+   * Health check settings for the datasource, returned exactly as supplied. Only `no_data_check`
+   * is available. A value left unset keeps its default, and `effective_health_checks` reports the
+   * settings in effect. A request that changes `no_data_check` while the no-data check is not
+   * available in the workspace is rejected. When the datasource is managed by Terraform, an apply
+   * whose configuration has no `health_checks` block resets the no-data check to its defaults,
+   * replacing settings made in the UI.
+   */
+  healthChecks?: DatasourceHealth | undefined;
+  /**
+   * The health check settings in effect for the datasource: the settings in `health_checks`,
+   * with the default filled in for each value left unset. Returned only while the no-data check is
+   * available in the workspace, and omitted otherwise. A check that is off is still returned, with
+   * `enabled` false.
+   */
+  effectiveHealthChecks?: DatasourceEffectiveHealthChecks | undefined;
   /** Runtime status of the jobs and pipelines that run this datasource. */
   status?: DatasourceStatus | undefined;
   /**
@@ -872,8 +897,7 @@ export interface DatasourceConfig {
   etag?: string | undefined;
   /**
    * Default compute mode applied to datasource ingestion jobs when the
-   * individual datasource doesn't override it. v1
-   * `datasources.defaultComputeMode`.
+   * individual datasource doesn't override it.
    */
   defaultComputeMode?: DatasourceComputeMode | undefined;
   /**
@@ -891,16 +915,87 @@ export interface DatasourceConfig {
   effectiveDefaultFolder?: string | undefined;
 }
 
+/** The health check settings in effect for a datasource. */
+export interface DatasourceEffectiveHealthChecks {
+  /**
+   * The no-data check settings in effect, with defaults filled in for any value
+   * `health_checks.no_data_check` leaves unset.
+   */
+  noDataCheck?: DatasourceEffectiveNoDataCheck | undefined;
+}
+
+/**
+ * The no-data check settings in effect for the datasource: the requested settings, with the
+ * default filled in for each value left unset.
+ */
+export interface DatasourceEffectiveNoDataCheck {
+  /**
+   * Whether the check is on for the datasource. False when the check was turned off, is off by
+   * default for the datasource, or is not supported by it. It reports the settings in effect, not
+   * whether a check is running right now.
+   */
+  enabled?: boolean | undefined;
+  /**
+   * How long the datasource can go without new data before the check reports it: the requested
+   * `health_checks.no_data_check.threshold`, or 24 hours if none was requested. Always a whole
+   * number of hours.
+   */
+  threshold?: Temporal.Duration | undefined;
+}
+
+/**
+ * Health check settings for a datasource. Only the no-data check, configured in `no_data_check`,
+ * is available.
+ */
+export interface DatasourceHealth {
+  /**
+   * The requested no-data check settings, returned exactly as supplied. A value left unset uses
+   * the default that `effective_health_checks.no_data_check` reports.
+   */
+  noDataCheck?: DatasourceHealthNoDataCheck | undefined;
+}
+
+/**
+ * Settings for the no-data check. The check runs every hour. It raises a critical system error
+ * when the datasource has received no new data for longer than `threshold`, and a medium system
+ * error when the check cannot run, for example because it cannot read the datasource's tables.
+ * Returned exactly as supplied; the settings in effect are reported in
+ * `effective_health_checks.no_data_check`.
+ */
+export interface DatasourceHealthNoDataCheck {
+  /**
+   * Whether the check runs. If unset, the datasource keeps its default: on for a supported
+   * datasource created after the check became available in its workspace, and off otherwise.
+   * Setting it to `true` on a datasource the check does not support is rejected.
+   */
+  enabled?: boolean | undefined;
+  /**
+   * How long the datasource can go without new data before the check reports it, measured from
+   * the later of the last data received and the datasource's creation. Must be a whole number of
+   * hours from 1 to 720 (30 days), inclusive; any other value, including one with minutes or
+   * seconds, is rejected. If unset, the threshold is 24 hours. The check reports at its first
+   * hourly run after the threshold passes.
+   */
+  threshold?: Temporal.Duration | undefined;
+}
+
 /**
  * Read-only runtime status of a datasource, with the status of each job and pipeline that
  * runs it.
  */
 export interface DatasourceStatus {
-  /** Status of the datasource's ingestion job. */
+  /**
+   * Status of the datasource's ingestion job. It can be a `SYSTEM_MANAGED` Job. In that case, the
+   * datasource's creator and the identity it runs as (`effective_run_as_principal`) have
+   * view-only access, and the default Jobs list doesn't show it. Lakewatch can replace this Job,
+   * so its `job_id` can change.
+   */
   ingestionJob?: ResourceStatus | undefined;
   /**
-   * Status of the managed ingestion pipeline. Populated only when `unity_catalog_connection`
-   * is set, with `pipeline_id` identifying the pipeline.
+   * Recorded status of the pipeline that runs the datasource, set once that pipeline exists.
+   * `pipeline_id` identifies it, and `lifecycle_state` and `run_state` report its state.
+   * `run_state` can be the state of the Job run that starts the pipeline, so it can be `FAILED`
+   * for a run that failed before any pipeline update started.
    */
   ingestionPipeline?: ResourceStatus | undefined;
 }
@@ -935,6 +1030,26 @@ export interface DeleteRuleRequest {
   name?: string | undefined;
 }
 
+/** Event recovery settings currently in effect for a datasource. */
+export interface EffectiveEventRecoveryQueue {
+  /**
+   * Whether event recovery is in effect for the datasource. False when event recovery is turned
+   * off or off by default for the datasource, or when the datasource does not support it. True
+   * for a datasource with no parsers even when it retains nothing, as described for
+   * `EventRecoveryQueue.enabled`.
+   */
+  enabled?: boolean | undefined;
+  /**
+   * Recovery table, assigned when event recovery is first enabled. The table and its records
+   * are retained when event recovery is disabled or the datasource is deleted. Turning event
+   * recovery on again writes to this table while the datasource stays in the same schema.
+   * Renaming the datasource does not change this table's name. Get, create and update report its
+   * catalog and schema under their current names, so they follow renames of the datasource's
+   * catalog and schema; list reports the names stored when the table was assigned.
+   */
+  table?: TableName | undefined;
+}
+
 /**
  * Unwraps a transport envelope from the source data so that each contained event becomes
  * its own row. Applied when the source data is read, before parsing.
@@ -946,6 +1061,26 @@ export interface Envelope {
     | {$case: 'cloudWatchLogs'; cloudWatchLogs: CloudWatchLogsEnvelope}
     | {$case: 'cribl'; cribl: CriblEnvelope}
     | undefined;
+}
+
+/**
+ * Settings for event recovery, which keeps the records a datasource reads but cannot parse or
+ * match in a recovery table, where they can be queried and recovered. The other records continue
+ * to their usual tables. Event recovery retains records that no parser matched. On an Auto Loader
+ * datasource it also retains malformed records in the JSON, JSONL, CSV and XML formats, and
+ * source records that the configured `envelope` could not unwrap.
+ */
+export interface EventRecoveryQueue {
+  /**
+   * Whether event recovery retains the records the datasource cannot parse or match. On create,
+   * an omitted value defaults to enabled for a datasource that supports event recovery, and to
+   * disabled otherwise. On update, clearing this value leaves the saved setting unchanged. A
+   * change takes effect on the next ingestion run. Turning event recovery on for a datasource
+   * that does not support it is rejected. With no parsers, only an Auto Loader datasource in the
+   * JSON, JSONL, CSV or XML format retains records: its malformed records and the records that
+   * could not be unwrapped. Any other datasource with no parsers retains nothing.
+   */
+  enabled?: boolean | undefined;
 }
 
 /**
@@ -1564,22 +1699,21 @@ export interface Principal {
 /**
  * Read-only runtime status of one job or pipeline backing a resource.
  *
- * Shared across resources: a Rule's single job, a Datasource's main / health /
- * historical-ingestion jobs, and a Datasource's ingestion pipeline (the
- * `pipeline_id` field is set only for the pipeline). For a datasource's
- * historical ingestion, the shard count is simply the number of
- * `historical_job_statuses` entries — there is no separate count field.
+ * Shared across resources: a Rule's job or pipeline, a Datasource's ingestion job,
+ * health-check job or ingestion pipeline, and a data model's pipeline and the job that runs it.
  *
- * Two orthogonal axes are modeled separately (v1 conflated them into a single
- * `jobStatus` enum): `lifecycle` (is it configured / does it still exist) and
- * `run_state` (what the most recent or in-flight run did).
+ * Two orthogonal axes are modeled separately: `lifecycle_state` (is it configured / does it
+ * still exist) and `run_state` (what the most recent or in-flight run did).
  *
  * Every field that holds a `ResourceStatus` is OUTPUT_ONLY at its use site
- * (Datasource ingest/health/historical/pipeline statuses, Rule status), so the
+ * (Datasource, Rule and data model statuses), so the
  * inner fields don't repeat the annotation.
  */
 export interface ResourceStatus {
-  /** Databricks Jobs API job ID. Unset for a pure ingestion pipeline. */
+  /**
+   * ID of the Databricks Job behind this status. When `pipeline_id` is also set, this is the Job
+   * that starts the pipeline.
+   */
   jobId?: string | undefined;
   /**
    * Scheduling lifecycle of the resource's underlying job/pipeline: whether it
@@ -1599,10 +1733,7 @@ export interface ResourceStatus {
   /** When the most recent run completed. Pairs with `run_state = SUCCEEDED`. */
   lastCompleteTime?: Temporal.Instant | undefined;
   lastStatusChangeTime?: Temporal.Instant | undefined;
-  /**
-   * DLT ingestion-pipeline ID. Set only when this status represents the
-   * datasource's ingestion pipeline (unset for job statuses).
-   */
+  /** ID of the pipeline behind this status. Unset when only a Job backs it. */
   pipelineId?: string | undefined;
 }
 
@@ -2011,8 +2142,16 @@ export interface Schedule {
     | {
         $case: 'fileArrival';
         /**
-         * Run when new files arrive at the datasource's location. Only datasource schedules accept
-         * this timing.
+         * Run when new files arrive at the datasource's location. Only Auto Loader datasource
+         * schedules accept this timing. The source must be a Unity Catalog volume or external location.
+         * The request is rejected when Lakewatch finds file events unavailable on that external
+         * location. A successful request doesn't prove that file events are delivered. It cannot be
+         * combined with `autoloader.queue_url` or `autoloader.aws_secret_scope`. If file events stop
+         * working later, the Jobs file arrival trigger lists the folder to decide when to start a run,
+         * and Lakewatch raises an alert on the datasource. Exceeding the folder's listing limit fails
+         * the check, so no run starts until a check succeeds. Auto Loader keeps discovering files as it
+         * did when the datasource was saved, so a run that reads file events can fail until they work
+         * again.
          */
         fileArrival: FileArrivalSchedule;
       }
@@ -2222,7 +2361,9 @@ export interface UpdateRuleRequest {
 export interface WebhookExportConfig {
   /**
    * Webhook destination the server POSTs payloads to, in plaintext. Userinfo
-   * (`user:password@`) is sent as HTTP Basic auth.
+   * (`user:password@`) is sent as HTTP Basic auth, but anyone who can read this config sees it:
+   * prefer `basic_auth_uc_secret`. Userinfo is refused when `basic_auth_uc_secret` is set, and may be
+   * refused in a workspace that no longer accepts it.
    */
   url?: string | undefined;
   /**
@@ -2956,12 +3097,28 @@ export const unmarshalDatasourceSchema: z.ZodType<Datasource> = z
       .array(z.lazy(() => unmarshalParserRefSchema))
       .nullish()
       .transform(v => v ?? undefined),
+    event_recovery_queue: z
+      .lazy(() => unmarshalEventRecoveryQueueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_event_recovery_queue: z
+      .lazy(() => unmarshalEffectiveEventRecoveryQueueSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
     schedule: z
       .lazy(() => unmarshalScheduleSchema)
       .nullish()
       .transform(v => v ?? undefined),
     compute_mode: z
       .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    health_checks: z
+      .lazy(() => unmarshalDatasourceHealthSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_health_checks: z
+      .lazy(() => unmarshalDatasourceEffectiveHealthChecksSchema)
       .nullish()
       .transform(v => v ?? undefined),
     status: z
@@ -3016,8 +3173,12 @@ export const unmarshalDatasourceSchema: z.ZodType<Datasource> = z
             ? {$case: 'existingTable' as const, existingTable: d.existing_table}
             : undefined,
     parsers: d.parsers,
+    eventRecoveryQueue: d.event_recovery_queue,
+    effectiveEventRecoveryQueue: d.effective_event_recovery_queue,
     schedule: d.schedule,
     computeMode: d.compute_mode,
+    healthChecks: d.health_checks,
+    effectiveHealthChecks: d.effective_health_checks,
     status: d.status,
     warehouseId: d.warehouse_id,
     computeWorkspaceId: d.compute_workspace_id,
@@ -3070,6 +3231,77 @@ export const unmarshalDatasourceConfigSchema: z.ZodType<DatasourceConfig> = z
     defaultFolder: d.default_folder,
     effectiveDefaultFolder: d.effective_default_folder,
   }));
+
+export const unmarshalDatasourceEffectiveHealthChecksSchema: z.ZodType<DatasourceEffectiveHealthChecks> =
+  z
+    .object({
+      no_data_check: z
+        .lazy(() => unmarshalDatasourceEffectiveNoDataCheckSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      noDataCheck: d.no_data_check,
+    }));
+
+export const unmarshalDatasourceEffectiveNoDataCheckSchema: z.ZodType<DatasourceEffectiveNoDataCheck> =
+  z
+    .object({
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      threshold: z
+        .string()
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      enabled: d.enabled,
+      threshold: d.threshold,
+    }));
+
+export const unmarshalDatasourceHealthSchema: z.ZodType<DatasourceHealth> = z
+  .object({
+    no_data_check: z
+      .lazy(() => unmarshalDatasourceHealthNoDataCheckSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+  })
+  .transform(d => ({
+    noDataCheck: d.no_data_check,
+  }));
+
+export const unmarshalDatasourceHealthNoDataCheckSchema: z.ZodType<DatasourceHealthNoDataCheck> =
+  z
+    .object({
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      threshold: z
+        .string()
+        .transform(s =>
+          Temporal.Duration.from(
+            s.startsWith('-')
+              ? '-PT' + s.slice(1).toUpperCase()
+              : 'PT' + s.toUpperCase()
+          )
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      enabled: d.enabled,
+      threshold: d.threshold,
+    }));
 
 export const unmarshalDatasourceStatusSchema: z.ZodType<DatasourceStatus> = z
   .object({
@@ -3134,6 +3366,23 @@ export const unmarshalDeleteRuleRequestSchema: z.ZodType<DeleteRuleRequest> = z
     name: d.name,
   }));
 
+export const unmarshalEffectiveEventRecoveryQueueSchema: z.ZodType<EffectiveEventRecoveryQueue> =
+  z
+    .object({
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      table: z
+        .lazy(() => unmarshalTableNameSchema)
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      enabled: d.enabled,
+      table: d.table,
+    }));
+
 export const unmarshalEnvelopeSchema: z.ZodType<Envelope> = z
   .object({
     json_array: z
@@ -3168,6 +3417,18 @@ export const unmarshalEnvelopeSchema: z.ZodType<Envelope> = z
             ? {$case: 'cribl' as const, cribl: d.cribl}
             : undefined,
   }));
+
+export const unmarshalEventRecoveryQueueSchema: z.ZodType<EventRecoveryQueue> =
+  z
+    .object({
+      enabled: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      enabled: d.enabled,
+    }));
 
 export const unmarshalExistingTableSchema: z.ZodType<ExistingTable> = z
   .object({
@@ -5214,8 +5475,18 @@ export const marshalDatasourceSchema: z.ZodType = z
       ])
       .optional(),
     parsers: z.array(z.lazy(() => marshalParserRefSchema)).optional(),
+    eventRecoveryQueue: z
+      .lazy(() => marshalEventRecoveryQueueSchema)
+      .optional(),
+    effectiveEventRecoveryQueue: z
+      .lazy(() => marshalEffectiveEventRecoveryQueueSchema)
+      .optional(),
     schedule: z.lazy(() => marshalScheduleSchema).optional(),
     computeMode: z.string().optional(),
+    healthChecks: z.lazy(() => marshalDatasourceHealthSchema).optional(),
+    effectiveHealthChecks: z
+      .lazy(() => marshalDatasourceEffectiveHealthChecksSchema)
+      .optional(),
     status: z.lazy(() => marshalDatasourceStatusSchema).optional(),
     warehouseId: z.string().optional(),
     computeWorkspaceId: z.string().optional(),
@@ -5250,8 +5521,12 @@ export const marshalDatasourceSchema: z.ZodType = z
       existing_table: d.ingestionMethod.existingTable,
     }),
     parsers: d.parsers,
+    event_recovery_queue: d.eventRecoveryQueue,
+    effective_event_recovery_queue: d.effectiveEventRecoveryQueue,
     schedule: d.schedule,
     compute_mode: d.computeMode,
+    health_checks: d.healthChecks,
+    effective_health_checks: d.effectiveHealthChecks,
     status: d.status,
     warehouse_id: d.warehouseId,
     compute_workspace_id: d.computeWorkspaceId,
@@ -5280,6 +5555,52 @@ export const marshalDatasourceConfigSchema: z.ZodType = z
     default_compute_mode: d.defaultComputeMode,
     default_folder: d.defaultFolder,
     effective_default_folder: d.effectiveDefaultFolder,
+  }));
+
+export const marshalDatasourceEffectiveHealthChecksSchema: z.ZodType = z
+  .object({
+    noDataCheck: z
+      .lazy(() => marshalDatasourceEffectiveNoDataCheckSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    no_data_check: d.noDataCheck,
+  }));
+
+export const marshalDatasourceEffectiveNoDataCheckSchema: z.ZodType = z
+  .object({
+    enabled: z.boolean().optional(),
+    threshold: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
+  })
+  .transform(d => ({
+    enabled: d.enabled,
+    threshold: d.threshold,
+  }));
+
+export const marshalDatasourceHealthSchema: z.ZodType = z
+  .object({
+    noDataCheck: z
+      .lazy(() => marshalDatasourceHealthNoDataCheckSchema)
+      .optional(),
+  })
+  .transform(d => ({
+    no_data_check: d.noDataCheck,
+  }));
+
+export const marshalDatasourceHealthNoDataCheckSchema: z.ZodType = z
+  .object({
+    enabled: z.boolean().optional(),
+    threshold: z
+      .any()
+      .transform((d: Temporal.Duration) => durationToWire(d))
+      .optional(),
+  })
+  .transform(d => ({
+    enabled: d.enabled,
+    threshold: d.threshold,
   }));
 
 export const marshalDatasourceStatusSchema: z.ZodType = z
@@ -5324,6 +5645,16 @@ export const marshalDeleteRuleRequestSchema: z.ZodType = z
     name: d.name,
   }));
 
+export const marshalEffectiveEventRecoveryQueueSchema: z.ZodType = z
+  .object({
+    enabled: z.boolean().optional(),
+    table: z.lazy(() => marshalTableNameSchema).optional(),
+  })
+  .transform(d => ({
+    enabled: d.enabled,
+    table: d.table,
+  }));
+
 export const marshalEnvelopeSchema: z.ZodType = z
   .object({
     kind: z
@@ -5349,6 +5680,14 @@ export const marshalEnvelopeSchema: z.ZodType = z
       cloud_watch_logs: d.kind.cloudWatchLogs,
     }),
     ...(d.kind?.$case === 'cribl' && {cribl: d.kind.cribl}),
+  }));
+
+export const marshalEventRecoveryQueueSchema: z.ZodType = z
+  .object({
+    enabled: z.boolean().optional(),
+  })
+  .transform(d => ({
+    enabled: d.enabled,
   }));
 
 export const marshalExistingTableSchema: z.ZodType = z
@@ -6431,12 +6770,28 @@ const datasourceFieldMaskSchema: FieldMaskSchema = {
   description: {wire: 'description'},
   effectiveCatalogName: {wire: 'effective_catalog_name'},
   effectiveDatasourceName: {wire: 'effective_datasource_name'},
+  effectiveEventRecoveryQueue: {
+    wire: 'effective_event_recovery_queue',
+    children: () => effectiveEventRecoveryQueueFieldMaskSchema,
+  },
+  effectiveHealthChecks: {
+    wire: 'effective_health_checks',
+    children: () => datasourceEffectiveHealthChecksFieldMaskSchema,
+  },
   effectiveRunAsPrincipal: {wire: 'effective_run_as_principal'},
   effectiveSchemaName: {wire: 'effective_schema_name'},
   etag: {wire: 'etag'},
+  eventRecoveryQueue: {
+    wire: 'event_recovery_queue',
+    children: () => eventRecoveryQueueFieldMaskSchema,
+  },
   existingTable: {
     wire: 'existing_table',
     children: () => existingTableFieldMaskSchema,
+  },
+  healthChecks: {
+    wire: 'health_checks',
+    children: () => datasourceHealthFieldMaskSchema,
   },
   name: {wire: 'name'},
   owner: {wire: 'owner', children: () => principalFieldMaskSchema},
@@ -6479,6 +6834,30 @@ export function datasourceConfigFieldMask(
   );
 }
 
+const datasourceEffectiveHealthChecksFieldMaskSchema: FieldMaskSchema = {
+  noDataCheck: {
+    wire: 'no_data_check',
+    children: () => datasourceEffectiveNoDataCheckFieldMaskSchema,
+  },
+};
+
+const datasourceEffectiveNoDataCheckFieldMaskSchema: FieldMaskSchema = {
+  enabled: {wire: 'enabled'},
+  threshold: {wire: 'threshold'},
+};
+
+const datasourceHealthFieldMaskSchema: FieldMaskSchema = {
+  noDataCheck: {
+    wire: 'no_data_check',
+    children: () => datasourceHealthNoDataCheckFieldMaskSchema,
+  },
+};
+
+const datasourceHealthNoDataCheckFieldMaskSchema: FieldMaskSchema = {
+  enabled: {wire: 'enabled'},
+  threshold: {wire: 'threshold'},
+};
+
 const datasourceStatusFieldMaskSchema: FieldMaskSchema = {
   ingestionJob: {
     wire: 'ingestion_job',
@@ -6488,6 +6867,11 @@ const datasourceStatusFieldMaskSchema: FieldMaskSchema = {
     wire: 'ingestion_pipeline',
     children: () => resourceStatusFieldMaskSchema,
   },
+};
+
+const effectiveEventRecoveryQueueFieldMaskSchema: FieldMaskSchema = {
+  enabled: {wire: 'enabled'},
+  table: {wire: 'table', children: () => tableNameFieldMaskSchema},
 };
 
 const envelopeFieldMaskSchema: FieldMaskSchema = {
@@ -6500,6 +6884,10 @@ const envelopeFieldMaskSchema: FieldMaskSchema = {
     wire: 'json_array',
     children: () => jsonArrayEnvelopeFieldMaskSchema,
   },
+};
+
+const eventRecoveryQueueFieldMaskSchema: FieldMaskSchema = {
+  enabled: {wire: 'enabled'},
 };
 
 const existingTableFieldMaskSchema: FieldMaskSchema = {
@@ -6759,6 +7147,50 @@ function fieldMaskFromWire<T>(
     paths.push(names.join('.'));
   }
   return FieldMask.build<T>(paths, schema);
+}
+
+// Returns a duration's total nanoseconds. A day counts as 24 hours, as in Temporal without
+// a reference date. Throws a RangeError on years, months, or weeks, and on more seconds
+// than a ProtoJSON duration holds.
+export function checkDuration(d: Temporal.Duration): bigint {
+  if (d.years !== 0 || d.months !== 0 || d.weeks !== 0) {
+    throw new RangeError(
+      `Duration ${d.toString()} has years, months, or weeks, which a JSON duration cannot hold`
+    );
+  }
+  const nanos =
+    (((BigInt(d.days) * 24n + BigInt(d.hours)) * 60n + BigInt(d.minutes)) *
+      60n +
+      BigInt(d.seconds)) *
+      1_000_000_000n +
+    BigInt(d.milliseconds) * 1_000_000n +
+    BigInt(d.microseconds) * 1_000n +
+    BigInt(d.nanoseconds);
+  if ((nanos < 0n ? -nanos : nanos) / 1_000_000_000n > 315_576_000_000n) {
+    throw new RangeError(
+      `Duration ${d.toString()} is longer than the 315576000000 seconds of a JSON duration`
+    );
+  }
+  return nanos;
+}
+
+// Writes a duration as ProtoJSON does: its total seconds, with 0, 3, 6, or 9 fractional
+// digits.
+function durationToWire(d: Temporal.Duration): string {
+  const nanos = checkDuration(d);
+  const abs = nanos < 0n ? -nanos : nanos;
+  const seconds = abs / 1_000_000_000n;
+  const fraction = (abs % 1_000_000_000n).toString().padStart(9, '0');
+  let text = seconds.toString();
+  if (fraction !== '000000000') {
+    text +=
+      '.' +
+      fraction.slice(
+        0,
+        fraction.endsWith('000000') ? 3 : fraction.endsWith('000') ? 6 : 9
+      );
+  }
+  return (nanos < 0n ? '-' : '') + text + 's';
 }
 
 // Writes a timestamp in its ProtoJSON form: in UTC, with 0, 3, 6, or 9 fractional digits.
@@ -7044,6 +7476,56 @@ export const DatasourceConfig = {
     unmarshalDatasourceConfigSchema.parse(parseJson(json)),
 };
 
+/** Converts DatasourceEffectiveHealthChecks messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasourceEffectiveHealthChecks = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasourceEffectiveHealthChecks): string =>
+    jsonBigint.stringify(
+      marshalDatasourceEffectiveHealthChecksSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatasourceEffectiveHealthChecks =>
+    unmarshalDatasourceEffectiveHealthChecksSchema.parse(parseJson(json)),
+};
+
+/** Converts DatasourceEffectiveNoDataCheck messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasourceEffectiveNoDataCheck = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasourceEffectiveNoDataCheck): string =>
+    jsonBigint.stringify(
+      marshalDatasourceEffectiveNoDataCheckSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatasourceEffectiveNoDataCheck =>
+    unmarshalDatasourceEffectiveNoDataCheckSchema.parse(parseJson(json)),
+};
+
+/** Converts DatasourceHealth messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasourceHealth = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasourceHealth): string =>
+    jsonBigint.stringify(marshalDatasourceHealthSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatasourceHealth =>
+    unmarshalDatasourceHealthSchema.parse(parseJson(json)),
+};
+
+/** Converts DatasourceHealthNoDataCheck messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const DatasourceHealthNoDataCheck = {
+  /** Returns the JSON of the message. */
+  toJson: (message: DatasourceHealthNoDataCheck): string =>
+    jsonBigint.stringify(
+      marshalDatasourceHealthNoDataCheckSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): DatasourceHealthNoDataCheck =>
+    unmarshalDatasourceHealthNoDataCheckSchema.parse(parseJson(json)),
+};
+
 /** Converts DatasourceStatus messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const DatasourceStatus = {
@@ -7101,6 +7583,19 @@ export const DeleteRuleRequest = {
     unmarshalDeleteRuleRequestSchema.parse(parseJson(json)),
 };
 
+/** Converts EffectiveEventRecoveryQueue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EffectiveEventRecoveryQueue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EffectiveEventRecoveryQueue): string =>
+    jsonBigint.stringify(
+      marshalEffectiveEventRecoveryQueueSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EffectiveEventRecoveryQueue =>
+    unmarshalEffectiveEventRecoveryQueueSchema.parse(parseJson(json)),
+};
+
 /** Converts Envelope messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
 export const Envelope = {
@@ -7110,6 +7605,17 @@ export const Envelope = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): Envelope =>
     unmarshalEnvelopeSchema.parse(parseJson(json)),
+};
+
+/** Converts EventRecoveryQueue messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const EventRecoveryQueue = {
+  /** Returns the JSON of the message. */
+  toJson: (message: EventRecoveryQueue): string =>
+    jsonBigint.stringify(marshalEventRecoveryQueueSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): EventRecoveryQueue =>
+    unmarshalEventRecoveryQueueSchema.parse(parseJson(json)),
 };
 
 /** Converts ExistingTable messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

@@ -370,6 +370,43 @@ export type RerankerConfig_ModelType =
   | (typeof RerankerConfig_ModelType)[keyof typeof RerankerConfig_ModelType]
   | (string & {});
 
+/** Why the suggestion stops short of the traffic, or why there is none. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const TargetQpsIncreaseRecommendation_Limit = {
+  /** No limit; the suggestion covers the traffic. An absent limit means the same. */
+  LIMIT_UNSPECIFIED: 'LIMIT_UNSPECIFIED',
+  /** The suggestion is the maximum Target QPS. */
+  MAX_TARGET_QPS: 'MAX_TARGET_QPS',
+  /** Target QPS is already the maximum; no suggestion. */
+  AT_MAX_TARGET_QPS: 'AT_MAX_TARGET_QPS',
+  /**
+   * No Target QPS up to 4x the current value (or the max, if lower) was found to add capacity;
+   * no suggestion.
+   */
+  CAPACITY_LIMIT: 'CAPACITY_LIMIT',
+  /** The suggestion is capped for a single change; guidance is re-evaluated after it applies. */
+  STEP_LIMIT: 'STEP_LIMIT',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type TargetQpsIncreaseRecommendation_Limit =
+  | (typeof TargetQpsIncreaseRecommendation_Limit)[keyof typeof TargetQpsIncreaseRecommendation_Limit]
+  | (string & {});
+
+/** Severity of a Target QPS recommendation. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const TargetQpsRecommendation_RecommendationLevel = {
+  /** Default value; no level. */
+  RECOMMENDATION_LEVEL_UNSPECIFIED: 'RECOMMENDATION_LEVEL_UNSPECIFIED',
+  /** Informational recommendation. */
+  INFO: 'INFO',
+  /** Warning-level recommendation. */
+  WARNING: 'WARNING',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type TargetQpsRecommendation_RecommendationLevel =
+  | (typeof TargetQpsRecommendation_RecommendationLevel)[keyof typeof TargetQpsRecommendation_RecommendationLevel]
+  | (string & {});
+
 /** Column information (name and data type) for an index column. Surfaced on `Index.column_info`. */
 export interface ColumnInfo {
   /** Name of the column. */
@@ -606,14 +643,15 @@ export interface Endpoint {
   targetQps?: number | undefined;
   /**
    * Advisory warnings about the endpoint's indexes that can limit its query throughput, covering
-   * only the indexes the caller can access. Returned only by `GetEndpoint`, and only for a Standard
-   * endpoint with a Target QPS set. Can be empty.
+   * only the indexes the caller can access. Returned only by `GetEndpoint` when the request sets
+   * `include_warnings`, and only for a Standard endpoint with a Target QPS set. Can be empty.
    */
   warnings?: EndpointWarning[] | undefined;
   /**
-   * Guidance for this endpoint: the guidance types that can apply to it and when Target QPS was
-   * last changed. Returned by `GetEndpoint` and `UpdateEndpoint` when endpoint guidance is available
-   * in the workspace; unset otherwise.
+   * Guidance for this endpoint: the guidance types that can apply to it, when Target QPS was last
+   * changed and, when the `GetEndpoint` request sets `include_target_qps_recommendation`, Target
+   * QPS recommendations. Returned by `GetEndpoint` and `UpdateEndpoint` when endpoint guidance is
+   * available in the workspace; unset otherwise.
    */
   guidance?: EndpointGuidance | undefined;
 }
@@ -631,6 +669,17 @@ export interface EndpointGuidance {
    * available.
    */
   targetQpsUpdateTime?: Temporal.Instant | undefined;
+  /**
+   * A lower Target QPS that would still serve the endpoint's recent peak query traffic. Set only
+   * when the request sets `include_target_qps_recommendation`; best effort, so it can be unset
+   * even then.
+   */
+  targetQpsRecommendation?: TargetQpsRecommendation | undefined;
+  /**
+   * A higher or starting Target QPS for the endpoint's recent query traffic. Set only when the
+   * request sets `include_target_qps_recommendation`; best effort, so it can be unset even then.
+   */
+  targetQpsIncrease?: TargetQpsIncreaseRecommendation | undefined;
 }
 
 /** An endpoint metric, optionally narrowed by labels or a percentile. */
@@ -787,6 +836,17 @@ export interface GetEndpointRequest {
    * Format: `workspaces/{workspace_id}/endpoints/{endpoint_id}`
    */
   name?: string | undefined;
+  /**
+   * Whether to compute and return the endpoint's `warnings`; see `Endpoint.warnings` for when they
+   * are returned. Defaults to false because computing warnings adds work to the request.
+   */
+  includeWarnings?: boolean | undefined;
+  /**
+   * Whether to add Target QPS recommendations (`guidance.target_qps_recommendation` and
+   * `guidance.target_qps_increase`) to the endpoint's guidance. Recommendations are computed only
+   * for some Standard endpoints.
+   */
+  includeTargetQpsRecommendation?: boolean | undefined;
 }
 
 /** Request to retrieve a single AI Search index by its full resource name. */
@@ -955,7 +1015,7 @@ export interface MetricsEndpointRequest {
   metrics?: EndpointMetric[] | undefined;
   /**
    * Maximum number of series to return in one page. Must not be negative. Defaults to 100; values
-   * above 1000 are reduced to 1000.
+   * above 10000 are reduced to 10000.
    */
   pageSize?: number | undefined;
   /**
@@ -1157,6 +1217,41 @@ export interface SyncIndexRequest {
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface SyncIndexResponse {}
+
+/**
+ * A higher Target QPS for the endpoint's recent traffic, or a starting Target QPS when none is set.
+ * Field observations cover the evaluation window: the last 7 days, or since Target QPS last
+ * changed if that is later.
+ */
+export interface TargetQpsIncreaseRecommendation {
+  /** Guidance type this recommendation backs. */
+  guidanceType?: GuidanceType | undefined;
+  /** Suggested Target QPS; unset for `AT_MAX_TARGET_QPS` and `CAPACITY_LIMIT`. */
+  suggestedTargetQps?: bigint | undefined;
+  /**
+   * Highest hourly served plus capacity-rejected query rate in the evaluation window, in queries
+   * per second. For `NEAR_TARGET_QPS`, the served query rate only.
+   */
+  peakDemandQps?: number | undefined;
+  /** Capacity-rejected queries in the evaluation window. */
+  rejectedQueryCount?: bigint | undefined;
+  /** Highest hourly endpoint utilization percentage in the evaluation window. */
+  peakUtilizationPercent?: number | undefined;
+  /** Why the suggestion is limited. */
+  limit?: TargetQpsIncreaseRecommendation_Limit | undefined;
+}
+
+/** A lower Target QPS that would still serve the endpoint's recent peak query traffic. */
+export interface TargetQpsRecommendation {
+  /** Suggested Target QPS. */
+  suggestedTargetQps?: bigint | undefined;
+  /** Highest hourly endpoint utilization percentage over the last 7 days. */
+  peakUtilizationPercent?: number | undefined;
+  /** Severity of this recommendation. */
+  level?: TargetQpsRecommendation_RecommendationLevel | undefined;
+  /** Highest hourly query rate over the last 7 days, in queries per second. */
+  peakQps?: number | undefined;
+}
 
 /**
  * AIP-134 conformant Update. The endpoint is nested under `endpoint`; the resource is
@@ -1546,10 +1641,20 @@ export const unmarshalEndpointGuidanceSchema: z.ZodType<EndpointGuidance> = z
       .transform(s => Temporal.Instant.from(s))
       .nullish()
       .transform(v => v ?? undefined),
+    target_qps_recommendation: z
+      .lazy(() => unmarshalTargetQpsRecommendationSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
+    target_qps_increase: z
+      .lazy(() => unmarshalTargetQpsIncreaseRecommendationSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     applicableTypes: d.applicable_types,
     targetQpsUpdateTime: d.target_qps_update_time,
+    targetQpsRecommendation: d.target_qps_recommendation,
+    targetQpsIncrease: d.target_qps_increase,
   }));
 
 export const unmarshalEndpointMetricSchema: z.ZodType<EndpointMetric> = z
@@ -1794,9 +1899,19 @@ export const unmarshalGetEndpointRequestSchema: z.ZodType<GetEndpointRequest> =
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      include_warnings: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      include_target_qps_recommendation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
+      includeWarnings: d.include_warnings,
+      includeTargetQpsRecommendation: d.include_target_qps_recommendation,
     }));
 
 export const unmarshalGetIndexRequestSchema: z.ZodType<GetIndexRequest> = z
@@ -2318,6 +2433,77 @@ export const unmarshalSyncIndexRequestSchema: z.ZodType<SyncIndexRequest> = z
 export const unmarshalSyncIndexResponseSchema: z.ZodType<SyncIndexResponse> =
   z.object({});
 
+export const unmarshalTargetQpsIncreaseRecommendationSchema: z.ZodType<TargetQpsIncreaseRecommendation> =
+  z
+    .object({
+      guidance_type: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      suggested_target_qps: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      peak_demand_qps: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      rejected_query_count: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      peak_utilization_percent: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      limit: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      guidanceType: d.guidance_type,
+      suggestedTargetQps: d.suggested_target_qps,
+      peakDemandQps: d.peak_demand_qps,
+      rejectedQueryCount: d.rejected_query_count,
+      peakUtilizationPercent: d.peak_utilization_percent,
+      limit: d.limit,
+    }));
+
+export const unmarshalTargetQpsRecommendationSchema: z.ZodType<TargetQpsRecommendation> =
+  z
+    .object({
+      suggested_target_qps: z
+        .union([z.number().int(), z.bigint(), z.string().regex(/^-?\d+$/)])
+        .transform(v => BigInt(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      peak_utilization_percent: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      level: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      peak_qps: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      suggestedTargetQps: d.suggested_target_qps,
+      peakUtilizationPercent: d.peak_utilization_percent,
+      level: d.level,
+      peakQps: d.peak_qps,
+    }));
+
 export const unmarshalUpdateEndpointRequestSchema: z.ZodType<UpdateEndpointRequest> =
   z
     .object({
@@ -2560,10 +2746,18 @@ export const marshalEndpointGuidanceSchema: z.ZodType = z
       .any()
       .transform((d: Temporal.Instant) => timestampToWire(d))
       .optional(),
+    targetQpsRecommendation: z
+      .lazy(() => marshalTargetQpsRecommendationSchema)
+      .optional(),
+    targetQpsIncrease: z
+      .lazy(() => marshalTargetQpsIncreaseRecommendationSchema)
+      .optional(),
   })
   .transform(d => ({
     applicable_types: d.applicableTypes,
     target_qps_update_time: d.targetQpsUpdateTime,
+    target_qps_recommendation: d.targetQpsRecommendation,
+    target_qps_increase: d.targetQpsIncrease,
   }));
 
 export const marshalEndpointMetricSchema: z.ZodType = z
@@ -2697,9 +2891,13 @@ export const marshalFacetResultDataSchema: z.ZodType = z
 export const marshalGetEndpointRequestSchema: z.ZodType = z
   .object({
     name: z.string().optional(),
+    includeWarnings: z.boolean().optional(),
+    includeTargetQpsRecommendation: z.boolean().optional(),
   })
   .transform(d => ({
     name: d.name,
+    include_warnings: d.includeWarnings,
+    include_target_qps_recommendation: d.includeTargetQpsRecommendation,
   }));
 
 export const marshalGetIndexRequestSchema: z.ZodType = z
@@ -2992,6 +3190,38 @@ export const marshalSyncIndexRequestSchema: z.ZodType = z
 
 export const marshalSyncIndexResponseSchema: z.ZodType = z.object({});
 
+export const marshalTargetQpsIncreaseRecommendationSchema: z.ZodType = z
+  .object({
+    guidanceType: z.string().optional(),
+    suggestedTargetQps: z.bigint().optional(),
+    peakDemandQps: z.number().optional(),
+    rejectedQueryCount: z.bigint().optional(),
+    peakUtilizationPercent: z.number().optional(),
+    limit: z.string().optional(),
+  })
+  .transform(d => ({
+    guidance_type: d.guidanceType,
+    suggested_target_qps: d.suggestedTargetQps,
+    peak_demand_qps: d.peakDemandQps,
+    rejected_query_count: d.rejectedQueryCount,
+    peak_utilization_percent: d.peakUtilizationPercent,
+    limit: d.limit,
+  }));
+
+export const marshalTargetQpsRecommendationSchema: z.ZodType = z
+  .object({
+    suggestedTargetQps: z.bigint().optional(),
+    peakUtilizationPercent: z.number().optional(),
+    level: z.string().optional(),
+    peakQps: z.number().optional(),
+  })
+  .transform(d => ({
+    suggested_target_qps: d.suggestedTargetQps,
+    peak_utilization_percent: d.peakUtilizationPercent,
+    level: d.level,
+    peak_qps: d.peakQps,
+  }));
+
 export const marshalUpdateEndpointRequestSchema: z.ZodType = z
   .object({
     endpoint: z.lazy(() => marshalEndpointSchema).optional(),
@@ -3062,6 +3292,14 @@ export function endpointFieldMask(...paths: string[]): FieldMask<Endpoint> {
 
 const endpointGuidanceFieldMaskSchema: FieldMaskSchema = {
   applicableTypes: {wire: 'applicable_types'},
+  targetQpsIncrease: {
+    wire: 'target_qps_increase',
+    children: () => targetQpsIncreaseRecommendationFieldMaskSchema,
+  },
+  targetQpsRecommendation: {
+    wire: 'target_qps_recommendation',
+    children: () => targetQpsRecommendationFieldMaskSchema,
+  },
   targetQpsUpdateTime: {wire: 'target_qps_update_time'},
 };
 
@@ -3094,6 +3332,22 @@ const endpointThroughputInfoFieldMaskSchema: FieldMaskSchema = {
   minimalConcurrencyAllowed: {wire: 'minimal_concurrency_allowed'},
   requestedConcurrency: {wire: 'requested_concurrency'},
   requestedNumReplicas: {wire: 'requested_num_replicas'},
+};
+
+const targetQpsIncreaseRecommendationFieldMaskSchema: FieldMaskSchema = {
+  guidanceType: {wire: 'guidance_type'},
+  limit: {wire: 'limit'},
+  peakDemandQps: {wire: 'peak_demand_qps'},
+  peakUtilizationPercent: {wire: 'peak_utilization_percent'},
+  rejectedQueryCount: {wire: 'rejected_query_count'},
+  suggestedTargetQps: {wire: 'suggested_target_qps'},
+};
+
+const targetQpsRecommendationFieldMaskSchema: FieldMaskSchema = {
+  level: {wire: 'level'},
+  peakQps: {wire: 'peak_qps'},
+  peakUtilizationPercent: {wire: 'peak_utilization_percent'},
+  suggestedTargetQps: {wire: 'suggested_target_qps'},
 };
 
 // Reads a FieldMask from its wire form, whose paths name wire fields, and throws on a
@@ -3680,6 +3934,30 @@ export const SyncIndexResponse = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): SyncIndexResponse =>
     unmarshalSyncIndexResponseSchema.parse(parseJson(json)),
+};
+
+/** Converts TargetQpsIncreaseRecommendation messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TargetQpsIncreaseRecommendation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TargetQpsIncreaseRecommendation): string =>
+    jsonBigint.stringify(
+      marshalTargetQpsIncreaseRecommendationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TargetQpsIncreaseRecommendation =>
+    unmarshalTargetQpsIncreaseRecommendationSchema.parse(parseJson(json)),
+};
+
+/** Converts TargetQpsRecommendation messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const TargetQpsRecommendation = {
+  /** Returns the JSON of the message. */
+  toJson: (message: TargetQpsRecommendation): string =>
+    jsonBigint.stringify(marshalTargetQpsRecommendationSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): TargetQpsRecommendation =>
+    unmarshalTargetQpsRecommendationSchema.parse(parseJson(json)),
 };
 
 /** Converts UpdateEndpointRequest messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

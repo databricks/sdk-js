@@ -526,13 +526,26 @@ export class AiSearchClient {
     }
     const {host, workspaceId, httpClient, timeout} = await this.resolveConfig();
     const url = `${host}/api/2.0/ai-search/${encodePathVariable(req.name)}`;
+    const params = new URLSearchParams();
+    if (req.includeWarnings !== undefined) {
+      params.append('include_warnings', String(req.includeWarnings));
+    }
+    if (req.includeTargetQpsRecommendation !== undefined) {
+      params.append(
+        'include_target_qps_recommendation',
+        String(req.includeTargetQpsRecommendation)
+      );
+    }
+    params.sort();
+    const query = params.toString();
+    const fullUrl = query !== '' ? `${url}?${query}` : url;
     let resp: Endpoint | undefined;
     const call = async (callSignal?: AbortSignal): Promise<void> => {
       const headers = new Headers();
       if (workspaceId !== undefined && workspaceId !== '') {
         headers.set('X-Databricks-Workspace-Id', workspaceId);
       }
-      const httpReq = buildHttpRequest('GET', url, headers, callSignal);
+      const httpReq = buildHttpRequest('GET', fullUrl, headers, callSignal);
       const respBody = await executeHttpCall({
         request: httpReq,
         httpClient,

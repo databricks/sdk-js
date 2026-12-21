@@ -1,5 +1,11 @@
 # Version changelog
 
+## Release v0.7.0 (2026-12-21)
+
+### API Changes
+* Add `targetQpsRecommendation` and `targetQpsIncrease` fields for `v1.EndpointGuidance`.
+* Add `includeWarnings` and `includeTargetQpsRecommendation` fields for `v1.GetEndpointRequest`.
+
 ## Release v0.6.0 (2026-12-17)
 
 ### API Changes

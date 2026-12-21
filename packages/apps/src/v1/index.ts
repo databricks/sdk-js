@@ -21,6 +21,7 @@ export {
   AppDeploymentScanStatus,
   ComputeSize,
   ErrorCode,
+  ScanFindingCategory,
   ScanFindingScannerType,
   ScanFindingSeverity,
   ScanFindingStatus,
