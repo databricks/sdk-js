@@ -1977,6 +1977,25 @@ export interface IngressNetworkPolicy_LakebaseRuntimeDestination {
 }
 
 /**
+ * A <Databricks>-managed partner platform identified by name (e.g., "databricks-slack-app", "powerbi").
+ * Customers reference a partner by name; <Databricks> keeps the underlying application
+ * identifiers or IP ranges current.
+ */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export interface IngressNetworkPolicy_ManagedClientApplication {
+  /** Name of the partner platform. Examples include "databricks-slack-app" and "powerbi". */
+  name?: string | undefined;
+  /**
+   * Partner regions to allow, e.g., ["EastUS", "WestEurope"]. Only supported for partners that
+   * connect from published IP ranges; must be empty for partners that connect through a
+   * <Databricks>-hosted integration, such as Slack and Microsoft Teams. Each region must belong
+   * to the partner named in `name`. Region casing matches the partner's source, so values are
+   * stored verbatim, not lowercased.
+   */
+  regions?: string[] | undefined;
+}
+
+/**
  * Configures how requests arriving over private connectivity, such as
  * registered endpoints, are allowed or denied access.
  */
@@ -2107,6 +2126,17 @@ export interface IngressNetworkPolicy_PublicRequestOrigin {
         $case: 'excludedIpRanges';
         /** Excluded means: all public IP ranges except this one. */
         excludedIpRanges: IngressNetworkPolicy_IpRanges;
+      }
+    | {
+        $case: 'managedClientApplication';
+        /**
+         * A <Databricks>-managed partner platform (e.g., Slack, Power BI), identified by name.
+         * OAuth-based partners (e.g., Slack, Microsoft Teams) are matched by their OAuth application
+         * and are supported in workspace-attached policies only. IP-based partners are matched by
+         * their published ranges and are supported in both workspace-attached policies and the
+         * account-policy. Supported in allow rules only.
+         */
+        managedClientApplication: IngressNetworkPolicy_ManagedClientApplication;
       }
     | undefined;
 }
@@ -4936,6 +4966,24 @@ export const unmarshalIngressNetworkPolicy_LakebaseRuntimeDestinationSchema: z.Z
     }));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const unmarshalIngressNetworkPolicy_ManagedClientApplicationSchema: z.ZodType<IngressNetworkPolicy_ManagedClientApplication> =
+  z
+    .object({
+      name: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      regions: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      name: d.name,
+      regions: d.regions,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const unmarshalIngressNetworkPolicy_PrivateAccessSchema: z.ZodType<IngressNetworkPolicy_PrivateAccess> =
   z
     .object({
@@ -5117,12 +5165,21 @@ export const unmarshalIngressNetworkPolicy_PublicRequestOriginSchema: z.ZodType<
         .lazy(() => unmarshalIngressNetworkPolicy_IpRangesSchema)
         .nullish()
         .transform(v => v ?? undefined),
+      managed_client_application: z
+        .lazy(
+          () => unmarshalIngressNetworkPolicy_ManagedClientApplicationSchema
+        )
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .refine(
       d =>
-        [d.all_ip_ranges, d.included_ip_ranges, d.excluded_ip_ranges].filter(
-          v => v !== undefined
-        ).length <= 1,
+        [
+          d.all_ip_ranges,
+          d.included_ip_ranges,
+          d.excluded_ip_ranges,
+          d.managed_client_application,
+        ].filter(v => v !== undefined).length <= 1,
       {
         message:
           'IngressNetworkPolicy_PublicRequestOrigin.Source: multiple oneof members set',
@@ -5142,7 +5199,12 @@ export const unmarshalIngressNetworkPolicy_PublicRequestOriginSchema: z.ZodType<
                   $case: 'excludedIpRanges' as const,
                   excludedIpRanges: d.excluded_ip_ranges,
                 }
-              : undefined,
+              : d.managed_client_application !== undefined
+                ? {
+                    $case: 'managedClientApplication' as const,
+                    managedClientApplication: d.managed_client_application,
+                  }
+                : undefined,
     }));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
@@ -8100,6 +8162,18 @@ export const marshalIngressNetworkPolicy_LakebaseRuntimeDestinationSchema: z.Zod
     }));
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
+export const marshalIngressNetworkPolicy_ManagedClientApplicationSchema: z.ZodType =
+  z
+    .object({
+      name: z.string().optional(),
+      regions: z.array(z.string()).optional(),
+    })
+    .transform(d => ({
+      name: d.name,
+      regions: d.regions,
+    }));
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested message name.
 export const marshalIngressNetworkPolicy_PrivateAccessSchema: z.ZodType = z
   .object({
     restrictionMode: z.string().optional(),
@@ -8234,6 +8308,12 @@ export const marshalIngressNetworkPolicy_PublicRequestOriginSchema: z.ZodType =
               () => marshalIngressNetworkPolicy_IpRangesSchema
             ),
           }),
+          z.object({
+            $case: z.literal('managedClientApplication'),
+            managedClientApplication: z.lazy(
+              () => marshalIngressNetworkPolicy_ManagedClientApplicationSchema
+            ),
+          }),
         ])
         .optional(),
     })
@@ -8246,6 +8326,9 @@ export const marshalIngressNetworkPolicy_PublicRequestOriginSchema: z.ZodType =
       }),
       ...(d.source?.$case === 'excludedIpRanges' && {
         excluded_ip_ranges: d.source.excludedIpRanges,
+      }),
+      ...(d.source?.$case === 'managedClientApplication' && {
+        managed_client_application: d.source.managedClientApplication,
       }),
     }));
 
@@ -10585,6 +10668,21 @@ export const IngressNetworkPolicy_LakebaseRuntimeDestination = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): IngressNetworkPolicy_LakebaseRuntimeDestination =>
     unmarshalIngressNetworkPolicy_LakebaseRuntimeDestinationSchema.parse(
+      parseJson(json)
+    ),
+};
+
+/** Converts IngressNetworkPolicy_ManagedClientApplication messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IngressNetworkPolicy_ManagedClientApplication = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IngressNetworkPolicy_ManagedClientApplication): string =>
+    jsonBigint.stringify(
+      marshalIngressNetworkPolicy_ManagedClientApplicationSchema.parse(message)
+    ),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IngressNetworkPolicy_ManagedClientApplication =>
+    unmarshalIngressNetworkPolicy_ManagedClientApplicationSchema.parse(
       parseJson(json)
     ),
 };

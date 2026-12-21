@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.2.0 (2026-12-21)
+
+### API Changes
+* Make `runAs` field optional for `v1.ZeroOpsAgent`.
+
 ## Release v0.1.0 (2026-12-16)
 
 ### Bug Fixes

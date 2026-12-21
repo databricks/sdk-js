@@ -1,6 +1,11 @@
 # Version changelog
 
 
+## Release v0.5.0 (2026-12-21)
+
+### API Changes
+* Add `eventRecoveryQueue`, `effectiveEventRecoveryQueue`, `healthChecks` and `effectiveHealthChecks` fields for `v1.Datasource`.
+
 ## Release v0.4.0 (2026-12-17)
 
 ### API Changes

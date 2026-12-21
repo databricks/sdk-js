@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.57.0 (2026-12-21)
+
+### API Changes
+* Add `servingEndpointIds` field for `v1.GetPublishedDashboardTokenInfoRequest`.
+
 ## Release v0.56.1 (2026-12-17)
 
 ## Release v0.56.0 (2026-12-16)

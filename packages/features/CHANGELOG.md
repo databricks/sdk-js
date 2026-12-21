@@ -1,5 +1,7 @@
 # Version changelog
 
+## Release v0.63.1 (2026-12-21)
+
 ## Release v0.63.0 (2026-12-17)
 
 ### API Changes

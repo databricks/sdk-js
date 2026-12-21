@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.57.0 (2026-12-21)
+
+### API Changes
+* Add `managedClientApplication` field for `v1.IngressNetworkPolicy_PublicRequestOrigin`.
+
 ## Release v0.56.0 (2026-12-17)
 
 ### API Changes

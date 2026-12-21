@@ -1,5 +1,11 @@
 # Version changelog
 
+## Release v0.55.0 (2026-12-21)
+
+### API Changes
+* [Breaking] Change `state` field for `v1.AssetGlobalDistributionStatus` to type `v1.AssetGlobalDistributionStatus_State`.
+* [Breaking] Change `state` field for `v1.ProviderShareAssetGlobalDistributionStatus` to type `v1.AssetGlobalDistributionStatus_State`.
+
 ## Release v0.54.0 (2026-12-16)
 
 ### Breaking Changes

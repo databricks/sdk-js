@@ -764,7 +764,11 @@ export class LakewatchClient {
     return resp;
   }
 
-  /** Deletes a datasource by its resource name. */
+  /**
+   * Deletes a datasource by its resource name. Lakewatch doesn't drop the tables it wrote. When it
+   * deletes a pipeline that ran the datasource, it doesn't ask to keep the pipeline's tables, so
+   * they are kept only where deleting a pipeline keeps its tables by default.
+   */
   async deleteDatasource(
     req: DeleteDatasourceRequest,
     options?: CallOptions

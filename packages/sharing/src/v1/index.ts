@@ -7,12 +7,12 @@
 export {SharingClient} from './client';
 
 export {
-  AssetGlobalDistributionState,
   ColumnTypeName,
   DeltaSharingAuthenticationType,
   FunctionParameterMode,
   FunctionParameterType,
   SharedSecurableKind,
+  AssetGlobalDistributionStatus_State,
   EffectiveSecureConnectEnablement_Enum,
   PartitionSpecification_Partition_PartitionValue_PartitionValueOp,
   SecureConnectEnablement_Enum,

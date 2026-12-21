@@ -46,30 +46,6 @@ function withExactIntegers(value: unknown, numberText: unknown): unknown {
   return value;
 }
 
-/** Where a shared asset stands in Global Distribution for a region. */
-// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
-export const AssetGlobalDistributionState = {
-  /**
-   * No state is reported: the asset has not been fully copied to the region yet, or Global
-   * Distribution does not copy it.
-   */
-  ASSET_GLOBAL_DISTRIBUTION_STATE_UNSPECIFIED:
-    'ASSET_GLOBAL_DISTRIBUTION_STATE_UNSPECIFIED',
-  /**
-   * The asset has been copied to the region. `last_replicated_time` holds the completion time of
-   * the latest copy.
-   */
-  REPLICATED: 'REPLICATED',
-  /**
-   * The asset is a view that reads no tables, so there is nothing to copy to the region for it.
-   * It never has a `last_replicated_time`.
-   */
-  NOTHING_TO_REPLICATE: 'NOTHING_TO_REPLICATE',
-} as const;
-export type AssetGlobalDistributionState =
-  | (typeof AssetGlobalDistributionState)[keyof typeof AssetGlobalDistributionState]
-  | (string & {});
-
 /**
  * UC supported column types
  * Copied from https://src.dev.databricks.com/databricks/universe@23a85902bb58695ab9293adc9f327b0714b55e72/-/blob/managed-catalog/api/messages/table.proto?L68
@@ -156,6 +132,35 @@ export const SharedSecurableKind = {
 } as const;
 export type SharedSecurableKind =
   | (typeof SharedSecurableKind)[keyof typeof SharedSecurableKind]
+  | (string & {});
+
+/** Where a shared asset stands in Global Distribution for a region. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const AssetGlobalDistributionStatus_State = {
+  /**
+   * No state is reported: Global Distribution does not copy the asset, or its status in the
+   * region is not known.
+   */
+  STATE_UNSPECIFIED: 'STATE_UNSPECIFIED',
+  /**
+   * The asset has been copied to the region. `last_replicated_time` holds the completion time of
+   * the latest copy.
+   */
+  REPLICATED: 'REPLICATED',
+  /**
+   * The asset is a view that reads no tables, so there is nothing to copy to the region for it.
+   * It never has a `last_replicated_time`.
+   */
+  NOTHING_TO_REPLICATE: 'NOTHING_TO_REPLICATE',
+  /**
+   * The table can be copied to the region, but its first copy has not completed, so it cannot
+   * be read from the region yet. It has no `last_replicated_time`.
+   */
+  PENDING: 'PENDING',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type AssetGlobalDistributionStatus_State =
+  | (typeof AssetGlobalDistributionStatus_State)[keyof typeof AssetGlobalDistributionStatus_State]
   | (string & {});
 
 /** Possible effective enablement states for SecureConnect on a provider. */
@@ -254,7 +259,7 @@ export interface AssetGlobalDistributionStatus {
   /** Type of the shared asset, for example "TABLE" or "VIEW". */
   dataObjectType?: string | undefined;
   /** Where the asset stands in Global Distribution for the region. */
-  state?: AssetGlobalDistributionState | undefined;
+  state?: AssetGlobalDistributionStatus_State | undefined;
 }
 
 export interface CreateFederationPolicyRequest {
@@ -676,10 +681,10 @@ export interface ListProviderShareAssetGlobalDistributionStatusesRequest {
 /** One page of asset global distribution statuses for a received share. */
 export interface ListProviderShareAssetGlobalDistributionStatusesResponse {
   /**
-   * One status per table or view in the share that has been copied to the caller's region or has
-   * nothing to copy, ordered by shared_as then data_object_type. Assets not yet copied are
-   * omitted, so a page may be short or empty even with a token. Empty when the share isn't
-   * globally distributed to the region.
+   * One status per table or view in the share that has been copied to the caller's region, has
+   * nothing to copy, or is a table whose first copy is pending, ordered by shared_as then
+   * data_object_type. Other assets are omitted, so a page may be short or empty even with a
+   * token. Empty when the share isn't globally distributed to the region.
    */
   assetGlobalDistributionStatuses?:
     | ProviderShareAssetGlobalDistributionStatus[]
@@ -1077,7 +1082,7 @@ export interface ProviderShareAssetGlobalDistributionStatus {
   /** Type of the shared asset, for example "TABLE" or "VIEW". */
   dataObjectType?: string | undefined;
   /** Where the asset stands in Global Distribution for the caller's region. */
-  state?: AssetGlobalDistributionState | undefined;
+  state?: AssetGlobalDistributionStatus_State | undefined;
 }
 
 /**

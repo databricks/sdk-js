@@ -16,6 +16,7 @@ import {
   executeHttpCall,
   marshalRequest,
   parseResponse,
+  flattenQueryParams,
 } from './utils';
 import pkgJson from '../../package.json' with {type: 'json'};
 import type {
@@ -428,6 +429,13 @@ export class LakeviewClient {
     }
     if (req.externalViewerId !== undefined) {
       params.append('external_viewer_id', req.externalViewerId);
+    }
+    if (req.servingEndpointIds !== undefined) {
+      flattenQueryParams(
+        'serving_endpoint_ids',
+        req.servingEndpointIds,
+        params
+      );
     }
     params.sort();
     const query = params.toString();

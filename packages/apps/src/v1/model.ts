@@ -587,6 +587,22 @@ export type ErrorCode =
   | (typeof ErrorCode)[keyof typeof ErrorCode]
   | (string & {});
 
+/** The category of a scan finding. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const ScanFindingCategory = {
+  /** Default value. Never returned: the category field is left unset instead. */
+  SCAN_FINDING_CATEGORY_UNSPECIFIED: 'SCAN_FINDING_CATEGORY_UNSPECIFIED',
+  /** Static analysis of the app's source code. */
+  SCAN_FINDING_CATEGORY_CODE_ANALYSIS: 'SCAN_FINDING_CATEGORY_CODE_ANALYSIS',
+  /** Hardcoded credentials such as tokens and keys. */
+  SCAN_FINDING_CATEGORY_SECRETS: 'SCAN_FINDING_CATEGORY_SECRETS',
+  /** Known-vulnerable package versions in the app's lockfiles. */
+  SCAN_FINDING_CATEGORY_DEPENDENCIES: 'SCAN_FINDING_CATEGORY_DEPENDENCIES',
+} as const;
+export type ScanFindingCategory =
+  | (typeof ScanFindingCategory)[keyof typeof ScanFindingCategory]
+  | (string & {});
+
 /** The scanner that produced a finding. */
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const ScanFindingScannerType = {
@@ -1171,6 +1187,23 @@ export interface AppDeployment {
    * the scanner itself stopped counting.
    */
   scanOmittedCountIsLowerBound?: boolean | undefined;
+  /**
+   * The total number of findings the scan found suppressed inline in the app's source code,
+   * counted before the per-deployment findings cap. It can exceed the number of listed findings
+   * with `suppressed_in_source` set. Unset when suppressed findings aren't reported for the
+   * workspace.
+   */
+  scanSuppressedFindingsCount?: number | undefined;
+  /**
+   * Whether the scan ran where app code could not tamper with its results: false when the scan
+   * ran in the app's own environment (a classic app's pod), true in the secure sandbox.
+   */
+  scanIntegrityProtected?: boolean | undefined;
+  /**
+   * When the vulnerability database the dependency scan used was built. Unset when the scan did
+   * not use one.
+   */
+  scanVulnerabilityDbUpdateTime?: Temporal.Instant | undefined;
 }
 
 export interface AppDeploymentArtifacts {
@@ -1218,6 +1251,36 @@ export interface AppDeploymentScanFinding {
    * findings; unset for other categories.
    */
   scannerType?: ScanFindingScannerType | undefined;
+  /**
+   * Whether the app's source code suppresses this finding inline, for example with a
+   * `# noscan` or `# nosemgrep` comment. When suppressed findings are reported for the workspace,
+   * they're listed with this set so that the suppression is visible, and their `status` can still
+   * be updated like any other finding. Otherwise they aren't listed.
+   */
+  suppressedInSource?: boolean | undefined;
+  /**
+   * Other IDs of the same vulnerability (for example, the GHSA for a CVE). Set only for
+   * dependency findings.
+   */
+  aliases?: string[] | undefined;
+  /** The package URL of the vulnerable package. Set only for dependency findings. */
+  purl?: string | undefined;
+  /** The version of the package the app locks. Set only for dependency findings. */
+  installedVersion?: string | undefined;
+  /**
+   * The first version that fixes the vulnerability, when one is known. Set only for dependency
+   * findings.
+   */
+  fixedVersion?: string | undefined;
+  /** The CVSS base score, from 0 to 10. Set only for dependency findings with a known score. */
+  cvssScore?: number | undefined;
+  /**
+   * The CVSS base vector the score was computed from, for example
+   * `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`. Set only for dependency findings.
+   */
+  cvssVector?: string | undefined;
+  /** The category of the finding. Unset when the category is not recognized. */
+  category?: ScanFindingCategory | undefined;
 }
 
 export interface AppDeploymentStatus {
@@ -2328,6 +2391,20 @@ export const unmarshalAppDeploymentSchema: z.ZodType<AppDeployment> = z
       .boolean()
       .nullish()
       .transform(v => v ?? undefined),
+    scan_suppressed_findings_count: z
+      .number()
+      .int()
+      .nullish()
+      .transform(v => v ?? undefined),
+    scan_integrity_protected: z
+      .boolean()
+      .nullish()
+      .transform(v => v ?? undefined),
+    scan_vulnerability_db_update_time: z
+      .string()
+      .transform(s => Temporal.Instant.from(s))
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     deploymentId: d.deployment_id,
@@ -2345,6 +2422,9 @@ export const unmarshalAppDeploymentSchema: z.ZodType<AppDeployment> = z
     scanStatus: d.scan_status,
     scanOmittedFindingsCount: d.scan_omitted_findings_count,
     scanOmittedCountIsLowerBound: d.scan_omitted_count_is_lower_bound,
+    scanSuppressedFindingsCount: d.scan_suppressed_findings_count,
+    scanIntegrityProtected: d.scan_integrity_protected,
+    scanVulnerabilityDbUpdateTime: d.scan_vulnerability_db_update_time,
   }));
 
 export const unmarshalAppDeploymentArtifactsSchema: z.ZodType<AppDeploymentArtifacts> =
@@ -2399,6 +2479,39 @@ export const unmarshalAppDeploymentScanFindingSchema: z.ZodType<AppDeploymentSca
         .string()
         .nullish()
         .transform(v => v ?? undefined),
+      suppressed_in_source: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      aliases: z
+        .array(z.string())
+        .nullish()
+        .transform(v => v ?? undefined),
+      purl: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      installed_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      fixed_version: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      cvss_score: z
+        .union([z.number(), z.bigint()])
+        .transform(v => Number(v))
+        .nullish()
+        .transform(v => v ?? undefined),
+      cvss_vector: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      category: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       name: d.name,
@@ -2410,6 +2523,14 @@ export const unmarshalAppDeploymentScanFindingSchema: z.ZodType<AppDeploymentSca
       message: d.message,
       severity: d.severity,
       scannerType: d.scanner_type,
+      suppressedInSource: d.suppressed_in_source,
+      aliases: d.aliases,
+      purl: d.purl,
+      installedVersion: d.installed_version,
+      fixedVersion: d.fixed_version,
+      cvssScore: d.cvss_score,
+      cvssVector: d.cvss_vector,
+      category: d.category,
     }));
 
 export const unmarshalAppDeploymentStatusSchema: z.ZodType<AppDeploymentStatus> =
@@ -4123,6 +4244,12 @@ export const marshalAppDeploymentSchema: z.ZodType = z
     scanStatus: z.string().optional(),
     scanOmittedFindingsCount: z.number().int().optional(),
     scanOmittedCountIsLowerBound: z.boolean().optional(),
+    scanSuppressedFindingsCount: z.number().int().optional(),
+    scanIntegrityProtected: z.boolean().optional(),
+    scanVulnerabilityDbUpdateTime: z
+      .any()
+      .transform((d: Temporal.Instant) => timestampToWire(d))
+      .optional(),
   })
   .transform(d => ({
     deployment_id: d.deploymentId,
@@ -4140,6 +4267,9 @@ export const marshalAppDeploymentSchema: z.ZodType = z
     scan_status: d.scanStatus,
     scan_omitted_findings_count: d.scanOmittedFindingsCount,
     scan_omitted_count_is_lower_bound: d.scanOmittedCountIsLowerBound,
+    scan_suppressed_findings_count: d.scanSuppressedFindingsCount,
+    scan_integrity_protected: d.scanIntegrityProtected,
+    scan_vulnerability_db_update_time: d.scanVulnerabilityDbUpdateTime,
   }));
 
 export const marshalAppDeploymentArtifactsSchema: z.ZodType = z
@@ -4161,6 +4291,14 @@ export const marshalAppDeploymentScanFindingSchema: z.ZodType = z
     message: z.string().optional(),
     severity: z.string().optional(),
     scannerType: z.string().optional(),
+    suppressedInSource: z.boolean().optional(),
+    aliases: z.array(z.string()).optional(),
+    purl: z.string().optional(),
+    installedVersion: z.string().optional(),
+    fixedVersion: z.string().optional(),
+    cvssScore: z.number().optional(),
+    cvssVector: z.string().optional(),
+    category: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -4172,6 +4310,14 @@ export const marshalAppDeploymentScanFindingSchema: z.ZodType = z
     message: d.message,
     severity: d.severity,
     scanner_type: d.scannerType,
+    suppressed_in_source: d.suppressedInSource,
+    aliases: d.aliases,
+    purl: d.purl,
+    installed_version: d.installedVersion,
+    fixed_version: d.fixedVersion,
+    cvss_score: d.cvssScore,
+    cvss_vector: d.cvssVector,
+    category: d.category,
   }));
 
 export const marshalAppDeploymentStatusSchema: z.ZodType = z
@@ -5223,9 +5369,12 @@ const appDeploymentFieldMaskSchema: FieldMaskSchema = {
     children: () => appHealthCheckFieldMaskSchema,
   },
   mode: {wire: 'mode'},
+  scanIntegrityProtected: {wire: 'scan_integrity_protected'},
   scanOmittedCountIsLowerBound: {wire: 'scan_omitted_count_is_lower_bound'},
   scanOmittedFindingsCount: {wire: 'scan_omitted_findings_count'},
   scanStatus: {wire: 'scan_status'},
+  scanSuppressedFindingsCount: {wire: 'scan_suppressed_findings_count'},
+  scanVulnerabilityDbUpdateTime: {wire: 'scan_vulnerability_db_update_time'},
   sourceCodePath: {wire: 'source_code_path'},
   status: {wire: 'status', children: () => appDeploymentStatusFieldMaskSchema},
   updateTime: {wire: 'update_time'},
@@ -5236,15 +5385,23 @@ const appDeploymentArtifactsFieldMaskSchema: FieldMaskSchema = {
 };
 
 const appDeploymentScanFindingFieldMaskSchema: FieldMaskSchema = {
+  aliases: {wire: 'aliases'},
+  category: {wire: 'category'},
+  cvssScore: {wire: 'cvss_score'},
+  cvssVector: {wire: 'cvss_vector'},
   filePath: {wire: 'file_path'},
   findingId: {wire: 'finding_id'},
+  fixedVersion: {wire: 'fixed_version'},
+  installedVersion: {wire: 'installed_version'},
   line: {wire: 'line'},
   message: {wire: 'message'},
   name: {wire: 'name'},
+  purl: {wire: 'purl'},
   ruleId: {wire: 'rule_id'},
   scannerType: {wire: 'scanner_type'},
   severity: {wire: 'severity'},
   status: {wire: 'status'},
+  suppressedInSource: {wire: 'suppressed_in_source'},
 };
 
 export function appDeploymentScanFindingFieldMask(

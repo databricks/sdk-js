@@ -1,5 +1,11 @@
 # Version changelog
 
+## Release v0.59.0 (2026-12-21)
+
+### API Changes
+* Add `scanSuppressedFindingsCount`, `scanIntegrityProtected` and `scanVulnerabilityDbUpdateTime` fields for `v1.AppDeployment`.
+* Add `suppressedInSource`, `aliases`, `purl`, `installedVersion`, `fixedVersion`, `cvssScore`, `cvssVector` and `category` fields for `v1.AppDeploymentScanFinding`.
+
 ## Release v0.58.0 (2026-12-17)
 
 ### API Changes

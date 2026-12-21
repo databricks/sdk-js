@@ -115,6 +115,7 @@ export {
   IngressNetworkPolicy_Endpoints,
   IngressNetworkPolicy_IpRanges,
   IngressNetworkPolicy_LakebaseRuntimeDestination,
+  IngressNetworkPolicy_ManagedClientApplication,
   IngressNetworkPolicy_PrivateAccess,
   IngressNetworkPolicy_PrivateIngressRule,
   IngressNetworkPolicy_PrivateRequestOrigin,

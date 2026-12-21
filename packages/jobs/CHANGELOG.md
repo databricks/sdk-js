@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.62.0 (2026-12-21)
+
+### API Changes
+* Add `PerformanceTarget_PerformanceTarget.COST_OPTIMIZED` enum value for `v2.PerformanceTarget_PerformanceTarget`.
+
 ## Release v0.61.0 (2026-12-17)
 
 ### API Changes

@@ -788,7 +788,11 @@ export type ModelTriggerConfiguration_ModelTriggerCondition =
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const PerformanceTarget_PerformanceTarget = {
   PERFORMANCE_TARGET_UNSPECIFIED: 'PERFORMANCE_TARGET_UNSPECIFIED',
+  /** Prioritizes fast compute startup and execution times. */
   PERFORMANCE_OPTIMIZED: 'PERFORMANCE_OPTIMIZED',
+  /** Prioritizes the lowest cost. Startup and execution times are longer and can vary. */
+  COST_OPTIMIZED: 'COST_OPTIMIZED',
+  /** Starts in a few minutes with standard execution times. */
   STANDARD: 'STANDARD',
 } as const;
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
@@ -4354,7 +4358,7 @@ export interface Repair {
 }
 
 export interface RepairRunRequest {
-  /** The job run ID of the run to repair. The run must not be in progress. */
+  /** The job run ID of the run to repair. The run must be running or terminated; on a running run, only finished tasks can be repaired. */
   runId?: bigint | undefined;
   /** The ID of the latest repair. This parameter is not required when repairing a run for the first time, but must be provided on subsequent requests to repair the same run. */
   latestRepairId?: bigint | undefined;
