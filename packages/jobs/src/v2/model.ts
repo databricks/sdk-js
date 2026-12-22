@@ -353,6 +353,36 @@ export type JobsHealthOperator =
   | (typeof JobsHealthOperator)[keyof typeof JobsHealthOperator]
   | (string & {});
 
+/** Granularity for incremental refresh windows. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const RefreshGranularity = {
+  REFRESH_GRANULARITY_UNSPECIFIED: 'REFRESH_GRANULARITY_UNSPECIFIED',
+  /** Uses day-based refresh windows. */
+  REFRESH_GRANULARITY_DAY: 'REFRESH_GRANULARITY_DAY',
+  /** Uses month-based refresh windows. */
+  REFRESH_GRANULARITY_MONTH: 'REFRESH_GRANULARITY_MONTH',
+  /** Uses quarter-based refresh windows. */
+  REFRESH_GRANULARITY_QUARTER: 'REFRESH_GRANULARITY_QUARTER',
+  /** Uses year-based refresh windows. */
+  REFRESH_GRANULARITY_YEAR: 'REFRESH_GRANULARITY_YEAR',
+} as const;
+export type RefreshGranularity =
+  | (typeof RefreshGranularity)[keyof typeof RefreshGranularity]
+  | (string & {});
+
+/** The refresh policy mode for incremental refresh. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const RefreshPolicyMode = {
+  REFRESH_POLICY_MODE_UNSPECIFIED: 'REFRESH_POLICY_MODE_UNSPECIFIED',
+  /** Uses DirectQuery for data within the refresh window and Import for archived data. */
+  REFRESH_POLICY_MODE_HYBRID: 'REFRESH_POLICY_MODE_HYBRID',
+  /** Uses Import mode for all partitions; no DirectQuery overlay. */
+  REFRESH_POLICY_MODE_IMPORT_ONLY: 'REFRESH_POLICY_MODE_IMPORT_ONLY',
+} as const;
+export type RefreshPolicyMode =
+  | (typeof RefreshPolicyMode)[keyof typeof RefreshPolicyMode]
+  | (string & {});
+
 /**
  * The repair history item type. Indicates whether a run is the original run or
  * a repair run.
@@ -3255,6 +3285,46 @@ export interface GitSource {
   sparseCheckout?: SparseCheckout | undefined;
 }
 
+/**
+ * Configuration for Power BI incremental refresh applied to all IMPORT mode tables.
+ * When set, IMPORT tables with incremental_refresh_datetime_column will use
+ * date-based partitioning for incremental imports instead of full refreshes.
+ * The refresh windows and mode are shared across all tables; the partition
+ * column is specified per-table on PowerBiTable.
+ */
+export interface IncrementalRefreshConfig {
+  /**
+   * Number of periods in the rolling refresh window.
+   * Partitions within this window are re-imported on each refresh.
+   * Default: 1
+   */
+  refreshWindowPeriods?: number | undefined;
+  /** Granularity for the refresh window. Default: DAY */
+  refreshWindowGranularity?: RefreshGranularity | undefined;
+  /**
+   * Number of periods in the archive window (total data retained).
+   * Must be greater than the refresh window when using the same granularity.
+   * Default: 3 (with YEAR granularity = 3 years)
+   */
+  archiveWindowPeriods?: number | undefined;
+  /** Granularity for the archive window. Default: MONTH */
+  archiveWindowGranularity?: RefreshGranularity | undefined;
+  /** If true, only refresh complete periods (e.g., skip today's partial data). */
+  onlyRefreshCompletePeriods?: boolean | undefined;
+  /**
+   * The refresh policy mode. Hybrid adds a real-time DirectQuery partition
+   * for the most recent data; Import uses only batch-imported partitions.
+   * Default: HYBRID
+   */
+  mode?: RefreshPolicyMode | undefined;
+  /**
+   * If true, Power BI will check whether data has changed in each partition
+   * before reimporting. Partitions with unchanged data are skipped, reducing
+   * refresh cost further. Uses MAX(datetime_column) as the change detector.
+   */
+  detectDataChanges?: boolean | undefined;
+}
+
 /** Config for an individual init script */
 export interface InitScriptInfo {
   storageInfo?:
@@ -4243,6 +4313,25 @@ export interface PowerBiTable {
   schema?: string | undefined;
   /** The Power BI storage mode of the table */
   storageMode?: StorageMode | undefined;
+  /**
+   * The datetime column used for incremental refresh partitioning on this table.
+   * e.g., "order_date", "updated_at"
+   * Only applicable when the task has incremental_refresh_config set and
+   * this table uses IMPORT storage mode.
+   */
+  incrementalRefreshDatetimeColumn?: string | undefined;
+  /**
+   * The column used for Power BI's "detect data changes" polling expression
+   * on this table. When the task's IncrementalRefreshConfig.detect_data_changes
+   * is true, Power BI evaluates MAX(this_column) per partition and skips
+   * partitions whose value hasn't changed since the previous refresh.
+   * Falls back to incremental_refresh_datetime_column when unset, which is
+   * fine for the common case where the partition column is also a good
+   * change-detection signal. Set this explicitly when you want to partition
+   * on one column (e.g., event_date) but detect changes on another (e.g.,
+   * last_modified_at).
+   */
+  detectDataChangesColumn?: string | undefined;
 }
 
 export interface PowerBiTask {
@@ -4256,6 +4345,11 @@ export interface PowerBiTask {
   connectionResourceName?: string | undefined;
   /** Whether the model should be refreshed after the update */
   refreshAfterUpdate?: boolean | undefined;
+  /**
+   * Incremental refresh policy applied to all IMPORT mode tables in the model.
+   * Windows and mode are shared; partition columns are set per-table on PowerBiTable.
+   */
+  incrementalRefreshConfig?: IncrementalRefreshConfig | undefined;
 }
 
 export interface PythonOperatorTask {
@@ -9522,6 +9616,50 @@ export const unmarshalGitSourceSchema: z.ZodType<GitSource> = z
     sparseCheckout: d.sparse_checkout,
   }));
 
+export const unmarshalIncrementalRefreshConfigSchema: z.ZodType<IncrementalRefreshConfig> =
+  z
+    .object({
+      refresh_window_periods: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      refresh_window_granularity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      archive_window_periods: z
+        .number()
+        .int()
+        .nullish()
+        .transform(v => v ?? undefined),
+      archive_window_granularity: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      only_refresh_complete_periods: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+      mode: z
+        .string()
+        .nullish()
+        .transform(v => v ?? undefined),
+      detect_data_changes: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
+    })
+    .transform(d => ({
+      refreshWindowPeriods: d.refresh_window_periods,
+      refreshWindowGranularity: d.refresh_window_granularity,
+      archiveWindowPeriods: d.archive_window_periods,
+      archiveWindowGranularity: d.archive_window_granularity,
+      onlyRefreshCompletePeriods: d.only_refresh_complete_periods,
+      mode: d.mode,
+      detectDataChanges: d.detect_data_changes,
+    }));
+
 export const unmarshalInitScriptInfoSchema: z.ZodType<InitScriptInfo> = z
   .object({
     dbfs: z
@@ -10876,12 +11014,22 @@ export const unmarshalPowerBiTableSchema: z.ZodType<PowerBiTable> = z
       .string()
       .nullish()
       .transform(v => v ?? undefined),
+    incremental_refresh_datetime_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    detect_data_changes_column: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     name: d.name,
     catalog: d.catalog,
     schema: d.schema,
     storageMode: d.storage_mode,
+    incrementalRefreshDatetimeColumn: d.incremental_refresh_datetime_column,
+    detectDataChangesColumn: d.detect_data_changes_column,
   }));
 
 export const unmarshalPowerBiTaskSchema: z.ZodType<PowerBiTask> = z
@@ -10906,6 +11054,10 @@ export const unmarshalPowerBiTaskSchema: z.ZodType<PowerBiTask> = z
       .boolean()
       .nullish()
       .transform(v => v ?? undefined),
+    incremental_refresh_config: z
+      .lazy(() => unmarshalIncrementalRefreshConfigSchema)
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .transform(d => ({
     tables: d.tables,
@@ -10913,6 +11065,7 @@ export const unmarshalPowerBiTaskSchema: z.ZodType<PowerBiTask> = z
     powerBiModel: d.power_bi_model,
     connectionResourceName: d.connection_resource_name,
     refreshAfterUpdate: d.refresh_after_update,
+    incrementalRefreshConfig: d.incremental_refresh_config,
   }));
 
 export const unmarshalPythonOperatorTaskSchema: z.ZodType<PythonOperatorTask> =
@@ -16191,6 +16344,26 @@ export const marshalGitSourceSchema: z.ZodType = z
     sparse_checkout: d.sparseCheckout,
   }));
 
+export const marshalIncrementalRefreshConfigSchema: z.ZodType = z
+  .object({
+    refreshWindowPeriods: z.number().int().optional(),
+    refreshWindowGranularity: z.string().optional(),
+    archiveWindowPeriods: z.number().int().optional(),
+    archiveWindowGranularity: z.string().optional(),
+    onlyRefreshCompletePeriods: z.boolean().optional(),
+    mode: z.string().optional(),
+    detectDataChanges: z.boolean().optional(),
+  })
+  .transform(d => ({
+    refresh_window_periods: d.refreshWindowPeriods,
+    refresh_window_granularity: d.refreshWindowGranularity,
+    archive_window_periods: d.archiveWindowPeriods,
+    archive_window_granularity: d.archiveWindowGranularity,
+    only_refresh_complete_periods: d.onlyRefreshCompletePeriods,
+    mode: d.mode,
+    detect_data_changes: d.detectDataChanges,
+  }));
+
 export const marshalInitScriptInfoSchema: z.ZodType = z
   .object({
     storageInfo: z
@@ -16977,12 +17150,16 @@ export const marshalPowerBiTableSchema: z.ZodType = z
     catalog: z.string().optional(),
     schema: z.string().optional(),
     storageMode: z.string().optional(),
+    incrementalRefreshDatetimeColumn: z.string().optional(),
+    detectDataChangesColumn: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
     catalog: d.catalog,
     schema: d.schema,
     storage_mode: d.storageMode,
+    incremental_refresh_datetime_column: d.incrementalRefreshDatetimeColumn,
+    detect_data_changes_column: d.detectDataChangesColumn,
   }));
 
 export const marshalPowerBiTaskSchema: z.ZodType = z
@@ -16992,6 +17169,9 @@ export const marshalPowerBiTaskSchema: z.ZodType = z
     powerBiModel: z.lazy(() => marshalPowerBiModelSchema).optional(),
     connectionResourceName: z.string().optional(),
     refreshAfterUpdate: z.boolean().optional(),
+    incrementalRefreshConfig: z
+      .lazy(() => marshalIncrementalRefreshConfigSchema)
+      .optional(),
   })
   .transform(d => ({
     tables: d.tables,
@@ -16999,6 +17179,7 @@ export const marshalPowerBiTaskSchema: z.ZodType = z
     power_bi_model: d.powerBiModel,
     connection_resource_name: d.connectionResourceName,
     refresh_after_update: d.refreshAfterUpdate,
+    incremental_refresh_config: d.incrementalRefreshConfig,
   }));
 
 export const marshalPythonOperatorTaskSchema: z.ZodType = z
@@ -20335,6 +20516,17 @@ export const GitSource = {
   /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
   fromJson: (json: string): GitSource =>
     unmarshalGitSourceSchema.parse(parseJson(json)),
+};
+
+/** Converts IncrementalRefreshConfig messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Message companion object.
+export const IncrementalRefreshConfig = {
+  /** Returns the JSON of the message. */
+  toJson: (message: IncrementalRefreshConfig): string =>
+    jsonBigint.stringify(marshalIncrementalRefreshConfigSchema.parse(message)),
+  /** Reads the message from its JSON. Throws when the JSON sets two members of one oneof, or a field mask in it names a missing field. */
+  fromJson: (json: string): IncrementalRefreshConfig =>
+    unmarshalIncrementalRefreshConfigSchema.parse(parseJson(json)),
 };
 
 /** Converts InitScriptInfo messages to and from the JSON that the API uses, with the fields that a request sends in its URL path or query as regular fields. */

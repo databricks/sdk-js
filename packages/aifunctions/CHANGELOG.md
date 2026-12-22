@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.9.0 (2026-12-22)
+
+### API Changes
+* [Breaking] Remove `BatchStatus.FINALIZING` enum value for `v1.BatchStatus`.
+
 ## Release v0.8.1 (2026-12-17)
 
 ## Release v0.8.0 (2026-12-16)

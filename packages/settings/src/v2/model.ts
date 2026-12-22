@@ -777,6 +777,11 @@ export interface RestrictWorkspaceAdminsMessage {
    * ALLOW_ALL status does not override this; they are independent.
    */
   disableGovTagCreation?: boolean | undefined;
+  /**
+   * When true, workspace admins cannot create discovery domains.
+   * ALLOW_ALL status does not override this; they are independent.
+   */
+  disableDomainCreation?: boolean | undefined;
 }
 
 /**
@@ -1939,10 +1944,15 @@ export const unmarshalRestrictWorkspaceAdminsMessageSchema: z.ZodType<RestrictWo
         .boolean()
         .nullish()
         .transform(v => v ?? undefined),
+      disable_domain_creation: z
+        .boolean()
+        .nullish()
+        .transform(v => v ?? undefined),
     })
     .transform(d => ({
       status: d.status,
       disableGovTagCreation: d.disable_gov_tag_creation,
+      disableDomainCreation: d.disable_domain_creation,
     }));
 
 export const unmarshalSettingSchema: z.ZodType<Setting> = z
@@ -2955,10 +2965,12 @@ export const marshalRestrictWorkspaceAdminsMessageSchema: z.ZodType = z
   .object({
     status: z.string().optional(),
     disableGovTagCreation: z.boolean().optional(),
+    disableDomainCreation: z.boolean().optional(),
   })
   .transform(d => ({
     status: d.status,
     disable_gov_tag_creation: d.disableGovTagCreation,
+    disable_domain_creation: d.disableDomainCreation,
   }));
 
 export const marshalSettingSchema: z.ZodType = z

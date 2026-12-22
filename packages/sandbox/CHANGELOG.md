@@ -1,5 +1,7 @@
 # Version changelog
 
+## Release v0.4.3 (2026-12-22)
+
 ## Release v0.4.2 (2026-12-21)
 
 ## Release v0.4.1 (2026-12-17)

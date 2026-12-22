@@ -27,6 +27,7 @@ export {
   ScanFindingStatus,
   SpaceType,
   SpaceUpdateState,
+  App_ComputeType,
   AppDeployment_Mode,
   AppDeployment_State,
   AppManifest_AppResourceExperimentSpec_ExperimentPermission,

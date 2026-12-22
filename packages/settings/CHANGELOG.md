@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.56.0 (2026-12-22)
+
+### API Changes
+* Add `disableDomainCreation` field for `v2.RestrictWorkspaceAdminsMessage`.
+
 ## Release v0.55.0 (2026-12-16)
 
 ### Breaking Changes

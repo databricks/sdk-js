@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.3.0 (2026-12-22)
+
+### API Changes
+* Change `@databricks/sdk-zeroops/v1` package from PRIVATE_PREVIEW to PUBLIC_BETA stability.
+
 ## Release v0.2.0 (2026-12-21)
 
 ### API Changes

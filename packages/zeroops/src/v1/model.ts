@@ -120,7 +120,7 @@ export type TagSelector_ResourceType =
 export const ZeroOpsAgent_AutomaticMaintenance_Mode = {
   /** Unspecified mode. Set an explicit mode instead. */
   MODE_UNSPECIFIED: 'MODE_UNSPECIFIED',
-  /** The agent may automatically retry transient failures. */
+  /** Automatic retries for transient failures are coming soon. This mode is not yet active. */
   BASIC_RETRY_ONLY: 'BASIC_RETRY_ONLY',
   /** The agent takes no automatic maintenance actions. */
   NO_AUTOMATIC_MAINTENANCE: 'NO_AUTOMATIC_MAINTENANCE',
@@ -165,15 +165,15 @@ export interface CreateZeroOpsAgentRequest {
   /**
    * Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens;
    * for example, `daily-monitor` produces `agents/daily-monitor`.
-   * If omitted, the server generates an ID. An ID that would produce an existing
-   * resource name returns `ALREADY_EXISTS`.
+   * If you omit the ID, the server generates one. If the ID is already in use,
+   * the API returns either `ALREADY_EXISTS` or `RESOURCE_ALREADY_EXISTS`.
    */
   zeroOpsAgentId?: string | undefined;
 }
 
-/** Request to delete a ZeroOps Agent and all insights it created. */
+/** Request to remove a ZeroOps Agent. */
 export interface DeleteZeroOpsAgentRequest {
-  /** The agent to delete, identified by its resource name: `agents/{zero_ops_agent_id}`. */
+  /** The agent to remove, identified by its resource name: `agents/{zero_ops_agent_id}`. */
   name?: string | undefined;
 }
 
@@ -264,7 +264,7 @@ export interface IncludeAssetSelector {
     | {
         $case: 'runAs';
         /**
-         * Selects assets running as this identity. Supports up to 3 run-as selectors
+         * Selects assets running as this identity. Supports up to 10 run-as selectors
          * per scope list.
          */
         runAs: RunAsSelector;
@@ -493,7 +493,11 @@ export interface ZeroOpsAgent {
    * Backslashes and `.` or `..` path segments are not supported.
    */
   customInstructionsPath?: string | undefined;
-  /** Configures automatic maintenance. This field must be explicitly set. */
+  /**
+   * Configures automatic maintenance. This field must be explicitly set.
+   *
+   * Automatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.
+   */
   automaticMaintenance?: ZeroOpsAgent_AutomaticMaintenance | undefined;
   /** Time the agent was created, in UTC. */
   createTime?: Temporal.Instant | undefined;
@@ -507,6 +511,8 @@ export interface ZeroOpsAgent_AutomaticMaintenance {
   /**
    * Controls which maintenance actions the agent may take automatically.
    * This field must be explicitly set.
+   *
+   * Automatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.
    */
   mode?: ZeroOpsAgent_AutomaticMaintenance_Mode | undefined;
 }
