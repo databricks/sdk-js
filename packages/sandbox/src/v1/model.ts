@@ -116,8 +116,8 @@ export interface Command {
 export interface ComputeSpec {
   /**
    * Idle time after which the sandbox is automatically stopped. Unset or 0 disables inactivity
-   * auto-stop. Negative values are rejected. Can be changed on an existing sandbox with
-   * UpdateSandbox.
+   * auto-stop. Otherwise the minimum is 30s; shorter and negative values are rejected. Can be
+   * changed on an existing sandbox with UpdateSandbox.
    */
   inactivityTimeout?: Temporal.Duration | undefined;
   /**
@@ -270,8 +270,9 @@ export interface ExecuteCommandSyncRequest {
   envs?: Record<string, string> | undefined;
   /**
    * Maximum execution duration. If omitted, the service default applies.
-   * The effective limit is bounded by the service maximum
-   * and the remaining API request budget minus response-processing headroom.
+   * The whole request, including sandbox startup, is limited to 55 seconds.
+   * Larger values are not rejected. They are lowered automatically to fit the
+   * time left in that limit.
    * Expiration returns TIMED_OUT and terminates the command.
    * The execution limit is separate from transport deadlines and cleanup.
    * Zero, negative or invalid durations are rejected with INVALID_ARGUMENT.

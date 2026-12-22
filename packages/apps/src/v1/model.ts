@@ -674,6 +674,19 @@ export type SpaceUpdateState =
   | (typeof SpaceUpdateState)[keyof typeof SpaceUpdateState]
   | (string & {});
 
+/** The kind of compute an app runs on. */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
+export const App_ComputeType = {
+  /** Starts on the first request and scales to zero when unused. Has no compute_size. */
+  LIQUID: 'LIQUID',
+  /** Runs on dedicated compute of the chosen compute_size while the app is started. */
+  PROVISIONED: 'PROVISIONED',
+} as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention -- Proto-style nested enum name.
+export type App_ComputeType =
+  | (typeof App_ComputeType)[keyof typeof App_ComputeType]
+  | (string & {});
+
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Enum-style const object.
 export const AppDeployment_Mode = {
   MODE_UNSPECIFIED: 'MODE_UNSPECIFIED',
@@ -1123,6 +1136,16 @@ export interface App {
   effectiveResources?: AppResource[] | undefined;
   /** Forward the user's access token to the app. Requires stopping and starting app compute to take effect. */
   forwardUserAccessToken?: boolean | undefined;
+  /**
+   * The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available
+   * outside a space and is the default there. Omitting this field in a space creates a micro app.
+   * The kind of compute can't change after the app is created. This field returns the last value
+   * the client set and is omitted if the client never set it; effective_compute_type has the kind
+   * of compute the app runs on.
+   */
+  computeType?: App_ComputeType | undefined;
+  /** The kind of compute the app runs on. Omitted for a micro app created without compute_type. */
+  effectiveComputeType?: App_ComputeType | undefined;
 }
 
 /**
@@ -2275,6 +2298,14 @@ export const unmarshalAppSchema: z.ZodType<App> = z
       .boolean()
       .nullish()
       .transform(v => v ?? undefined),
+    compute_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
+    effective_compute_type: z
+      .string()
+      .nullish()
+      .transform(v => v ?? undefined),
   })
   .refine(
     d =>
@@ -2324,6 +2355,8 @@ export const unmarshalAppSchema: z.ZodType<App> = z
           : undefined,
     effectiveResources: d.effective_resources,
     forwardUserAccessToken: d.forward_user_access_token,
+    computeType: d.compute_type,
+    effectiveComputeType: d.effective_compute_type,
   }));
 
 export const unmarshalAppDeploymentSchema: z.ZodType<AppDeployment> = z
@@ -4174,6 +4207,8 @@ export const marshalAppSchema: z.ZodType = z
       .array(z.lazy(() => marshalAppResourceSchema))
       .optional(),
     forwardUserAccessToken: z.boolean().optional(),
+    computeType: z.string().optional(),
+    effectiveComputeType: z.string().optional(),
   })
   .transform(d => ({
     name: d.name,
@@ -4217,6 +4252,8 @@ export const marshalAppSchema: z.ZodType = z
     }),
     effective_resources: d.effectiveResources,
     forward_user_access_token: d.forwardUserAccessToken,
+    compute_type: d.computeType,
+    effective_compute_type: d.effectiveComputeType,
   }));
 
 export const marshalAppDeploymentSchema: z.ZodType = z
@@ -5308,6 +5345,7 @@ const appFieldMaskSchema: FieldMaskSchema = {
     wire: 'compute_status',
     children: () => computeStatusFieldMaskSchema,
   },
+  computeType: {wire: 'compute_type'},
   createTime: {wire: 'create_time'},
   creator: {wire: 'creator'},
   defaultGitSource: {
@@ -5317,6 +5355,7 @@ const appFieldMaskSchema: FieldMaskSchema = {
   defaultSourceCodePath: {wire: 'default_source_code_path'},
   description: {wire: 'description'},
   effectiveBudgetPolicyId: {wire: 'effective_budget_policy_id'},
+  effectiveComputeType: {wire: 'effective_compute_type'},
   effectiveResources: {wire: 'effective_resources'},
   effectiveUsagePolicyId: {wire: 'effective_usage_policy_id'},
   effectiveUserApiScopes: {wire: 'effective_user_api_scopes'},

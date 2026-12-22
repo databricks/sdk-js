@@ -1,5 +1,10 @@
 # Version changelog
 
+## Release v0.60.0 (2026-12-22)
+
+### API Changes
+* Add `computeType` and `effectiveComputeType` fields for `v1.App`.
+
 ## Release v0.59.0 (2026-12-21)
 
 ### API Changes

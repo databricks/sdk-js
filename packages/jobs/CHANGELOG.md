@@ -1,5 +1,11 @@
 # Version changelog
 
+## Release v0.63.0 (2026-12-22)
+
+### API Changes
+* Add `incrementalRefreshDatetimeColumn` and `detectDataChangesColumn` fields for `v2.PowerBiTable`.
+* Add `incrementalRefreshConfig` field for `v2.PowerBiTask`.
+
 ## Release v0.62.0 (2026-12-21)
 
 ### API Changes
